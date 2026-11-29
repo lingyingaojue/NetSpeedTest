@@ -1,6 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
@@ -10,12 +9,14 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using NetSpeedTest.Services;
 
 namespace NetSpeedTest.ViewModels;
 
 public partial class MoreViewModel : ObservableObject
 {
     private readonly HttpClient _httpClient;
+    private readonly NatDetectionService _natDetection;
 
     [ObservableProperty] private int _selectedTab;
 
@@ -26,7 +27,11 @@ public partial class MoreViewModel : ObservableObject
         "子网计算", "带宽换算", "时间戳", "文本哈希", "Base64", "UUID 生成", "NAT 检测"
     ];
 
-    public MoreViewModel(HttpClient httpClient) { _httpClient = httpClient; }
+    public MoreViewModel(HttpClient httpClient)
+    {
+        _httpClient = httpClient;
+        _natDetection = new NatDetectionService(httpClient);
+    }
 
     // ========== 0: Ping ==========
     [ObservableProperty] private string _pingHost = "8.8.8.8";
@@ -526,236 +531,18 @@ public partial class MoreViewModel : ObservableObject
     [ObservableProperty] private bool _isNatDetecting;
     [ObservableProperty] private string _customStunServer = "";
 
-    private const uint StunMagicCookie = 0x2112A442;
-    private static readonly (string server, string label)[] NatStunServers = [
-        ("stun.l.google.com:19302", "Google"),
-        ("stun.miwifi.com:3478", "小米")
-    ];
-
     [RelayCommand]
     private async Task DetectNat()
     {
-        if (IsNatDetecting) return; IsNatDetecting = true; NatResult = "";
-        using var overallCts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
-        var ct = overallCts.Token;
-        var sb = new StringBuilder(); var sbLock = new object();
-        void Append(string s) { lock (sbLock) { sb.AppendLine(s); NatResult = sb.ToString(); } }
+        if (IsNatDetecting) return;
+        IsNatDetecting = true;
+        NatResult = "";
         try
         {
-            Append("══════ NAT 类型检测 ══════");
-            Append("");
-
-            var localIps = await Dns.GetHostAddressesAsync(Dns.GetHostName(), ct);
-            var localIp = localIps.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
-            if (localIp == null) { NatResult = "未检测到 IPv4 地址"; return; }
-            Append($"本机 IPv4: {localIp}");
-
-            Append("--- 公网 IP 验证 ---");
-            var stunServers = GetStunServers();
-            var dnsCache = new Dictionary<string, IPAddress>();
-            foreach (var s in stunServers)
-            {
-                try
-                {
-                    var parts = s.server.Split(':');
-                    var addrs = await Dns.GetHostAddressesAsync(parts[0], ct);
-                    var ip = addrs.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
-                    if (ip != null) dnsCache[s.server] = ip;
-                }
-                catch { }
-            }
-            Append($"STUN 服务器: {string.Join(", ", stunServers.Select(s => s.label))}");
-            string? publicIpHttp = null;
-            var httpTask = Task.Run(async () => { try { using var c = new CancellationTokenSource(TimeSpan.FromSeconds(4)); publicIpHttp = (await _httpClient.GetStringAsync("https://api.ipify.org", c.Token)).Trim(); } catch { } });
-
-            var stunResults = await Task.WhenAll(stunServers.Select(async s => {
-                try { return await StunQueryAsync(s.server, null, ct: ct, preResolved: dnsCache.GetValueOrDefault(s.server)); } catch { return null; }
-            }));
-            await httpTask;
-
-            string? stunIp = null; int stunPort = 0;
-            foreach (var r in stunResults) { if (r != null) { stunIp = r.Value.ip; stunPort = r.Value.port; break; } }
-            Append($"ipify.org:  {(publicIpHttp ?? "—")}");
-            Append($"STUN 公网:  {(stunIp != null ? $"{stunIp}:{stunPort}" : "—")}");
-            if (publicIpHttp != null && stunIp != null) Append(publicIpHttp == stunIp ? "✓ 两方一致" : "⚠ IP 地址不一致");
-            Append("");
-            if (stunIp == null) { Append("STUN 全部不可达，检测终止"); return; }
-
-            Append("--- 端口保留 ---");
-            int fixedPort = 50901;
-            (string, int)? fixedMap = null;
-            try { fixedMap = await StunQueryAsync(stunServers[0].server, fixedPort, ct: ct, preResolved: dnsCache.GetValueOrDefault(stunServers[0].server)); } catch { }
-            if (fixedMap != null)
-            {
-                Append($"本地固定端口 {fixedPort} → 映射 {fixedMap.Value.Item2}");
-                Append(fixedMap.Value.Item2 == fixedPort ? "✓ 端口保留" : $"✗ 端口被改 (△{fixedMap.Value.Item2 - fixedPort})");
-            }
-            else Append("⚠ 端口保留测试失败");
-            Append("");
-
-            Append("--- 映射行为 ---");
-            var mappingBag = new ConcurrentBag<(string label, string ip, int port)>();
-            await Task.WhenAll(stunServers.Select(async s => {
-                try { var r = await StunQueryAsync(s.server, null, ct: ct, preResolved: dnsCache.GetValueOrDefault(s.server)); if (r != null) mappingBag.Add((s.label, r.Value.ip, r.Value.port)); else Append($"{s.label,-10} ▶ 超时"); }
-                catch (OperationCanceledException) { Append($"{s.label,-10} ▶ 超时"); }
-                catch { Append($"{s.label,-10} ▶ 不可达"); }
-            }));
-            var entries = mappingBag.OrderBy(e => Array.IndexOf(stunServers, stunServers.First(s => s.label == e.label))).ToList();
-            var successIps = entries.Select(e => e.ip).Distinct().ToList();
-            var successPorts = entries.Select(e => e.port).Distinct().ToList();
-            Append("");
-            Append($"公网 IP 数: {successIps.Count} ({(successIps.Count == 1 ? "始终一致 ✓" : "多次变化 ⚠")})");
-            Append($"映射端口数: {successPorts.Count} ({(successPorts.Count == 1 ? "始终一致 ✓" : $"共 {successPorts.Count} 种")})");
-            if (successPorts.Count == 1) Append("映射行为: 锥形（跨服务器映射一致）");
-            else Append("映射行为: 对称型（跨服务器映射不同）");
-            Append("");
-
-            Append("--- 过滤行为 ---");
-            Append("⚠ CHANGE-REQUEST 已被 RFC 5389 废弃，现代 STUN 不支持全锥/受限区分");
-            Append("");
-
-            Append("--- Hairpin 自返 ---");
-            try
-            {
-                using var hpUdp = new UdpClient();
-                var hpReq = BuildStunRequest();
-                await hpUdp.SendAsync(hpReq, hpReq.Length, new IPEndPoint(IPAddress.Parse(stunIp), stunPort));
-                var hpRecvTask = hpUdp.ReceiveAsync();
-                var hpTimeout = Task.Delay(3000, ct);
-                var done = await Task.WhenAny(hpRecvTask, hpTimeout);
-                if (done == hpRecvTask) Append("✓ 支持 Hairpin（自返地址可达）");
-                else Append("✗ 不支持 Hairpin");
-            }
-            catch { Append("⚠ Hairpin 测试异常"); }
-            Append("");
-
-            Append("--- STUN TCP ---");
-            try
-            {
-                using var tcpCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-                using var tcpLinked = CancellationTokenSource.CreateLinkedTokenSource(ct, tcpCts.Token);
-                var tcpResult = await StunTcpAsync("stun.l.google.com", 19302, tcpLinked.Token);
-                Append($"TCP 公网 IP: {tcpResult.ip}:{tcpResult.port}");
-                Append(tcpResult.ip == stunIp ? "✓ TCP/UDP 映射一致" : "⚠ TCP/UDP 映射不同");
-            }
-            catch { Append("⚠ STUN TCP 不可用"); }
-            Append("");
-
-            Append("══════ 综合结论 ══════");
-            var isNat = !localIp.Equals(IPAddress.Parse(stunIp));
-            Append($"NAT 状态: {(isNat ? "位于 NAT 后面" : "公网直连（无 NAT）")}");
-            if (isNat) Append(successPorts.Count == 1 ? "NAT 类型: 锥形（映射稳定）" : "NAT 类型: 对称型");
-            var ispPart = publicIpHttp != null ? $" | 公网 IP: {publicIpHttp}" : "";
-            Append($"映射 IP: {stunIp}:{stunPort}{ispPart}");
-            Append("═══════════════════════");
+            NatResult = await _natDetection.DetectAsync(CustomStunServer, text => NatResult = text, CancellationToken.None);
         }
-        catch (OperationCanceledException) { Append("检测超时（25s 限制）"); }
-        catch (Exception ex) { Append($"检测异常: {ex.Message}"); }
+        catch (OperationCanceledException) { NatResult = "检测已取消"; }
+        catch (Exception ex) { NatResult = $"检测失败: {ex.Message}"; }
         finally { IsNatDetecting = false; }
-    }
-
-    private static async Task<(string ip, int port)?> StunQueryAsync(string server, int? localPort, int timeoutMs = 2000, int retries = 2, CancellationToken ct = default, IPAddress? preResolved = null)
-    {
-        var parts = server.Split(':'); var host = parts[0]; var port = int.Parse(parts[1]);
-        IPAddress ip;
-        if (preResolved != null)
-        {
-            ip = preResolved;
-        }
-        else
-        {
-            try
-            {
-                using var dnsCts = new CancellationTokenSource(3000);
-                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, dnsCts.Token);
-                var addrs = await Dns.GetHostAddressesAsync(host, linked.Token);
-                ip = addrs.First(a => a.AddressFamily == AddressFamily.InterNetwork);
-            }
-            catch { return null; }
-        }
-        var ep = new IPEndPoint(ip, port);
-        var req = BuildStunRequest();
-
-        for (int i = 0; i < retries; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            using var udp = localPort.HasValue ? new UdpClient(localPort.Value) : new UdpClient();
-            udp.Client.ReceiveTimeout = timeoutMs;
-            await udp.SendAsync(req, req.Length, ep);
-            try
-            {
-                var result = await udp.ReceiveAsync();
-                return ParseStunResponse(result.Buffer);
-            }
-            catch { }
-            if (i < retries - 1) await Task.Delay(200, ct);
-        }
-        return null;
-    }
-
-    private static byte[] BuildStunRequest()
-    {
-        var req = new byte[20];
-        req[0] = 0; req[1] = 1;
-        uint mc = StunMagicCookie;
-        req[4] = (byte)(mc >> 24); req[5] = (byte)(mc >> 16);
-        req[6] = (byte)(mc >> 8); req[7] = (byte)mc;
-        var rng = new byte[12]; System.Security.Cryptography.RandomNumberGenerator.Fill(rng);
-        Array.Copy(rng, 0, req, 8, 12);
-        return req;
-    }
-
-    private static (string ip, int port)? ParseStunResponse(byte[] buf)
-    {
-        if (buf.Length < 20 || buf[0] != 1 || buf[1] != 1) return null;
-        int off = 20, len = (buf[2] << 8) | buf[3], end = Math.Min(off + len, buf.Length);
-        while (off + 4 <= end)
-        {
-            int t = (buf[off] << 8) | buf[off + 1], al = (buf[off + 2] << 8) | buf[off + 3], vo = off + 4;
-            if (t == 0x0020 && vo + 8 <= end)
-            {
-                int mp = ((buf[vo + 2] << 8) | buf[vo + 3]) ^ 0x2112;
-                uint mi = ((uint)buf[vo + 4] << 24) | ((uint)buf[vo + 5] << 16) | ((uint)buf[vo + 6] << 8) | buf[vo + 7];
-                mi ^= StunMagicCookie;
-                return ($"{mi >> 24}.{(mi >> 16) & 0xFF}.{(mi >> 8) & 0xFF}.{mi & 0xFF}", mp);
-            }
-            off += 4 + al + (al % 4 != 0 ? 4 - (al % 4) : 0);
-        }
-        return null;
-    }
-
-    private static async Task<(string ip, int port)> StunTcpAsync(string host, int port, CancellationToken ct)
-    {
-        using var tcp = new TcpClient();
-        await tcp.ConnectAsync(host, port, ct);
-        var stream = tcp.GetStream();
-        var req = BuildStunRequest();
-        var lenBytes = new byte[2]; lenBytes[0] = (byte)(req.Length >> 8); lenBytes[1] = (byte)(req.Length & 0xFF);
-        await stream.WriteAsync(lenBytes, ct);
-        await stream.WriteAsync(req, ct);
-        await stream.FlushAsync(ct);
-
-        var hdr = new byte[2];
-        await stream.ReadExactlyAsync(hdr, 0, 2, ct);
-        int bodyLen = (hdr[0] << 8) | hdr[1];
-        var body = new byte[bodyLen];
-        await stream.ReadExactlyAsync(body, 0, bodyLen, ct);
-        var full = new byte[20 + bodyLen];
-        Array.Copy(hdr, 0, full, 2, 2); // skip STUN type placeholder
-        full[0] = 1; full[1] = 1; // assume binding success
-        full[2] = (byte)(bodyLen >> 8); full[3] = (byte)(bodyLen & 0xFF);
-        Array.Copy(body, 0, full, 20, bodyLen);
-        var r = ParseStunResponse(full);
-        if (r == null) throw new Exception("解析失败");
-        return r.Value;
-    }
-
-    private (string server, string label)[] GetStunServers()
-    {
-        if (string.IsNullOrWhiteSpace(CustomStunServer)) return NatStunServers;
-        var parts = CustomStunServer.Trim().Split(':');
-        var host = parts[0];
-        var port = parts.Length > 1 && int.TryParse(parts[1], out var p) ? p : 3478;
-        return [(host + ":" + port, "自定义")];
     }
 }
