@@ -125,7 +125,7 @@ function Get-DeclaredVersion {
     Fail '无法从 NetSpeedTest.csproj 或 README.md 解析出版本号'
 }
 
-# CHANGELOG.md 中按顺序排列的版本号（去掉前导 V），用于校验「当前 + 前两个版本」。
+# CHANGELOG.md 中的版本号（去掉前导 V），用于校验当前版本与唯一更新日志条目。
 function Get-ChangelogVersions {
     $list = New-Object System.Collections.Generic.List[string]
     $text = Read-Utf8 (Join-Path $repo 'CHANGELOG.md')
@@ -322,7 +322,7 @@ Check '官网版本面一致' {
     $version = Get-DeclaredVersion
     $current = "v$version"
     $changelogVersions = @(Get-ChangelogVersions)
-    Assert ($changelogVersions.Count -ge 3) "CHANGELOG.md 至少要有 3 个版本标题，实际 $($changelogVersions.Count) 个"
+    Assert ($changelogVersions.Count -eq 1) "CHANGELOG.md 应只保留最新版本标题，实际 $($changelogVersions.Count) 个"
     Assert ($changelogVersions[0] -eq $version) "CHANGELOG.md 最新版本是 $($changelogVersions[0])，源码声明是 $version"
 
     $html = Read-Utf8 ($siteIndex)
@@ -336,15 +336,12 @@ Check '官网版本面一致' {
     Assert ($badge.Groups[1].Value.Contains($current)) "hero 徽标「$($badge.Groups[1].Value.Trim())」未包含 $current"
 
     $tags = @([regex]::Matches($html, '<span class="version-tag">([^<]+)</span>') | ForEach-Object { $_.Groups[1].Value.Trim() })
-    Assert ($tags.Count -eq 3) "更新日志应有 3 个 version-tag，实际 $($tags.Count) 个"
+    Assert ($tags.Count -eq 1) "更新日志应只保留 1 个 version-tag，实际 $($tags.Count) 个"
     Assert ($tags[0] -eq $current) "更新日志最新版本是 $($tags[0])，应为 $current"
 
-    # 允许的版本字面量 = 当前版本 + CHANGELOG 里的前两个版本；其余位置一律视为陈旧字面量。
+    # 官网只允许出现当前版本字面量；旧版本不得残留在任何位置。
     $allowed = New-Object System.Collections.Generic.HashSet[string]
     [void]$allowed.Add($current)
-    for ($i = 0; $i -lt [Math]::Min(3, $changelogVersions.Count); $i++) {
-        [void]$allowed.Add("v$($changelogVersions[$i])")
-    }
 
     $stale = New-Object System.Collections.Generic.List[string]
     $lineNumber = 0
@@ -352,16 +349,14 @@ Check '官网版本面一致' {
         $lineNumber++
         foreach ($m in [regex]::Matches($line, 'v\d+\.\d+\.\d+')) {
             if (-not $allowed.Contains($m.Value)) {
-                $stale.Add("$($m.Value)（第 $lineNumber 行，既非当前版本也非前两个版本）")
-            } elseif ($m.Value -ne $current -and $line -notmatch 'class="version-tag"') {
-                $stale.Add("$($m.Value)（第 $lineNumber 行，旧版本只能出现在 version-tag 中）")
+                $stale.Add("$($m.Value)（第 $lineNumber 行，不是当前版本）")
             }
         }
     }
-    Assert ($stale.Count -eq 0) ('陈旧或位置不当的版本字面量：' + ($stale -join '; '))
+    Assert ($stale.Count -eq 0) ('陈旧版本字面量：' + ($stale -join '; '))
 
     $literalCount = [regex]::Matches($html, 'v\d+\.\d+\.\d+').Count
-    "$literalCount 处版本字面量 = $current + 前两个版本（$($changelogVersions[1]) / $($changelogVersions[2])）"
+    "$literalCount 处版本字面量 = $current"
 }
 
 # ========== 11. 官网 i18n 字典 ==========

@@ -1,4 +1,4 @@
-﻿# Verify the v1.4.4 version string reaches every runtime surface.
+﻿# Verify the current version string reaches every runtime surface.
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $exe    = Join-Path $repo 'src\NetSpeedTest\bin\Release\net8.0-windows\NetSpeedTest.exe'

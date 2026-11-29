@@ -67,20 +67,18 @@ public class SiteTemplateTests
     // ========== 1. 版本面 ==========
 
     /// <summary>
-    /// 版本号在官网上有三处：顶栏 <c>#siteVersion</c> 胶囊、hero 徽标文案、更新日志前三个
+    /// 版本号在官网上有三处：顶栏 <c>#siteVersion</c> 胶囊、hero 徽标文案、更新日志的
     /// <c>version-tag</c>。三者都必须以 <see cref="AppVersion"/> 为准，且更新日志只保留
-    /// 当前版本 + 前两个版本（与 CHANGELOG.md 的前三条版本标题一致）。
+    /// 当前版本（与 CHANGELOG.md 的唯一版本标题一致）。
     /// </summary>
     [Fact]
     public void LandingPage_version_surfaces_match_app_version()
     {
         var landing = LandingPage();
         var changelogVersions = ChangelogVersions();
-        Assert.True(changelogVersions.Count >= 3,
-            $"CHANGELOG.md 至少要有 3 个版本标题，实际只有 {changelogVersions.Count} 个");
-        Assert.Equal(AppVersion.Short, changelogVersions[0]);
+        Assert.Equal(AppVersion.Short, Assert.Single(changelogVersions));
 
-        // 顶栏版本胶囊：<span class="version-chip" id="siteVersion">v1.4.4</span>
+        // 顶栏版本胶囊：<span class="version-chip" id="siteVersion">v1.4.5</span>
         var chip = Assert.Single(Regex.Matches(landing, @"<span class=""version-chip"" id=""siteVersion"">([^<]+)</span>"));
         Assert.Equal(AppVersion.Display, chip.Groups[1].Value.Trim());
 
@@ -89,29 +87,26 @@ public class SiteTemplateTests
         Assert.True(heroBadge.Success, "index.html 的 hero 徽标缺少 data-i18n=\"hero.badge\" 文案节点");
         Assert.Contains(AppVersion.Display, heroBadge.Groups[1].Value, StringComparison.Ordinal);
 
-        // 更新日志：3 个 version-tag，最新在前，且顺序与 CHANGELOG.md 前三个版本逐项一致。
+        // 更新日志只有一个 version-tag，且必须等于 CHANGELOG.md 的唯一版本。
         var tags = Regex.Matches(landing, @"<span class=""version-tag"">([^<]+)</span>")
             .Select(m => m.Groups[1].Value.Trim())
             .ToList();
-        Assert.Equal(3, tags.Count);
-        Assert.Equal(string.Join(" > ", changelogVersions.Take(3).Select(v => "v" + v)),
-            string.Join(" > ", tags));
+        var tag = Assert.Single(tags);
+        Assert.Equal("v" + changelogVersions[0], tag);
     }
 
     /// <summary>
-    /// 官网不得残留陈旧版本字面量：所有 <c>vX.Y.Z</c> 只能来自当前版本与前两个版本；
-    /// 非当前版本只能出现在更新日志的 <c>version-tag</c> 行上（防止正文/CTA 里藏着旧版本）。
+    /// 官网不得残留陈旧版本字面量：所有 <c>vX.Y.Z</c> 只能是当前版本。
     /// </summary>
     [Fact]
     public void LandingPage_has_no_stale_version_literals()
     {
         var landing = LandingPage();
         var changelogVersions = ChangelogVersions();
-        Assert.True(changelogVersions.Count >= 3,
-            $"CHANGELOG.md 至少要有 3 个版本标题，实际只有 {changelogVersions.Count} 个");
+        Assert.Equal(AppVersion.Short, Assert.Single(changelogVersions));
 
         var allowed = new HashSet<string>(
-            changelogVersions.Take(3).Select(v => "v" + v),
+            changelogVersions.Select(v => "v" + v),
             StringComparer.Ordinal);
         Assert.Contains(AppVersion.Display, allowed);
 
@@ -122,18 +117,13 @@ public class SiteTemplateTests
             {
                 if (!allowed.Contains(match.Value))
                 {
-                    literals.Add($"{match.Value}（第 {LineNumber(landing, line)} 行附近，既非当前版本也非前两个版本）");
-                }
-                else if (!string.Equals(match.Value, AppVersion.Display, StringComparison.Ordinal)
-                         && !line.Contains("class=\"version-tag\"", StringComparison.Ordinal))
-                {
-                    literals.Add($"{match.Value}（第 {LineNumber(landing, line)} 行附近，旧版本只能出现在 version-tag 中）");
+                    literals.Add($"{match.Value}（第 {LineNumber(landing, line)} 行附近，不是当前版本）");
                 }
             }
         }
 
         Assert.True(literals.Count == 0,
-            "index.html 存在陈旧或位置不当的版本字面量：" + Environment.NewLine + string.Join(Environment.NewLine, literals));
+            "index.html 存在陈旧版本字面量：" + Environment.NewLine + string.Join(Environment.NewLine, literals));
     }
 
     // ========== 2. 参数表 ==========
@@ -637,7 +627,7 @@ public class SiteTemplateTests
 
     private static string NotFoundPage() => ReadmeAssertions.ReadSourceFile("404.html");
 
-    /// <summary>CHANGELOG.md 里按顺序排列的版本号（去掉前导 V，例如 "1.4.4"）。</summary>
+    /// <summary>CHANGELOG.md 里按顺序排列的版本号（去掉前导 V，例如 "1.4.5"）。</summary>
     private static List<string> ChangelogVersions()
         => Regex.Matches(ReadmeAssertions.ReadSourceFile("CHANGELOG.md"), @"(?m)^## (V[\d.]+) ")
             .Select(m => m.Groups[1].Value.Substring(1))

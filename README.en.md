@@ -9,7 +9,7 @@
 **A professional Windows desktop network speed test tool · Open source & free**
 
 [![CI](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.4.4-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
+[![Release](https://img.shields.io/badge/release-v1.4.5-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square&logo=windows)](https://github.com/lingyingaojue/NetSpeedTest)
 [![.NET](https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com)
@@ -298,7 +298,7 @@ Website and live tour: <https://lingyingaojue.github.io/NetSpeedTest/>
 
 ## 📝 Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the latest three releases. Current version: **v1.4.4** fixes nine defects — remote test results not being persisted, bidirectional tests reporting "0 succeeded", cancelled tests recording zero traffic, MTU probing failing across a gateway, inconsistent settings bounds and firewall inbound rules only ever being deleted; the app now requests administrator rights by default (a UAC prompt on every launch) so it can open inbound firewall rules automatically.
+See [CHANGELOG.md](CHANGELOG.md) for the latest release. Current version: **v1.4.5** fixes NAT detection hangs and mapping misclassification, refreshes the default STUN servers, and completes the repository split, CI and documentation refresh.
 
 ## ❓ FAQ
 
@@ -308,7 +308,7 @@ Browser tests usually sample for a short time over one or a few connections, whi
 
 ### Why does the app ask for UAC every time?
 
-Since v1.4.4 the application manifest requests administrator rights so inbound firewall rules can be created and cleaned up automatically. A standard account that declines elevation cannot start the app; allow elevation for this program in system policy if needed.
+The application manifest requests administrator rights so inbound firewall rules can be created and cleaned up automatically. A standard account that declines elevation cannot start the app; allow elevation for this program in system policy if needed.
 
 ### Why can't my phone reach the web console?
 

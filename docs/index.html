@@ -100,7 +100,7 @@
           <strong>NetSpeedTest</strong>
           <span data-i18n="brand.sub">Windows 网络测速</span>
         </span>
-        <span class="version-chip" id="siteVersion">v1.4.4</span>
+        <span class="version-chip" id="siteVersion">v1.4.5</span>
       </a>
 
       <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="siteNav"
@@ -141,7 +141,7 @@
           <div class="hero-copy">
             <span class="hero-badge">
               <span class="pulse-dot" aria-hidden="true"></span>
-              <span data-i18n="hero.badge">v1.4.4 已发布 · 缺陷修复与启动权限加固</span>
+              <span data-i18n="hero.badge">v1.4.5 已发布 · NAT 检测稳定性改进</span>
             </span>
             <h1 data-i18n-html="hero.title">把网络测速<br />做到<span class="grad">专业级</span></h1>
             <p class="hero-subtitle" data-i18n="hero.sub">CDN 智能调度 · 自适应线程引擎 · 多网卡并行测速 · UDP 五层延迟探测 · 18 合 1 工具箱，一款工具全部搞定。</p>
@@ -490,54 +490,24 @@
         <div class="changelog">
           <details class="changelog-item" open>
             <summary>
-              <span class="version-tag">v1.4.4</span>
-              <span class="version-date">2026-10-01</span>
-              <span class="version-title" data-i18n="changelog.v144.title">缺陷修复与启动权限加固</span>
+              <span class="version-tag">v1.4.5</span>
+              <span class="version-date">2026-11-29</span>
+              <span class="version-title" data-i18n="changelog.v145.title">NAT 检测稳定性与工程整理</span>
               <span class="chevron" aria-hidden="true"></span>
             </summary>
             <div class="changelog-body">
               <ul>
-                <li data-i18n="changelog.v144.b1">远程发起的测速结果正常写入历史并更新最近结果</li>
-                <li data-i18n="changelog.v144.b2">双向测速正确合并下载 / 上传节点明细与成功数</li>
-                <li data-i18n="changelog.v144.b3">中途停止的历史补填流量与峰值速率</li>
-                <li data-i18n="changelog.v144.b4">启动自动创建防火墙入站规则；默认请求管理员权限</li>
-              </ul>
-            </div>
-          </details>
-          <details class="changelog-item">
-            <summary>
-              <span class="version-tag">v1.4.3</span>
-              <span class="version-date">2026-09-14</span>
-              <span class="version-title" data-i18n="changelog.v143.title">检查更新修复</span>
-              <span class="chevron" aria-hidden="true"></span>
-            </summary>
-            <div class="changelog-body">
-              <ul>
-                <li data-i18n="changelog.v143.b1">预发布版本导致 /releases/latest 404 时自动回退并选最新</li>
-                <li data-i18n="changelog.v143.b2">更新资产优先选择 NetSpeedTest*.exe</li>
-                <li data-i18n="changelog.v143.b3">并发检查复用同一次请求，状态不再卡住</li>
-              </ul>
-            </div>
-          </details>
-          <details class="changelog-item">
-            <summary>
-              <span class="version-tag">v1.4.2</span>
-              <span class="version-date">2026-09-12</span>
-              <span class="version-title" data-i18n="changelog.v142.title">端口自动避让与网卡独立指标</span>
-              <span class="chevron" aria-hidden="true"></span>
-            </summary>
-            <div class="changelog-body">
-              <ul>
-                <li data-i18n="changelog.v142.b1">每张网卡独立显示延迟、抖动与丢包率</li>
-                <li data-i18n="changelog.v142.b2">Web 端口自动避让，也可指定固定端口</li>
-                <li data-i18n="changelog.v142.b3">URL 轮转分配 + 健康度评分，节点流量更均衡</li>
+                <li data-i18n="changelog.v145.b1">NAT 检测增加 15 秒总时限，STUN 无响应时不再卡住</li>
+                <li data-i18n="changelog.v145.b2">多个 STUN 服务器共享源端口，映射行为与端口保留判定更准确</li>
+                <li data-i18n="changelog.v145.b3">默认 STUN 服务器更新为 Google / Cloudflare / 芒果TV / 哔哩哔哩</li>
+                <li data-i18n="changelog.v145.b4">仓库分类、CI、社区规范与 README / 官网中英模板统一</li>
               </ul>
             </div>
           </details>
         </div>
 
         <p class="changelog-more">
-          <span data-i18n="changelog.more">最近三个版本如上，完整记录见</span>
+          <span data-i18n="changelog.more">完整更新记录见</span>
           <a href="https://github.com/lingyingaojue/NetSpeedTest/blob/main/CHANGELOG.md">CHANGELOG.md →</a>
         </p>
       </div>
@@ -680,7 +650,7 @@
       "nav.architecture": "Architecture",
       "nav.changelog": "Changelog",
       "nav.download": "Download",
-      "hero.badge": "v1.4.4 released · 9 fixes and startup privilege hardening",
+      "hero.badge": "v1.4.5 released · more reliable NAT detection",
       "hero.title": "Network speed tests,<br /><span class=\"grad\">done right</span>",
       "hero.sub": "Smart CDN routing · adaptive threading · multi-NIC parallel testing · UDP-first five-tier latency probing · 18-in-1 toolbox. One app covers it all.",
       "hero.cta.download": "Download for Windows",
@@ -856,20 +826,12 @@
       "changelog.kicker": "Releases",
       "section.changelog.title": "Changelog",
       "changelog.lede": "Every release is verified on real hardware — no placeholder features.",
-      "changelog.v144.title": "Bug fixes and startup privilege hardening",
-      "changelog.v144.b1": "Remote-triggered results are saved to history and update the latest result",
-      "changelog.v144.b2": "Bidirectional tests merge download/upload node details and success counts",
-      "changelog.v144.b3": "Cancelled tests now record traffic and peak rate",
-      "changelog.v144.b4": "Firewall inbound rules are created at startup; admin rights are requested by default",
-      "changelog.v143.title": "Update checker fixes",
-      "changelog.v143.b1": "Falls back to the release list when /releases/latest returns 404 for pre-releases",
-      "changelog.v143.b2": "Update assets prefer NetSpeedTest*.exe",
-      "changelog.v143.b3": "Concurrent checks reuse one request and never get stuck",
-      "changelog.v142.title": "Port fallback and per-NIC metrics",
-      "changelog.v142.b1": "Every adapter shows its own latency, jitter and packet loss",
-      "changelog.v142.b2": "Automatic web-port fallback, or pin a fixed port",
-      "changelog.v142.b3": "URL rotation plus health scoring balances node traffic",
-      "changelog.more": "These are the latest three releases; see the full log in",
+      "changelog.v145.title": "NAT detection reliability and project cleanup",
+      "changelog.v145.b1": "NAT detection now has a 15-second overall cap and never hangs on silent STUN servers",
+      "changelog.v145.b2": "Multiple STUN servers share one source port for accurate mapping and port-preservation results",
+      "changelog.v145.b3": "Default STUN servers now include Google, Cloudflare, MangoTV and Bilibili",
+      "changelog.v145.b4": "Repository split into src/tests/docs/tools, plus CI, community files and unified bilingual README/site templates",
+      "changelog.more": "See the full changelog in",
       "download.kicker": "Get started",
       "section.download.title": "Download",
       "download.lede": "Windows 10 / 11 · .NET 8 single-file build · about 170 MB · MIT open source",

@@ -9,7 +9,7 @@
 **Windows 桌面端网络测速工具 · 专业级 · 开源免费**
 
 [![CI](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.4.4-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
+[![Release](https://img.shields.io/badge/release-v1.4.5-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square&logo=windows)](https://github.com/lingyingaojue/NetSpeedTest)
 [![.NET](https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com)
@@ -298,7 +298,7 @@ dotnet publish src\NetSpeedTest\NetSpeedTest.csproj -c Release -r win-x64 --self
 
 ## 📝 更新日志
 
-最近三个版本的变更记录见 [CHANGELOG.md](CHANGELOG.md)。当前版本 **v1.4.4** 集中修复 9 项缺陷：远程测速结果不落库、双向测速误报「0 成功」、中途停止记录流量为 0、MTU 跨网关探测失败、设置边界不一致、防火墙入站规则只删不建等；程序默认请求管理员权限（每次启动弹 UAC）以自动放行防火墙入站规则。
+当前版本 **v1.4.5** 的变更记录见 [CHANGELOG.md](CHANGELOG.md)：本版修复 NAT 类型检测卡死与映射误判，更新默认 STUN 服务器，并完成仓库分类、CI 与文档模板更新。
 
 ## ❓ 常见问题
 
@@ -308,7 +308,7 @@ dotnet publish src\NetSpeedTest\NetSpeedTest.csproj -c Release -r win-x64 --self
 
 ### 为什么每次启动都会弹出 UAC？
 
-v1.4.4 起程序清单请求管理员权限，用于自动创建 / 清理防火墙入站规则。标准账户拒绝提权时将无法启动，可在系统策略中允许该程序提权。
+程序清单请求管理员权限，用于自动创建 / 清理防火墙入站规则。标准账户拒绝提权时将无法启动，可在系统策略中允许该程序提权。
 
 ### 手机或同网段电脑打不开 Web 控制台？
 

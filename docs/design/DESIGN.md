@@ -246,8 +246,8 @@ Base64 · UUID · NAT Detection
 ## 8. 官网 DOM 契约（测试按此校验，实现不得改名）
 
 - `<html lang="zh-CN" data-theme="dark" data-lang="zh">`
-- 版本：`<span class="version-chip" id="siteVersion">v1.4.4</span>`；
-  hero 徽标文本包含 `v1.4.4`；更新日志 3 个 `<span class="version-tag">v1.4.x</span>`（最新在前）。
+- 版本：`<span class="version-chip" id="siteVersion">v1.4.5</span>`；
+  hero 徽标文本包含 `v1.4.5`；更新日志 1 个 `<span class="version-tag">v1.4.5</span>`（当前版本）。
 - 章节：`<section id="features" data-section="features">`，
   标题 `<h2 class="section-title" data-i18n="section.features.title">核心特性</h2>`。
 - 参数表：`<table id="paramTable">`，每行

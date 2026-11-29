@@ -123,17 +123,20 @@ public class VersionConsistencyTests
     }
 
     [Fact]
-    public void Changelog_documents_the_current_version_and_drops_1_3_6()
+    public void Changelog_documents_the_current_version_and_drops_legacy_entries()
     {
         var path = FindSourceFile("CHANGELOG.md");
         var text = File.ReadAllText(path);
 
         Assert.Contains($"## V{AppVersion.Short} ", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("## V1.4.4 ", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("## V1.4.3 ", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("## V1.4.2 ", text, StringComparison.Ordinal);
         Assert.DoesNotContain("## V1.3.6", text, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Changelog_surfaces_keep_only_the_latest_three_versions()
+    public void Changelog_surfaces_keep_only_the_latest_version()
     {
         var aboutPath = FindSourceFile(Path.Combine("Views", "AboutWindow.xaml.cs"));
         var aboutVersions = Regex.Matches(File.ReadAllText(aboutPath), @"new ChangelogEntry\(""(V[\d.]+)""")
@@ -160,10 +163,9 @@ public class VersionConsistencyTests
 
         foreach (var (name, versions) in surfaces)
         {
-            Assert.True(versions.Count == 3,
-                $"{name} should keep exactly 3 changelog versions, found {versions.Count}: {string.Join(", ", versions)}");
+            Assert.True(versions.Count == 1,
+                $"{name} should keep exactly the latest changelog version, found {versions.Count}: {string.Join(", ", versions)}");
             Assert.Equal("V" + AppVersion.Short, versions[0]);
-            Assert.Equal(versions.Count, versions.Distinct().Count());
         }
 
         Assert.Equal(aboutVersions, changelogVersions);
