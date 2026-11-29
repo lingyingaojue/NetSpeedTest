@@ -160,7 +160,7 @@ A built-in HTTP server (enabled by default, implemented with `HttpListener`, no 
 | #️⃣ **Hash** | MD5 / SHA1 / SHA256 hashing |
 | 🔤 **Base64** | Base64 encode and decode |
 | 🆔 **UUID** | Batch UUID v4 generation (1 – 50) |
-| 🔍 **NAT Detection** | STUN (RFC 5389) classification of mapping behaviour (cone / symmetric), port preservation, hairpin self-loopback and STUN/TCP availability; Google + Xiaomi servers cross-checked against the HTTP egress IP |
+| 🔍 **NAT Detection** | STUN (RFC 5389) classification of mapping behaviour (cone / symmetric), port preservation, hairpin self-loopback and STUN/TCP availability; Google + Cloudflare + MangoTV + Bilibili servers probed in parallel (15 s overall cap) and cross-checked against the HTTP egress IP |
 
 ## ⌨️ Shortcuts & Parameters
 

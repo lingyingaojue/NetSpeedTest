@@ -160,7 +160,7 @@
 | #️⃣ **文本哈希** | MD5 / SHA1 / SHA256 计算 |
 | 🔤 **Base64** | Base64 编解码 |
 | 🆔 **UUID 生成** | UUID v4 批量生成（1 – 50 个） |
-| 🔍 **NAT 检测** | STUN（RFC 5389）判定映射行为（锥形 / 对称）、端口保留、Hairpin 自返与 STUN/TCP 可用性；Google + 小米双服务器，并与 HTTP 出口 IP 交叉验证 |
+| 🔍 **NAT 检测** | STUN（RFC 5389）判定映射行为（锥形 / 对称）、端口保留、Hairpin 自返与 STUN/TCP 可用性；Google + Cloudflare + 芒果TV + 哔哩哔哩多服务器并行探测（15 秒总时限），并与 HTTP 出口 IP 交叉验证 |
 
 ## ⌨️ 快捷键与参数
 
