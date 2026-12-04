@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Xunit;
 
 namespace NetSpeedTest.Tests;
@@ -24,7 +25,7 @@ public class SettingsWriterSourceTests
     [Fact]
     public void WebServerService_does_not_write_settings_file_directly()
     {
-        var source = ReadmeAssertions.ReadSourceFile(Path.Combine("Services", "WebServerService.cs"));
+        var source = ReadAllPartials("WebServerService");
 
         // 设置文件路径只允许出现在 Storage 层；这里不该再出现任何配置文件名。
         Assert.DoesNotContain("appsettings.json", source, StringComparison.Ordinal);
@@ -41,5 +42,22 @@ public class SettingsWriterSourceTests
         Assert.DoesNotContain("appsettings.json", source, StringComparison.Ordinal);
         Assert.DoesNotContain("web.json", source, StringComparison.Ordinal);
         Assert.Contains("_settingsStore.Save", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 读取某个服务类的全部 partial 文件（<c>&lt;name&gt;.cs</c> + <c>&lt;name&gt;.*.cs</c>）。
+    /// 拆分后单看主文件会漏掉真正的实现所在，多个扫描用例都要覆盖整个 partial 集。
+    /// </summary>
+    private static string ReadAllPartials(string typeName)
+    {
+        var anchor = ReadmeAssertions.SourceFile(Path.Combine("Services", typeName + ".cs"));
+        var directory = Path.GetDirectoryName(anchor)!;
+        var files = Directory.GetFiles(directory, typeName + "*.cs");
+        Assert.NotEmpty(files);
+
+        var builder = new System.Text.StringBuilder();
+        foreach (var file in files.OrderBy(f => f, StringComparer.Ordinal))
+            builder.AppendLine(File.ReadAllText(file));
+        return builder.ToString();
     }
 }

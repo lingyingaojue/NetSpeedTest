@@ -101,12 +101,12 @@ public sealed class WebApiDispatcher
 
         try
         {
-            if (!req.IsRemoteAllowed) return Error(403);
-
-            if (!req.IsLoopback
-                && WebSecurity.IsStateChangingMethod(req.Method)
-                && !WebSecurity.IsTokenValid(req.Token))
+            // F-01：与 HTTP 入口共用同一份鉴权判断（网段不允许 / 非回环写操作令牌无效 → 403）。
+            if (WebSecurity.ShouldRejectWrite(req.Method, req.IsLoopback, req.IsRemoteAllowed, req.Token))
             {
+                if (!req.IsRemoteAllowed)
+                    return Error(403);
+
                 Logger.Log($"Web request rejected: missing or invalid {WebSecurity.TokenHeaderName}");
                 return Error(403);
             }

@@ -118,6 +118,44 @@ public class WebSecurityTests
     }
 
     [Fact]
+    public void ShouldRejectWrite_allows_loopback_write_without_token()
+    {
+        // 回环（本机浏览器）写操作免令牌。
+        Assert.False(WebSecurity.ShouldRejectWrite("POST", isLoopback: true, isRemoteAllowed: true, token: null));
+        Assert.False(WebSecurity.ShouldRejectWrite("DELETE", isLoopback: true, isRemoteAllowed: true, token: ""));
+    }
+
+    [Fact]
+    public void ShouldRejectWrite_rejects_non_loopback_write_without_token()
+    {
+        Assert.True(WebSecurity.ShouldRejectWrite("POST", isLoopback: false, isRemoteAllowed: true, token: null));
+        Assert.True(WebSecurity.ShouldRejectWrite("DELETE", isLoopback: false, isRemoteAllowed: true, token: "nope"));
+    }
+
+    [Fact]
+    public void ShouldRejectWrite_allows_non_loopback_write_with_valid_token()
+    {
+        Assert.False(WebSecurity.ShouldRejectWrite("POST", isLoopback: false, isRemoteAllowed: true,
+            token: WebServerService.SessionToken));
+    }
+
+    [Fact]
+    public void ShouldRejectWrite_allows_non_loopback_reads()
+    {
+        Assert.False(WebSecurity.ShouldRejectWrite("GET", isLoopback: false, isRemoteAllowed: true, token: null));
+        Assert.False(WebSecurity.ShouldRejectWrite("HEAD", isLoopback: false, isRemoteAllowed: true, token: null));
+    }
+
+    [Fact]
+    public void ShouldRejectWrite_rejects_remote_outside_local_subnet()
+    {
+        // 网段不允许时，连读请求也拒绝（与旧实现的网段门槛一致）。
+        Assert.True(WebSecurity.ShouldRejectWrite("GET", isLoopback: false, isRemoteAllowed: false,
+            token: WebServerService.SessionToken));
+        Assert.True(WebSecurity.ShouldRejectWrite("POST", isLoopback: true, isRemoteAllowed: false, token: null));
+    }
+
+    [Fact]
     public void ErrorPayload_never_leaks_internal_details()
     {
         // 错误响应文案必须是固定的分类信息，不能包含异常/路径/netsh 输出。

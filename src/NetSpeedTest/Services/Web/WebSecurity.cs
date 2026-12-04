@@ -49,6 +49,17 @@ internal static class WebSecurity
            || string.Equals(method, "PUT", StringComparison.OrdinalIgnoreCase)
            || string.Equals(method, "PATCH", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// 路由前的统一写请求鉴权：网段不允许，或「非回环 + 写方法 + 令牌无效」→ 应拒绝（403）。
+    /// HTTP 入口（WebServerService）与 API 分派层（WebApiDispatcher）共用这一份判断，
+    /// 保证「非 API 的写请求」同样先 403、而不是落到 404。
+    /// </summary>
+    internal static bool ShouldRejectWrite(string? method, bool isLoopback, bool isRemoteAllowed, string? token)
+    {
+        if (!isRemoteAllowed) return true;
+        return !isLoopback && IsStateChangingMethod(method) && !IsTokenValid(token);
+    }
+
     /// <summary>统一的错误响应文案：对外只暴露分类信息，细节写入日志，避免泄露内部实现。</summary>
     internal static object ErrorPayload(int statusCode) => statusCode switch
     {
