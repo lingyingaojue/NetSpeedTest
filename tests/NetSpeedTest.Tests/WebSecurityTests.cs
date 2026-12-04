@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Threading;
 using NetSpeedTest.Services;
+using NetSpeedTest.Services.Web;
 using Xunit;
 
 namespace NetSpeedTest.Tests;
@@ -102,13 +103,18 @@ public class WebSecurityTests
     }
 
     [Fact]
-    public void InjectSessionToken_is_a_noop_when_placeholder_absent()
+    public void InjectSessionToken_injects_meta_when_placeholder_absent()
     {
-        var html = Encoding.UTF8.GetBytes("<html><body>no placeholder here</body></html>");
+        // M10：用户自定义覆盖页通常没有占位符，也必须拿到令牌，否则写操作 403。
+        var html = Encoding.UTF8.GetBytes("<html><head><title>t</title></head><body>no placeholder here</body></html>");
 
-        var result = WebServerService.InjectSessionToken(html);
+        var result = Encoding.UTF8.GetString(WebServerService.InjectSessionToken(html));
 
-        Assert.Equal(html, result);
+        Assert.DoesNotContain(WebServerService.TokenPlaceholder, result, StringComparison.Ordinal);
+        var headEnd = result.IndexOf("</head>", StringComparison.Ordinal);
+        var metaAt = result.IndexOf("name=\"nst-token\"", StringComparison.Ordinal);
+        Assert.True(metaAt > 0 && metaAt < headEnd, "令牌 meta 必须插在 <head> 内");
+        Assert.Contains(WebServerService.SessionToken, result, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -126,26 +132,35 @@ public class WebSecurityTests
     }
 
     [Fact]
-    public void FallbackHtml_sends_X_NST_Token_on_all_api_calls()
+    public void ShippedIndexHtml_declares_token_and_version_meta()
     {
-        var html = WebServerService.DefaultIndexHtml;
+        // 随包首页来自内嵌资源（用户覆盖目录不存在时），升级后立即生效。
+        Assert.True(StaticAssetResolver.TryResolve(null, "index.html", out var bytes, out var source));
+        Assert.Equal(StaticAssetSource.Embedded, source);
 
-        // 令牌 meta 占位符仍在（运行期由 InjectSessionToken 替换为会话令牌）。
-        Assert.Contains("meta[name=\"nst-token\"]", html, StringComparison.Ordinal);
-        // 兜底页 api() 封装必须读取该令牌并给所有请求合并 X-NST-Token 头（BUG-FALLBACK-007）。
-        Assert.Contains("X-NST-Token", html, StringComparison.Ordinal);
-        Assert.Contains("headers['X-NST-Token'] = NST_TOKEN", html, StringComparison.Ordinal);
+        var html = Encoding.UTF8.GetString(bytes!);
+
+        // 令牌/版本占位符留在模板里，运行期由 InjectSessionToken 替换为本次会话值。
+        Assert.Contains("name=\"nst-token\"", html, StringComparison.Ordinal);
+        Assert.Contains(WebServerService.TokenPlaceholder, html, StringComparison.Ordinal);
+        Assert.Contains("name=\"nst-version\"", html, StringComparison.Ordinal);
+        Assert.Contains(WebServerService.VersionPlaceholder, html, StringComparison.Ordinal);
+        // 前端脚本/样式随包提供。
+        Assert.Contains("/assets/web.js", html, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void FallbackHtml_has_no_bare_fetch_bypassing_token()
+    public void ShippedWebJs_merges_token_header_and_has_no_bare_fetch()
     {
-        var html = WebServerService.DefaultIndexHtml;
+        Assert.True(StaticAssetResolver.TryResolve(null, "assets/web.js", out var bytes, out var source));
+        Assert.Equal(StaticAssetSource.Embedded, source);
 
-        // 不得存在绕过带令牌 api() 封装的裸 fetch('/api...')；写操作必须经封装发起。
-        Assert.DoesNotContain("fetch('/api", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("fetch(\"/api", html, StringComparison.Ordinal);
-        Assert.Contains("api('/api/test/start'", html, StringComparison.Ordinal);
-        Assert.Contains("api('/api/test/stop'", html, StringComparison.Ordinal);
+        var js = Encoding.UTF8.GetString(bytes!);
+
+        // api() 封装必须合并会话令牌头，且所有 /api 调用都经封装发起。
+        Assert.Contains("X-NST-Token", js, StringComparison.Ordinal);
+        Assert.Contains("api(\"/api/test/start\"", js, StringComparison.Ordinal);
+        Assert.DoesNotContain("fetch(\"/api", js, StringComparison.Ordinal);
+        Assert.DoesNotContain("fetch('/api", js, StringComparison.Ordinal);
     }
 }

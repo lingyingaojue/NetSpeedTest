@@ -9,10 +9,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Windows;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using NetSpeedTest.Models;
+using NetSpeedTest.Services.Web;
 using NetSpeedTest.Storage;
 using NetSpeedTest.ViewModels;
 
@@ -1623,28 +1625,18 @@ public void Stop()
 
     private async Task ServeStaticAsync(HttpListenerContext ctx, string path, CancellationToken ct)
     {
-        var root = Path.Combine(AppContext.BaseDirectory, "wwwroot");
-        if (path == "/") path = "/index.html";
-        var relative = path.TrimStart('/');
-        var relativeFile = relative.Replace('/', Path.DirectorySeparatorChar);
-        var file = Path.GetFullPath(Path.Combine(root, relativeFile));
-        byte[]? bytes;
-        if (file.StartsWith(Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase) && File.Exists(file))
+        // 「/」映射到首页；其余为相对路径，解析顺序：用户覆盖目录 → 内嵌资源（无 exe 同级 wwwroot）。
+        var relative = path == "/" ? "index.html" : path.TrimStart('/');
+        if (!StaticAssetResolver.TryResolve(AppPaths.Default.WebOverrideDirectory, relative, out var bytes, out _)
+            || bytes == null)
         {
-            bytes = await File.ReadAllBytesAsync(file);
+            await WriteJsonAsync(ctx, 404, new { error = "Not Found" }, ct);
+            return;
         }
-        else
-        {
-            bytes = TryReadEmbeddedFile(relative);
-            if (bytes == null)
-            {
-                await WriteJsonAsync(ctx, 404, new { error = "Not Found" }, ct);
-                return;
-            }
-        }
-        var ext = Path.GetExtension(file).ToLowerInvariant();
 
-        // F-01：把会话令牌注入 HTML 占位符，静态资源本身不含任何秘密。
+        var ext = Path.GetExtension(relative).ToLowerInvariant();
+
+        // F-01/M10：把会话令牌注入 HTML（占位符替换 + 兜底 meta），静态资源本身不含任何秘密。
         if (ext == ".html")
             bytes = InjectSessionToken(bytes);
 
@@ -1660,161 +1652,69 @@ public void Stop()
         };
         ctx.Response.StatusCode = 200;
         ctx.Response.ContentType = contentType;
-        ctx.Response.ContentLength64 = bytes!.Length;
+        ctx.Response.ContentLength64 = bytes.Length;
         await ctx.Response.OutputStream.WriteAsync(bytes, ct);
         ctx.Response.OutputStream.Close();
     }
 
     /// <summary>
-    /// 将 HTML 中的令牌与版本占位符替换为本次运行的实际值。
+    /// 将 HTML 中的令牌与版本占位符替换为本次运行的实际值，并保证页面一定拿得到令牌（M10）：
+    /// <list type="number">
+    /// <item>有 <c>%%NST_TOKEN%%</c> / <c>%%NST_VERSION%%</c> → 照旧全量替换；</item>
+    /// <item>已有 <c>&lt;meta name="nst-token"&gt;</c> / <c>nst-version</c> → 覆盖其 <c>content</c>，不重复插入；</item>
+    /// <item>完全没有 → 在 <c>&lt;head&gt;</c> 之后插入（找不到 head 退到 <c>&lt;html&gt;</c> 之后，再不行前置）。</item>
+    /// </list>
+    /// 返回结果里不会残留占位符字面量。
     /// </summary>
     internal static byte[] InjectSessionToken(byte[] html)
     {
         var text = Encoding.UTF8.GetString(html);
-        if (text.IndexOf(TokenPlaceholder, StringComparison.Ordinal) >= 0)
-            text = text.Replace(TokenPlaceholder, SessionToken, StringComparison.Ordinal);
-        if (text.IndexOf(VersionPlaceholder, StringComparison.Ordinal) >= 0)
-            text = text.Replace(VersionPlaceholder, Helpers.AppVersion.Short, StringComparison.Ordinal);
+
+        text = text.Replace(TokenPlaceholder, SessionToken, StringComparison.Ordinal)
+                   .Replace(VersionPlaceholder, Helpers.AppVersion.Short, StringComparison.Ordinal);
+
+        // 用户自定义覆盖页通常没有占位符：兜底把令牌/版本灌进 meta，否则页面写操作会被 403。
+        text = UpsertMeta(text, "nst-token", SessionToken);
+        text = UpsertMeta(text, "nst-version", Helpers.AppVersion.Short);
+
         return Encoding.UTF8.GetBytes(text);
     }
 
-    private static byte[]? TryReadEmbeddedFile(string relative)
-    {
-        var resourceName = "NetSpeedTest.wwwroot." + relative.Replace('/', '.').Replace('\\', '.');
-        using var stream = typeof(WebServerService).Assembly.GetManifestResourceStream(resourceName);
-        if (stream == null) return null;
-        using var ms = new MemoryStream();
-        stream.CopyTo(ms);
-        return ms.ToArray();
-    }
-
-
-    private void EnsureWwwRoot()
-    {
-        var root = Path.Combine(AppContext.BaseDirectory, "wwwroot");
-        Directory.CreateDirectory(root);
-        ExtractEmbeddedWwwRoot(root);
-
-        var indexPath = Path.Combine(root, "index.html");
-        if (!File.Exists(indexPath))
-        {
-            File.WriteAllText(indexPath, DefaultIndexHtml);
-        }
-    }
-
     /// <summary>
-    /// 将嵌入 exe 的 wwwroot 资源释放到输出目录（已存在的文件视为用户自定义覆盖，不覆盖）。
+    /// 保证页面里有指定 name 的 meta 且 content 为给定值：
+    /// 已存在则覆盖 content（不重复插入），不存在则插到 head 内。
     /// </summary>
-    private void ExtractEmbeddedWwwRoot(string root)
+    private static string UpsertMeta(string html, string name, string value)
     {
-        const string prefix = "NetSpeedTest.wwwroot.";
-        var assembly = typeof(WebServerService).Assembly;
-        var rootFull = Path.GetFullPath(root);
+        var tagPattern = $@"<meta\b[^>]*\bname\s*=\s*[""']{Regex.Escape(name)}[""'][^>]*>";
+        var contentPattern = @"\bcontent\s*=\s*(""[^""]*""|'[^']*')";
 
-        foreach (var resourceName in assembly.GetManifestResourceNames())
+        var match = Regex.Match(html, tagPattern, RegexOptions.IgnoreCase);
+        if (match.Success)
         {
-            if (!resourceName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                continue;
+            var tag = match.Value;
+            string newTag;
+            if (Regex.IsMatch(tag, contentPattern, RegexOptions.IgnoreCase))
+            {
+                newTag = Regex.Replace(tag, contentPattern, _ => $"content=\"{value}\"", RegexOptions.IgnoreCase);
+            }
+            else
+            {
+                // 没有 content 属性：插到标签闭合前（保留自闭合写法）。
+                var insertAt = tag.EndsWith("/>", StringComparison.Ordinal) ? tag.Length - 2 : tag.Length - 1;
+                newTag = tag.Insert(insertAt, $" content=\"{value}\"");
+            }
 
-            var relative = resourceName.Substring(prefix.Length);
-            var dot = relative.LastIndexOf('.');
-            if (dot <= 0)
-                continue;
-
-            var relativePath = relative.Substring(0, dot).Replace('.', '/') + relative.Substring(dot);
-            var target = Path.GetFullPath(Path.Combine(rootFull, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-            if (!target.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase) || File.Exists(target))
-                continue;
-
-            using var stream = assembly.GetManifestResourceStream(resourceName);
-            if (stream == null)
-                continue;
-
-            var dir = Path.GetDirectoryName(target);
-            if (!string.IsNullOrEmpty(dir))
-                Directory.CreateDirectory(dir);
-
-            using var fs = File.Create(target);
-            stream.CopyTo(fs);
+            return html[..match.Index] + newTag + html[(match.Index + match.Length)..];
         }
-    }
 
-    internal const string DefaultIndexHtml = """
-<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="nst-token" content="%%NST_TOKEN%%" />
-  <title>NetSpeedTest Web</title>
-  <style>
-    body { font-family: Segoe UI, Microsoft YaHei, sans-serif; background:#0d1117; color:#e6edf3; margin:0; padding:24px; }
-    h1 { font-size:22px; } h2 { font-size:16px; }
-    .card { background:#161b22; border:1px solid #30363d; border-radius:10px; padding:16px; margin:12px 0; }
-    button { background:#21262d; color:#e6edf3; border:1px solid #30363d; border-radius:6px; padding:8px 14px; margin:4px; cursor:pointer; }
-    button:hover { background:#292e36; }
-    .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
-    .value { font-size:24px; font-weight:700; }
-    .muted { color:#7d8590; font-size:12px; }
-    table { width:100%; border-collapse:collapse; margin-top:10px; }
-    td,th { text-align:left; padding:6px 8px; border-bottom:1px solid #30363d; font-size:13px; }
-  </style>
-</head>
-<body>
-  <h1>NetSpeedTest Web</h1>
-  <div class="card">
-    <h2>状态</h2>
-    <div class="row">
-      <div><div class="muted">状态</div><div id="status" class="value">--</div></div>
-      <div><div class="muted">下载</div><div id="download" class="value">--</div></div>
-      <div><div class="muted">上传</div><div id="upload" class="value">--</div></div>
-      <div><div class="muted">延迟</div><div id="latency" class="value">--</div></div>
-    </div>
-    <div class="row">
-      <button onclick="startTest('download')">下载测速</button>
-      <button onclick="startTest('upload')">上传测速</button>
-      <button onclick="startTest('full')">双向测速</button>
-      <button onclick="stopTest()">停止</button>
-    </div>
-  </div>
-  <div class="card">
-    <h2>网卡</h2>
-    <div id="adapters"></div>
-  </div>
-  <div class="card">
-    <h2>历史记录</h2>
-    <div id="history"></div>
-  </div>
-  <script>
-    // BUG-FALLBACK-007：兜底页必须与正式前端一致回传会话令牌，否则局域网第二设备的写操作（启动/停止测速等）会被 403。
-    var NST_TOKEN = (function(){ var m = document.querySelector('meta[name="nst-token"]'); return m ? (m.getAttribute('content') || '') : ''; })();
-    async function api(path, options){
-      options = options || {};
-      var headers = Object.assign({}, options.headers || {});
-      if (NST_TOKEN) headers['X-NST-Token'] = NST_TOKEN;
-      var r = await fetch(path, Object.assign({}, options, { headers: headers }));
-      return r.json();
+        var insertion = $"\n  <meta name=\"{name}\" content=\"{value}\" />";
+        var head = Regex.Match(html, @"<head\b[^>]*>", RegexOptions.IgnoreCase);
+        if (head.Success) return html.Insert(head.Index + head.Length, insertion);
+
+        var root = Regex.Match(html, @"<html\b[^>]*>", RegexOptions.IgnoreCase);
+        if (root.Success) return html.Insert(root.Index + root.Length, insertion);
+
+        return insertion + html;
     }
-    async function refresh(){
-      const s = await api('/api/status');
-      document.getElementById('status').textContent = s.status || (s.running ? '测速中' : '就绪');
-      document.getElementById('download').textContent = fmt(s.downloadMbps);
-      document.getElementById('upload').textContent = fmt(s.uploadMbps);
-      document.getElementById('latency').textContent = s.latencyMs == null ? '--' : s.latencyMs + ' ms';
-      const ads = await api('/api/adapters');
-      document.getElementById('adapters').innerHTML = ads.map(a => `<label><input type="checkbox" data-id="${a.id}" ${a.selected?'checked':''}/> ${a.name} · ${a.ip||'无IP'}</label>`).join('<br/>');
-      const h = await api('/api/history?page=1&pageSize=10');
-      document.getElementById('history').innerHTML = '<table><tr><th>时间</th><th>下载</th><th>上传</th><th>网卡</th></tr>' + (h.records||[]).map(r => `<tr><td>${r.timestamp}</td><td>${fmt(r.downloadMbps)}</td><td>${fmt(r.uploadMbps)}</td><td>${r.networkAdapterName}</td></tr>`).join('') + '</table>';
-    }
-    function fmt(v){ return v == null ? '--' : (v >= 1000 ? (v/1000).toFixed(2)+' Gbps' : v >= 1 ? v.toFixed(2)+' Mbps' : (v*1000).toFixed(0)+' Kbps'); }
-    async function startTest(mode){
-      const ids=[...document.querySelectorAll('#adapters input:checked')].map(x=>x.dataset.id);
-      await api('/api/test/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,adapterIds:ids})});
-    }
-    async function stopTest(){ await api('/api/test/stop',{method:'POST'}); }
-    setInterval(refresh,1000); refresh();
-  </script>
-</body>
-</html>
-""";
 }

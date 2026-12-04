@@ -173,8 +173,8 @@
     <sys:String x:Key="WebServer_Copied">Copied to clipboard</sys:String>
     <sys:String x:Key="WebServer_CopyFailed">Copy failed</sys:String>
     <sys:String x:Key="WebServer_OpenFailed">Open failed</sys:String>
-    <sys:String x:Key="WebServer_FileTitle">Web Files</sys:String>
-    <sys:String x:Key="WebServer_Note">Tip: the web page is located next to the exe at wwwroot\index.html. You can edit it directly without recompiling.</sys:String>
+    <sys:String x:Key="WebServer_FileTitle">Web Folder</sys:String>
+    <sys:String x:Key="WebServer_Note">This folder is used for custom web page overrides; leave it empty to use the built-in page. Refresh the browser after changes.</sys:String>
     <sys:String x:Key="WebServer_OpenFolder">Open Web Folder</sys:String>
     <sys:String x:Key="WebServer_DirMissing">Web folder not found</sys:String>
     <sys:String x:Key="WebServer_ApiList">API Endpoints</sys:String>

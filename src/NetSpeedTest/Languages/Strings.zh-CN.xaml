@@ -173,8 +173,8 @@
     <sys:String x:Key="WebServer_Copied">已复制到剪贴板</sys:String>
     <sys:String x:Key="WebServer_CopyFailed">复制失败</sys:String>
     <sys:String x:Key="WebServer_OpenFailed">打开失败</sys:String>
-    <sys:String x:Key="WebServer_FileTitle">网页文件</sys:String>
-    <sys:String x:Key="WebServer_Note">提示：网页位于 exe 同目录 wwwroot\index.html，可直接修改，无需重新编译。</sys:String>
+    <sys:String x:Key="WebServer_FileTitle">网页目录</sys:String>
+    <sys:String x:Key="WebServer_Note">此目录用于自定义网页覆盖；留空则使用内置页面，修改后刷新浏览器即可。</sys:String>
     <sys:String x:Key="WebServer_OpenFolder">打开网页目录</sys:String>
     <sys:String x:Key="WebServer_DirMissing">网页目录不存在</sys:String>
     <sys:String x:Key="WebServer_ApiList">API 接口</sys:String>

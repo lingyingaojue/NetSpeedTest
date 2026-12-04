@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services;
+using NetSpeedTest.Storage;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Diagnostics;
@@ -52,7 +53,11 @@ public partial class WebServerViewModel : ObservableObject
 
     public string Url => $"http://127.0.0.1:{CurrentPort}";
 
-    public string WwwRootPath => Path.Combine(AppContext.BaseDirectory, "wwwroot", "index.html");
+    /// <summary>
+    /// 用户网页覆盖目录（P2-2）：放在用户数据目录下，覆盖文件优先于随包内嵌页面。
+    /// 目录不存在时按内置页面提供服务，不需要预先创建。
+    /// </summary>
+    public string WwwRootPath => AppPaths.Default.WebOverrideDirectory;
 
     public IReadOnlyList<string> ApiEndpoints { get; } = new[]
     {
@@ -321,13 +326,15 @@ public partial class WebServerViewModel : ObservableObject
     {
         try
         {
-            var dir = Path.GetDirectoryName(WwwRootPath);
-            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+            var dir = WwwRootPath;
+            if (string.IsNullOrWhiteSpace(dir))
             {
                 CopyResultText = LocalizationService.Get("WebServer_DirMissing");
                 return;
             }
 
+            // 覆盖目录默认不存在：先建出来再打开，用户才有地方放自定义页面。
+            Directory.CreateDirectory(dir);
             Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
         }
         catch (Exception ex)
