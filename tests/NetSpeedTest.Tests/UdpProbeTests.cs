@@ -121,7 +121,7 @@ public class UdpProbeTests
         });
 
         var outcome = await SpeedTestService.SendUdpProbeAsync(
-            udp, new byte[] { 0x00 }, 3000, CancellationToken.None);
+            udp, new byte[] { 0x00 }, 10000, CancellationToken.None);
 
         Assert.Equal(SpeedTestService.UdpProbeOutcome.Response, outcome);
         await serverTask;

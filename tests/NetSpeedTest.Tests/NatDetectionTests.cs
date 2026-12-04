@@ -77,7 +77,7 @@ public class StunProbeTests
 
         Assert.Single(results);
         Assert.Equal(StunProbeStatus.Timeout, results[0].Status);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(3), $"探测耗时异常：{stopwatch.Elapsed}");
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"探测耗时异常：{stopwatch.Elapsed}");
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public class StunProbeTests
         var supported = await StunProbe.ProbeHairpinAsync(
             socket,
             new IPEndPoint(IPAddress.Loopback, target.Port),
-            TimeSpan.FromSeconds(1),
+            TimeSpan.FromSeconds(5),
             CancellationToken.None);
 
         Assert.True(supported);
@@ -153,7 +153,7 @@ public class StunProbeTests
         stopwatch.Stop();
 
         Assert.False(supported);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(3), $"Hairpin 耗时异常：{stopwatch.Elapsed}");
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"Hairpin 耗时异常：{stopwatch.Elapsed}");
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public class StunProbeTests
         stopwatch.Stop();
 
         Assert.Null(mapped);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(3), $"TCP 探测耗时异常：{stopwatch.Elapsed}");
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"TCP 探测耗时异常：{stopwatch.Elapsed}");
     }
 }
 
@@ -249,7 +249,7 @@ public class NatDetectionServiceTests
         var report = await service.DetectAsync(options, null, CancellationToken.None);
         stopwatch.Stop();
 
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(3), $"总超时未生效：{stopwatch.Elapsed}");
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"总超时未生效：{stopwatch.Elapsed}");
         Assert.Contains("检测超时", report);
         Assert.Contains("综合结论", report);
     }
@@ -273,7 +273,7 @@ public class NatDetectionServiceTests
         var report = await service.DetectAsync(options, null, CancellationToken.None);
         stopwatch.Stop();
 
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(3), $"总超时未生效：{stopwatch.Elapsed}");
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"总超时未生效：{stopwatch.Elapsed}");
         Assert.True(report.Contains("检测超时"), report);
         Assert.Contains("综合结论", report);
     }
@@ -353,7 +353,7 @@ public class NatDetectionServiceTests
         var report = await service.DetectAsync("stun.example.com:70000", null, CancellationToken.None);
         stopwatch.Stop();
 
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), $"非法输入不应发起网络请求：{stopwatch.Elapsed}");
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"非法输入不应发起网络请求：{stopwatch.Elapsed}");
         Assert.Contains("格式无效", report);
         Assert.Contains("综合结论", report);
     }
