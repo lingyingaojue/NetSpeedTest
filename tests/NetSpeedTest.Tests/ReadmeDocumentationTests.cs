@@ -613,11 +613,12 @@ internal static Dictionary<string, Slider> SettingsSliders()
 }
 
 /// <summary>
-/// 从 <c>WebServerService.HandleApiAsync</c> 的 switch 中取出所有已实现的路由。
+/// 从 <c>WebApiDispatcher.DispatchAsync</c> 的 switch 中取出所有已实现的路由。
+/// 分派层迁出后，路由清单的唯一来源是 <c>Services/Web/WebApiDispatcher.cs</c>。
 /// </summary>
 internal static HashSet<string> ServedApiRoutes()
 {
-    var source = ReadmeAssertions.ReadSourceFile(Path.Combine("Services", "WebServerService.cs"));
+    var source = ReadmeAssertions.ReadSourceFile(Path.Combine("Services", "Web", "WebApiDispatcher.cs"));
     return Regex.Matches(source, @"case ""(/api/[a-z/]+)"":")
         .Select(m => m.Groups[1].Value)
         .ToHashSet(StringComparer.Ordinal);

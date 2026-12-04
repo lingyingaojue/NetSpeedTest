@@ -11,22 +11,22 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Windows;
-using CommunityToolkit.Mvvm.Input;
-using Microsoft.Extensions.DependencyInjection;
 using NetSpeedTest.Helpers;
 using NetSpeedTest.Models;
-using NetSpeedTest.Services.Net;
+using NetSpeedTest.Models.Web;
+using NetSpeedTest.Services.Contracts;
 using NetSpeedTest.Services.Web;
 using NetSpeedTest.Storage;
-using NetSpeedTest.ViewModels;
 
 namespace NetSpeedTest.Services;
 
 /// <summary>
 /// 内置 Web 服务器：为 Web 界面提供 REST API 和静态文件服务。
 /// 支持网卡网段映射：仅允许与本机任一网卡同网段的局域网设备访问。
+/// 路由与业务逻辑在 <see cref="WebApiDispatcher"/>（不依赖 HttpListenerContext），
+/// 本类只负责监听、鉴权入口、静态资源与服务器自身状态（P1-2）。
 /// </summary>
-public class WebServerService
+public class WebServerService : IWebServerControl
 {
     public int CurrentPort { get; private set; } = 8080;
     public WebServerPortMode PortMode { get; private set; } = WebServerPortMode.Auto;
@@ -41,11 +41,6 @@ public class WebServerService
 
     private const int MaxRequestBodyChars = 256 * 1024;
     private static readonly SemaphoreSlim RequestGate = new(64, 64);
-
-    /// <summary>
-    /// 写操作（POST/DELETE）必须携带的会话令牌请求头名称。实现在 <see cref="WebSecurity"/>。
-    /// </summary>
-    internal static string TokenHeaderName => WebSecurity.TokenHeaderName;
 
     /// <summary>
     /// index.html 中用于注入会话令牌的占位符，避免把令牌硬编码进静态资源。
@@ -63,26 +58,10 @@ public class WebServerService
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// FN-01：确认测速真正启动的最长等待时间。必须长于命令内部 15s 的 URL 预探测上限。
-    /// </summary>
-    internal static readonly TimeSpan TestStartConfirmationTimeout = TimeSpan.FromSeconds(20);
-
-    /// <summary>
-    /// 每次启动生成的随机会话令牌。回环访问免校验，非回环写操作必须携带。
-    /// 实现在 <see cref="WebSecurity"/>（单一实现，Web 层各处共用）。
+    /// 每次启动生成的随机会话令牌（实现见 <see cref="WebSecurity"/>）。
+    /// 保留在这里是因为 HTML 注入与既有测试都从这里取，值必须与鉴权用的是同一个。
     /// </summary>
     internal static string SessionToken => WebSecurity.SessionToken;
-
-    /// <summary>
-    /// 恒定时间比较，避免通过响应时间侧信道逐字节猜测令牌。
-    /// </summary>
-    internal static bool IsTokenValid(string? provided) => WebSecurity.IsTokenValid(provided);
-
-    /// <summary>
-    /// 统一的错误响应文案：对外只暴露分类信息，细节写入日志，避免泄露内部实现。
-    /// 文案在 <see cref="WebSecurity.ErrorPayload"/> 里逐字维护。
-    /// </summary>
-    internal static object ErrorPayload(int statusCode) => WebSecurity.ErrorPayload(statusCode);
 
     /// <summary>
     /// 请求级取消：超时后中止本次响应，避免不再需要的连接继续占用资源。
@@ -97,12 +76,11 @@ public class WebServerService
         }, ctx);
     }
 
-    /// <summary>
-    /// 判断请求是否来自回环地址。实现在 <see cref="WebSecurity"/>。
-    /// </summary>
-    internal static bool IsLoopbackRequest(IPEndPoint? endpoint) => WebSecurity.IsLoopbackRequest(endpoint);
-
-    private readonly IServiceProvider _serviceProvider;
+    private readonly IAppHost _host;
+    private readonly ProfileService _profiles;
+    private readonly DataService _data;
+    private readonly SpeedTestOptions _options;
+    private readonly WebApiDispatcher _dispatcher;
     private readonly NetworkMonitorService _networkMonitor;
     private readonly WebSettingsStore _webSettingsStore;
     private readonly SettingsStore _settingsStore;
@@ -118,7 +96,6 @@ public class WebServerService
     private string _lanError = "";
     private List<AdapterAccessBinding> _bindings = new();
     private readonly object _bindingsGate = new();
-    private readonly object _optionsGate = new();
     private DateTime _bindingsBuiltAtUtc;
 
     public bool Enabled => _enabled;
@@ -151,15 +128,25 @@ public class WebServerService
     public event Action? BindingsChanged;
 
     public WebServerService(
-        IServiceProvider serviceProvider,
+        IAppHost host,
+        ProfileService profiles,
+        DataService data,
+        SpeedTestOptions options,
         NetworkMonitorService networkMonitorService,
         WebSettingsStore webSettingsStore,
         SettingsStore settingsStore)
     {
-        _serviceProvider = serviceProvider;
+        _host = host;
+        _profiles = profiles;
+        _data = data;
+        _options = options;
         _networkMonitor = networkMonitorService;
         _webSettingsStore = webSettingsStore;
         _settingsStore = settingsStore;
+
+        // 分派层只依赖接口，不接触 HttpListenerContext / UI；服务器自身作为 IWebServerControl 传进去。
+        _dispatcher = new WebApiDispatcher(host, profiles, data, options, this, settingsStore);
+
         _networkMonitor.NetworkChanged += OnNetworkChanged;
         var settings = LoadSettings();
         _allowLanAccess = settings.AllowLanAccess;
@@ -169,6 +156,36 @@ public class WebServerService
         _bindings = BuildAdapterBindings(CurrentPort);
         _bindingsBuiltAtUtc = DateTime.UtcNow;
     }
+
+    // ==================== IWebServerControl ====================
+
+    /// <summary>启动服务器并保存启用状态；UI 线程不可用/超时时返回 false。</summary>
+    public bool Enable()
+    {
+        SetEnabled(true);
+        SaveEnabled(true);
+        return Enabled;
+    }
+
+    /// <summary>F-11：响应写出之后再停服务器，避免客户端拿到连接重置。</summary>
+    public void DisableAfterResponse() => DeferStop();
+
+    /// <summary>绑定信息超过阈值时重新采集。</summary>
+    void IWebServerControl.RefreshBindingsIfStale() => RefreshBindings();
+
+    /// <summary>对外暴露的绑定视图（<see cref="IWebServerControl"/> 契约）。</summary>
+    IReadOnlyList<WebServerBindingView> IWebServerControl.Bindings => BindingsSnapshot()
+        .Select(b => new WebServerBindingView
+        {
+            AdapterName = b.AdapterName,
+            Description = b.Description,
+            Ip = b.IPAddress,
+            SubnetMask = b.SubnetMask,
+            PrefixLength = b.PrefixLength,
+            Subnet = b.Subnet,
+            Url = b.Url
+        })
+        .ToArray();
 
     public void SetEnabled(bool enabled)
     {
@@ -601,7 +618,7 @@ public void Stop()
     }
 
 
-    private void RefreshBindingsIfStale(bool force = false)
+    private void RefreshBindings(bool force = false)
     {
         lock (_bindingsGate)
         {
@@ -621,7 +638,7 @@ public void Stop()
     {
         try
         {
-            RefreshBindingsIfStale(force: true);
+            RefreshBindings(force: true);
 
             // 通配符监听不依赖具体 IP；回退逐 IP 模式需要重新建立监听器。
             if (_enabled && _allowLanAccess && !_usingWildcardListener)
@@ -656,7 +673,7 @@ public void Stop()
         if (remote.IsIPv4MappedToIPv6) remote = remote.MapToIPv4();
         if (remote.AddressFamily != AddressFamily.InterNetwork) return false;
         if (!_allowLanAccess) return false;
-        RefreshBindingsIfStale();
+        RefreshBindings();
 
         var remoteBytes = remote.GetAddressBytes();
         foreach (var binding in BindingsSnapshot())
@@ -720,24 +737,12 @@ public void Stop()
 
             if (!IsRemoteAllowed(ctx.Request.RemoteEndPoint))
             {
-                await WriteJsonAsync(ctx, 403, ErrorPayload(403), requestCt);
+                await WriteJsonAsync(ctx, 403, WebSecurity.ErrorPayload(403), requestCt);
                 return;
             }
 
             var path = ctx.Request.Url?.AbsolutePath ?? "/";
             var method = ctx.Request.HttpMethod;
-
-            // F-01：非回环的写操作必须携带会话令牌，防止局域网/浏览器跨源静默触发测速或删数据。
-            if (!IsLoopbackRequest(ctx.Request.RemoteEndPoint) && IsStateChangingMethod(method))
-            {
-                var provided = ctx.Request.Headers[TokenHeaderName];
-                if (!IsTokenValid(provided))
-                {
-                    Logger.Log($"Web request rejected: missing or invalid {TokenHeaderName} from {ctx.Request.RemoteEndPoint}");
-                    await WriteJsonAsync(ctx, 403, ErrorPayload(403), requestCt);
-                    return;
-                }
-            }
 
             if (method == "GET" && (path == "/" || path == "/index.html" || path.StartsWith("/assets/")))
             {
@@ -747,7 +752,30 @@ public void Stop()
 
             if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
             {
-                await HandleApiAsync(ctx, method, path, requestCt);
+                // P1-2：路由与业务逻辑在 WebApiDispatcher；这里只把 HttpListener 上下文翻译成请求/响应。
+                // 鉴权（网段、令牌）由分派层再判一次，保持与旧实现相同的 403 语义。
+                var query = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var key in ctx.Request.QueryString.AllKeys)
+                {
+                    if (key == null) continue;
+                    query[key] = ctx.Request.QueryString[key] ?? "";
+                }
+
+                var body = method == "GET" ? "" : await ReadBodyAsync(ctx.Request, requestCt);
+                var request = new WebApiRequest(
+                    method,
+                    path,
+                    query,
+                    body,
+                    WebSecurity.IsLoopbackRequest(ctx.Request.RemoteEndPoint),
+                    IsRemoteAllowed(ctx.Request.RemoteEndPoint),
+                    ctx.Request.Headers[WebSecurity.TokenHeaderName]);
+
+                var response = await _dispatcher.DispatchAsync(request, requestCt);
+                await WriteJsonAsync(ctx, response.Status, response.Payload, requestCt);
+
+                // F-11：关闭服务器必须在响应写出之后执行，否则客户端拿到的是连接重置。
+                if (response.Effect == WebApiEffect.DisableServer) DeferStop();
                 return;
             }
 
@@ -772,11 +800,6 @@ public void Stop()
     }
 
     /// <summary>
-    /// 需要令牌校验的写操作。实现在 <see cref="WebSecurity"/>。
-    /// </summary>
-    internal static bool IsStateChangingMethod(string? method) => WebSecurity.IsStateChangingMethod(method);
-
-    /// <summary>
     /// FN-06：对所有响应统一追加安全响应头。
     /// </summary>
     private static void ApplySecurityHeaders(HttpListenerContext ctx)
@@ -793,415 +816,6 @@ public void Stop()
         }
     }
 
-    private async Task HandleApiAsync(HttpListenerContext ctx, string method, string path, CancellationToken ct)
-    {
-        switch (path.ToLowerInvariant())
-        {
-            case "/api/status":
-                await WriteJsonAsync(ctx, 200, GetStatus(), ct);
-                return;
-            case "/api/adapters":
-                await WriteJsonAsync(ctx, 200, GetAdapters(), ct);
-                return;
-            case "/api/adapters/select":
-                if (method == "POST") { await HandleAdaptersSelectAsync(ctx, ct); return; }
-                break;
-            case "/api/profiles":
-                if (method == "GET") { await WriteJsonAsync(ctx, 200, GetProfiles(), ct); return; }
-                if (method == "POST") { await HandleProfilesPostAsync(ctx, ct); return; }
-                break;
-            case "/api/history":
-                if (method == "GET") { await HandleHistoryAsync(ctx, ct); return; }
-                if (method == "DELETE") { await HandleHistoryDeleteAsync(ctx, ct); return; }
-                break;
-            case "/api/settings":
-                if (method == "GET") { await WriteJsonAsync(ctx, 200, GetSettings(), ct); return; }
-                if (method == "POST") { await HandleSettingsPostAsync(ctx, ct); return; }
-                break;
-            case "/api/test/start":
-                if (method == "POST") { await HandleTestStartAsync(ctx, ct); return; }
-                break;
-            case "/api/test/stop":
-                if (method == "POST") { await HandleTestStopAsync(ctx, ct); return; }
-                break;
-            case "/api/server":
-                if (method == "GET") { await WriteJsonAsync(ctx, 200, GetServerInfo(), ct); return; }
-                break;
-        }
-
-        await WriteJsonAsync(ctx, 404, new { error = "Not Found" }, ct);
-    }
-
-
-    private object GetServerInfo()
-    {
-        RefreshBindingsIfStale();
-        return new
-        {
-            enabled = Enabled,
-            portMode = PortMode.ToString(),
-            customPort = CustomPort,
-            port = CurrentPort,
-            url = $"http://127.0.0.1:{CurrentPort}",
-            lanAccess = AllowLanAccess,
-            lanReady = LanReady,
-            aclReady = AclReady,
-            firewallReady = FirewallReady,
-            // F-21：lanError 原始文本可能包含 netsh 输出、用户/域与 ACL 细节，对外脱敏。
-            lanError = string.IsNullOrWhiteSpace(LanError) ? "" : "LAN setup incomplete; see application log",
-            bindings = BindingsSnapshot().Select(b => new
-            {
-                adapterName = b.AdapterName,
-                description = b.Description,
-                ip = b.IPAddress,
-                subnetMask = b.SubnetMask,
-                prefixLength = b.PrefixLength,
-                subnet = b.Subnet,
-                url = b.Url
-            })
-        };
-    }
-    private MainViewModel GetMainViewModel() => _serviceProvider.GetRequiredService<MainViewModel>();
-
-    private async Task HandleAdaptersSelectAsync(HttpListenerContext ctx, CancellationToken ct)
-    {
-        try
-        {
-            var body = await ReadBodyAsync(ctx.Request, ct);
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
-            var ids = ReadStringList(root, "adapterIds");
-
-            var vm = GetMainViewModel();
-            var validIds = vm.Adapters.Select(a => a.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var selected = ids.Where(validIds.Contains).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (selected.Count == 0)
-            {
-                await WriteJsonAsync(ctx, 400, new { error = "At least one valid adapter id is required" }, ct);
-                return;
-            }
-
-            var applied = UiThread.Invoke(() =>
-            {
-                foreach (var item in vm.AdapterSelectionItems)
-                    item.IsSelected = selected.Contains(item.Adapter.Id);
-            });
-
-            if (!applied)
-            {
-                await WriteJsonAsync(ctx, 503, new { error = "UI unavailable", message = "Adapter selection could not be applied" }, ct);
-                return;
-            }
-
-            await WriteJsonAsync(ctx, 200, new { ok = true, selectedAdapterIds = selected }, ct);
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"Adapter select failed: {ex}");
-            await SafeWriteErrorAsync(ctx, 400, ct);
-        }
-    }
-
-    /// <summary>
-    /// F-09：状态快照。所有 ViewModel 集合（AllAdapterRates / AdapterSelectionItems）
-    /// 必须在 UI 线程内一次性投影为普通数组，避免与 UI 线程并发枚举 ObservableCollection。
-    /// </summary>
-    internal object GetStatus()
-    {
-        var vm = GetMainViewModel();
-
-        var payload = UiThread.Invoke<object>(() => new
-        {
-            running = vm.IsTesting,
-            status = vm.StatusText,
-
-            elapsedSeconds = vm.ElapsedSeconds,
-            downloadMbps = vm.DownloadMbps,
-            uploadMbps = vm.UploadMbps,
-            totalMbps = vm.TotalRateMbps,
-            averageMbps = vm.AverageMbps,
-            averageDownloadMbps = vm.AverageDownloadMbps,
-            averageUploadMbps = vm.AverageUploadMbps,
-            averageTotalMbps = vm.AverageTotalMbps,
-            latencyMs = vm.LatencyMs,
-            wanLatencyMs = vm.WanLatencyMs,
-            jitterMs = vm.JitterMs,
-            packetLossPercent = vm.PacketLossPercent,
-            packetLossSent = vm.PacketLossSent,
-            packetLossReceived = vm.PacketLossReceived,
-            totalBytes = vm.TotalBytes,
-            activeThreads = vm.ActiveThreadCount,
-            adapterMetrics = GetAdapterMetricsSnapshot(vm),
-            packetLossScope = "global",
-            serverPort = CurrentPort,
-            serverUrl = $"http://127.0.0.1:{CurrentPort}",
-            selectedAdapters = GetSelectedAdapterIds(),
-            currentProfile = vm.SelectedProfile?.Name,
-            recentResult = vm.HasRecentResult ? new
-            {
-                downloadMbps = vm.RecentDownloadMbps,
-                uploadMbps = vm.RecentUploadMbps,
-                latencyMs = vm.RecentLatencyMs
-            } : null
-
-        });
-
-        if (payload != null) return payload;
-
-        Logger.Log("Status snapshot timed out on the UI thread; returning minimal status");
-        return new
-        {
-            running = false,
-            status = "unavailable",
-            adapterMetrics = Array.Empty<object>(),
-            selectedAdapters = Array.Empty<string>()
-        };
-    }
-
-    private object[] GetAdapterMetricsSnapshot(MainViewModel vm)
-    {
-        return vm.AllAdapterRates.Select(r => new
-        {
-            adapterId = r.AdapterId,
-            adapterName = r.Name,
-            ipAddress = r.IpAddress,
-            latencyMs = r.LatencyMs,
-            wanLatencyMs = r.WanLatencyMs,
-            jitterMs = r.JitterMs
-        }).Cast<object>().ToArray();
-    }
-
-    /// <summary>
-    /// F-09：已选网卡 ID 快照。必须在 UI 线程内投影，避免并发枚举 ObservableCollection。
-    /// </summary>
-    private List<string> GetSelectedAdapterIds()
-    {
-        var vm = GetMainViewModel();
-        var ids = UiThread.Invoke(() => vm.AdapterSelectionItems
-            .Where(x => x.IsSelected)
-            .Select(x => x.Adapter.Id)
-            .ToList());
-        return ids ?? new List<string>();
-    }
-
-    private object GetAdapters()
-    {
-        var vm = GetMainViewModel();
-        var selectedIds = GetSelectedAdapterIds().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return vm.Adapters.Select(a => new
-        {
-            id = a.Id,
-            name = a.Name,
-            description = a.Description,
-            ip = a.IPAddress,
-            gateway = a.Gateway,
-            mac = a.MacAddress,
-            type = a.TypeName,
-            status = a.StatusText,
-            linkSpeedBps = a.LinkSpeedBps,
-            selected = selectedIds.Contains(a.Id)
-        });
-    }
-
-    private object GetProfiles()
-    {
-        var service = _serviceProvider.GetRequiredService<ProfileService>();
-        return service.GetAllProfiles();
-    }
-
-    private async Task HandleProfilesPostAsync(HttpListenerContext ctx, CancellationToken ct)
-    {
-        try
-        {
-            var body = await ReadBodyAsync(ctx.Request, ct);
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
-
-            var service = _serviceProvider.GetRequiredService<ProfileService>();
-            var profile = new SpeedTestProfile
-            {
-                Id = root.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString()! : Guid.NewGuid().ToString("N"),
-                Name = root.TryGetProperty("name", out var name) ? name.GetString() ?? "" : "",
-                DownloadUrls = ReadStringList(root, "downloadUrls"),
-                UploadUrls = ReadStringList(root, "uploadUrls"),
-                CreatedAt = DateTime.Now,
-                UpdatedAt = DateTime.Now
-            };
-
-            if (root.TryGetProperty("delete", out var del) && del.ValueKind == JsonValueKind.True)
-            {
-                service.DeleteProfile(profile.Id);
-
-                await WriteJsonAsync(ctx, 200, new { ok = true }, ct);
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(profile.Name))
-                throw new InvalidDataException("Profile name is required");
-            foreach (var u in profile.DownloadUrls.Concat(profile.UploadUrls))
-            {
-                if (!await IsPublicHttpUrlAsync(u))
-                    throw new InvalidDataException("Only public http/https URLs are allowed");
-            }
-
-            service.SaveProfile(profile);
-
-
-            await WriteJsonAsync(ctx, 200, new { ok = true, id = profile.Id }, ct);
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"Profile save failed: {ex}");
-            await SafeWriteErrorAsync(ctx, 400, ct);
-        }
-    }
-
-    /// <summary>
-    /// 允许测速使用的目标端口白名单（实现在 <see cref="TargetSafetyValidator"/>）。
-    /// </summary>
-    internal static int[] AllowedSpeedTestPorts => TargetSafetyValidator.AllowedSpeedTestPorts;
-
-    /// <summary>
-    /// 目标主机是否为外网地址。
-    /// </summary>
-    private static Task<bool> IsPublicHttpUrlAsync(string url) => TargetSafetyValidator.IsPublicHttpUrlAsync(url);
-
-    /// <summary>
-    /// F-05：解析并校验测速目标。实现迁到 <see cref="TargetSafetyValidator"/>，这里保留方法名给调用方与测试。
-    /// </summary>
-    internal static Task<(bool IsAllowed, IPAddress[] Addresses)> ResolvePublicHttpTargetAsync(string url, CancellationToken ct)
-        => TargetSafetyValidator.ResolvePublicHttpTargetAsync(url, ct);
-
-    /// <summary>
-    /// F-05：SSRF 黑名单。覆盖回环、RFC1918、链路本地、CGNAT、IETF 协议分配、
-    /// 基准测试、文档与组播/保留段，以及 IPv6 唯一本地、链路本地与组播。
-    /// </summary>
-    internal static bool IsPrivateIp(IPAddress ip) => TargetSafetyValidator.IsPrivateIp(ip);
-    private static List<string> ReadStringList(JsonElement root, string property)
-    {
-        if (!root.TryGetProperty(property, out var arr) || arr.ValueKind != JsonValueKind.Array) return new();
-        return arr.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString() ?? "").Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
-    }
-
-    private async Task HandleHistoryAsync(HttpListenerContext ctx, CancellationToken ct)
-    {
-        var page = int.TryParse(ctx.Request.QueryString["page"], out var p) ? Math.Max(1, p) : 1;
-        var pageSize = int.TryParse(ctx.Request.QueryString["pageSize"], out var ps) ? Math.Clamp(ps, 1, 500) : 50;
-        var service = _serviceProvider.GetRequiredService<DataService>();
-        await WriteJsonAsync(ctx, 200, new
-        {
-            total = service.GetRecordCount(),
-            page,
-            pageSize,
-            records = service.GetRecords(page, pageSize)
-        }, ct);
-    }
-
-    private async Task HandleHistoryDeleteAsync(HttpListenerContext ctx, CancellationToken ct)
-    {
-        var id = int.TryParse(ctx.Request.QueryString["id"], out var v) ? v : -1;
-        var service = _serviceProvider.GetRequiredService<DataService>();
-        if (id > 0)
-        {
-            service.DeleteRecord(id);
-        }
-        else if (string.Equals(ctx.Request.QueryString["all"], "true", StringComparison.OrdinalIgnoreCase))
-        {
-            service.ClearAllRecords();
-        }
-        else
-        {
-            await WriteJsonAsync(ctx, 400, new { error = "A valid id or all=true is required" }, ct);
-            return;
-        }
-        await WriteJsonAsync(ctx, 200, new { ok = true }, ct);
-    }
-
-    private object GetSettings()
-    {
-        var options = _serviceProvider.GetRequiredService<SpeedTestOptions>();
-        return new
-        {
-            options.ThreadCount,
-            options.TestTimeoutSec,
-            options.AverageDelaySec,
-            options.RateWindowSec,
-            options.NicPollIntervalMs,
-            options.ThreadRampUpMs,
-            options.LatencyPollIntervalMs,
-            options.JitterTargetHost,
-            options.JitterPollIntervalMs,
-            options.PacketLossTargetHost,
-            options.PacketLossPollIntervalMs,
-            options.CompensationEnabled,
-            options.CompensationThreshold,
-            options.CompensationConfirmSec,
-            options.AdaptiveThreadsEnabled,
-            options.IncludeVirtualAdapters,
-            theme = ThemeService.Current.ToString(),
-            language = LocalizationService.Current.ToString(),
-            webServerEnabled = Enabled
-        };
-    }
-
-    private async Task HandleSettingsPostAsync(HttpListenerContext ctx, CancellationToken ct)
-    {
-        try
-        {
-            var body = await ReadBodyAsync(ctx.Request, ct);
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
-            var options = _serviceProvider.GetRequiredService<SpeedTestOptions>();
-
-            bool? requestedWebServerEnabled = null;
-            string? crossFieldError = null;
-
-            // F-10：设置写入与持久化互斥，避免并发 POST 产生交错的半套配置。
-            lock (_optionsGate)
-            {
-                // BUG-CLAMP-003/D7：交叉非法（testTimeoutSec<averageDelaySec）回 400 且不落盘；
-                // 先快照这两个字段，非法时回滚，避免内存单例里留下会导致空平均速率的矛盾组合。
-                var prevTimeoutSec = options.TestTimeoutSec;
-                var prevAverageDelaySec = options.AverageDelaySec;
-                requestedWebServerEnabled = ApplySettingsCore(root, options);
-                crossFieldError = ValidateSpeedOptions(options);
-                if (crossFieldError != null)
-                {
-                    options.TestTimeoutSec = prevTimeoutSec;
-                    options.AverageDelaySec = prevAverageDelaySec;
-                }
-            }
-
-            if (crossFieldError != null)
-            {
-                await WriteJsonAsync(ctx, 400, new { error = crossFieldError, rejected = "testTimeoutSec<averageDelaySec" }, ct);
-                return;
-            }
-
-            PersistSpeedOptions(options);
-
-            // F-11：关闭 Web 服务器必须先回响应再停止，否则客户端拿到的是连接被重置。
-            var stopAfterResponse = requestedWebServerEnabled == false && Enabled;
-            if (requestedWebServerEnabled == true && !Enabled)
-            {
-                // 启动仍同步执行，失败要能回报给调用方。
-                if (!UiThread.Invoke(() => { SetEnabled(true); SaveEnabled(true); }))
-                {
-                    await WriteJsonAsync(ctx, 503, new { error = "UI unavailable", message = "Web server could not be started" }, ct);
-                    return;
-                }
-            }
-
-            await WriteJsonAsync(ctx, 200, new { ok = true }, ct);
-
-            if (stopAfterResponse) DeferStop();
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"Settings update failed: {ex}");
-            await SafeWriteErrorAsync(ctx, 400, ct);
-        }
-    }
 
     /// <summary>
     /// F-11：先让响应完成写出，再在后台停止服务器。
@@ -1231,7 +845,7 @@ public void Stop()
     {
         try
         {
-            await WriteJsonAsync(ctx, statusCode, ErrorPayload(statusCode), ct);
+            await WriteJsonAsync(ctx, statusCode, WebSecurity.ErrorPayload(statusCode), ct);
         }
         catch (Exception ex)
         {
@@ -1241,217 +855,12 @@ public void Stop()
     }
 
     /// <summary>
-    /// F-10：设置应用逻辑。调用方必须持有 <see cref="_optionsGate"/>。
+    /// F-10：设置应用逻辑（已迁到 WebApiDispatcher）。
     /// 返回请求中显式指定的 webServerEnabled 值（未指定为 null），
     /// 由调用方在响应之后决定启停时机（F-11）。
     /// </summary>
-    private bool? ApplySettingsCore(JsonElement root, SpeedTestOptions options)
-    {
-        if (root.TryGetProperty("threadCount", out var threadCount)) options.ThreadCount = Math.Clamp(threadCount.GetInt32(), SpeedOptionLimits.ThreadCountMin, SpeedOptionLimits.ThreadCountMax);
-        if (root.TryGetProperty("testTimeoutSec", out var testTimeoutSec)) options.TestTimeoutSec = Math.Clamp(testTimeoutSec.GetInt32(), SpeedOptionLimits.TestTimeoutSecMin, SpeedOptionLimits.TestTimeoutSecMax);
-        if (root.TryGetProperty("averageDelaySec", out var averageDelaySec)) options.AverageDelaySec = Math.Clamp(averageDelaySec.GetInt32(), SpeedOptionLimits.AverageDelaySecMin, SpeedOptionLimits.AverageDelaySecMax);
-        if (root.TryGetProperty("rateWindowSec", out var rateWindowSec)) options.RateWindowSec = Math.Clamp(rateWindowSec.GetDouble(), SpeedOptionLimits.RateWindowSecMin, SpeedOptionLimits.RateWindowSecMax);
-        if (root.TryGetProperty("nicPollIntervalMs", out var nicPollIntervalMs)) options.NicPollIntervalMs = Math.Clamp(nicPollIntervalMs.GetInt32(), SpeedOptionLimits.NicPollIntervalMsMin, SpeedOptionLimits.NicPollIntervalMsMax);
-        if (root.TryGetProperty("threadRampUpMs", out var threadRampUpMs)) options.ThreadRampUpMs = Math.Clamp(threadRampUpMs.GetInt32(), SpeedOptionLimits.ThreadRampUpMsMin, SpeedOptionLimits.ThreadRampUpMsMax);
-        if (root.TryGetProperty("latencyPollIntervalMs", out var latencyPollIntervalMs)) options.LatencyPollIntervalMs = Math.Clamp(latencyPollIntervalMs.GetInt32(), SpeedOptionLimits.LatencyPollIntervalMsMin, SpeedOptionLimits.LatencyPollIntervalMsMax);
-        if (root.TryGetProperty("jitterTargetHost", out var jitterTargetHost)) options.JitterTargetHost = jitterTargetHost.GetString() ?? options.JitterTargetHost;
-        if (root.TryGetProperty("jitterPollIntervalMs", out var jitterPollIntervalMs)) options.JitterPollIntervalMs = Math.Clamp(jitterPollIntervalMs.GetInt32(), SpeedOptionLimits.JitterPollIntervalMsMin, SpeedOptionLimits.JitterPollIntervalMsMax);
-        if (root.TryGetProperty("packetLossTargetHost", out var packetLossTargetHost)) options.PacketLossTargetHost = packetLossTargetHost.GetString() ?? options.PacketLossTargetHost;
-        if (root.TryGetProperty("packetLossPollIntervalMs", out var packetLossPollIntervalMs)) options.PacketLossPollIntervalMs = Math.Clamp(packetLossPollIntervalMs.GetInt32(), SpeedOptionLimits.PacketLossPollIntervalMsMin, SpeedOptionLimits.PacketLossPollIntervalMsMax);
-        if (root.TryGetProperty("compensationEnabled", out var compensationEnabled)) options.CompensationEnabled = compensationEnabled.GetBoolean();
-        if (root.TryGetProperty("compensationThreshold", out var compensationThreshold)) options.CompensationThreshold = Math.Clamp(compensationThreshold.GetDouble(), SpeedOptionLimits.CompensationThresholdMin, SpeedOptionLimits.CompensationThresholdMax);
-        if (root.TryGetProperty("compensationConfirmSec", out var compensationConfirmSec)) options.CompensationConfirmSec = Math.Clamp(compensationConfirmSec.GetInt32(), SpeedOptionLimits.CompensationConfirmSecMin, SpeedOptionLimits.CompensationConfirmSecMax);
-        if (root.TryGetProperty("adaptiveThreadsEnabled", out var adaptiveThreadsEnabled)) options.AdaptiveThreadsEnabled = adaptiveThreadsEnabled.GetBoolean();
-        if (root.TryGetProperty("includeVirtualAdapters", out var includeVirtualAdapters)) options.IncludeVirtualAdapters = includeVirtualAdapters.GetBoolean();
-
-        if (root.TryGetProperty("theme", out var theme))
-        {
-            var t = theme.GetString();
-            var mode = t == nameof(ThemeMode.Light) ? ThemeMode.Light : ThemeMode.Dark;
-            UiThread.Invoke(() =>
-            {
-                ThemeService.Apply(mode);
-                ThemeService.Save(mode);
-            });
-        }
-
-        if (root.TryGetProperty("language", out var language))
-        {
-            var l = language.GetString();
-            var mode = l == nameof(LanguageMode.EnUS) ? LanguageMode.EnUS : LanguageMode.ZhCN;
-            UiThread.Invoke(() =>
-            {
-                LocalizationService.Apply(mode);
-                LocalizationService.Save(mode);
-            });
-        }
-
-        if (root.TryGetProperty("webServerEnabled", out var webServerEnabled))
-            return webServerEnabled.GetBoolean();
-
-        return null;
-    }
-
-    /// <summary>
-    /// 交叉字段语义校验（BUG-CLAMP-003 / 决策 D7）。规则实现集中在
-    /// <see cref="SpeedSettingsPolicy.Validate"/>，这里保留方法名供调用方与既有测试使用。
-    /// </summary>
-    internal static string? ValidateSpeedOptions(SpeedTestOptions options)
-        => SpeedSettingsPolicy.Validate(options);
-
-    /// <summary>
-    /// F-10：设置持久化。调用方必须持有 <see cref="_optionsGate"/>。
-    /// 唯一写入实现是 <see cref="SettingsStore"/>（原子写 + 保留未知键 + 损坏备份）。
-    /// </summary>
-    private void PersistSpeedOptions(SpeedTestOptions options)
-    {
-        if (!_settingsStore.Save(options))
-            Logger.Log("PersistSpeedOptions failed: settings store rejected the write");
-    }
 
 
-    private async Task HandleTestStartAsync(HttpListenerContext ctx, CancellationToken ct)
-    {
-        var started = false;
-        bool isApiInitiated = false;
-        try
-        {
-            var body = await ReadBodyAsync(ctx.Request, ct);
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
-            var modeText = root.TryGetProperty("mode", out var m) ? m.GetString() : "download";
-            var mode = TestModeExtensions.FromWire(modeText);
-            var adapterIds = ReadStringList(root, "adapterIds");
-            var urlList = ReadStringList(root, "urls");
-            foreach (var u in urlList)
-            {
-                if (!await IsPublicHttpUrlAsync(u))
-                    throw new InvalidDataException("Only public http/https URLs are allowed");
-            }
-
-            var vm = GetMainViewModel();
-            if (vm.IsTesting)
-            {
-                await WriteJsonAsync(ctx, 409, new { error = "already testing" }, ct);
-                return;
-            }
-
-            var applied = UiThread.Invoke(() =>
-            {
-                if (adapterIds.Count > 0)
-                {
-                    foreach (var item in vm.AdapterSelectionItems)
-                        item.IsSelected = adapterIds.Contains(item.Adapter.Id);
-                }
-
-                if (urlList.Count > 0)
-                {
-                    if (mode == TestMode.Upload && vm.SelectedProfile != null)
-                    {
-                        vm.SelectedProfile.UploadUrls = urlList;
-                    }
-                    else
-                    {
-                        if (vm.SelectedProfile != null) vm.SelectedProfile.DownloadUrls = urlList;
-                        vm.UrlSelectionItems = new ObservableCollection<UrlSelectionItem>(
-                            urlList.Select(u => new UrlSelectionItem { Url = u, IsSelected = true }));
-                    }
-                }
-
-                IRelayCommand? command = mode switch
-                {
-                    TestMode.Upload => vm.StartUploadTestCommand,
-                    TestMode.Full => vm.StartFullTestCommand,
-                    _ => vm.StartDownloadTestCommand
-                };
-                if (command?.CanExecute(null) == true)
-                {
-                    // 标记为 API 发起：结束时跳过模态结果窗，保持 UI 线程可响应。
-                    vm.MarkApiInitiatedTest();
-                    isApiInitiated = true;
-                    command.Execute(null);
-                    started = true;
-                }
-            });
-
-            // F-09：UI 线程不可用/超时按 503 处理，不能继续往下当成功返回。
-            if (!applied)
-            {
-                Logger.Log("Test start aborted: UI thread did not complete the command within the timeout");
-                await WriteJsonAsync(ctx, 503, new { error = "UI unavailable", message = "The UI thread did not respond in time" }, ct);
-                return;
-            }
-
-            // FN-01：命令未真正执行时必须报 409，不能谎报 200 让调用方以为测速已启动。
-            if (!started)
-            {
-                await WriteJsonAsync(ctx, 409, new { error = "test did not start", message = "Command could not be executed" }, ct);
-                return;
-            }
-
-            // FN-01：命令已执行但测速尚未真正进入运行态时（命令内部有前置校验/准备阶段，
-            // 例如 URL 预探测对话框），必须等待状态真的翻转，否则 200 会是假成功。
-            if (!await WaitForTestRunningAsync(() => vm.IsTesting, ct))
-            {
-                Logger.Log("Test start returned 409: command ran but the test never entered the running state");
-                await WriteJsonAsync(ctx, 409, new { error = "test did not start", message = "The test did not enter the running state" }, ct);
-                return;
-            }
-
-            await WriteJsonAsync(ctx, 200, new { ok = true }, ct);
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"Test start failed: {ex}");
-            await SafeWriteErrorAsync(ctx, 400, ct);
-        }
-        finally
-        {
-            // 只有真正开始运行才保留“API 发起”标记；否则复位，避免影响用户手动测速。
-            if (isApiInitiated && !started)
-            {
-                try { UiThread.Invoke(() => GetMainViewModel().ClearApiInitiatedTest(), TimeSpan.FromMilliseconds(500)); }
-                catch (Exception ex) { Logger.Log($"Failed to reset API-initiated flag: {ex.Message}"); }
-            }
-        }
-    }
-
-    /// <summary>
-    /// FN-01：等待 ViewModel 真正进入测速状态。
-    /// 命令内部存在前置准备阶段（适配器解析、URL 预探测对话框，最长 15s），
-    /// 因此 200 必须等 IsTesting 翻转后才能返回，否则调用方拿到的是假成功。
-    /// </summary>
-    internal static async Task<bool> WaitForTestRunningAsync(Func<bool> isRunning, CancellationToken ct, TimeSpan? timeout = null)
-    {
-        var deadline = DateTime.UtcNow + (timeout ?? TestStartConfirmationTimeout);
-        while (DateTime.UtcNow < deadline)
-        {
-            if (isRunning()) return true;
-            try { await Task.Delay(100, ct); }
-            catch (OperationCanceledException) { return false; }
-        }
-        return isRunning();
-    }
-
-    private async Task HandleTestStopAsync(HttpListenerContext ctx, CancellationToken ct)
-    {
-        var vm = GetMainViewModel();
-        var applied = UiThread.Invoke(() =>
-        {
-            // 运行态与前置于准备阶段的启动请求都要能取消，否则停止请求会被静默忽略。
-            vm.RequestTestStopForTest();
-            if (vm.CancelTestCommand.CanExecute(null)) vm.CancelTestCommand.Execute(null);
-        });
-
-        if (!applied)
-        {
-            Logger.Log("Test stop aborted: UI thread did not complete the command within the timeout");
-            await WriteJsonAsync(ctx, 503, new { error = "UI unavailable", message = "The UI thread did not respond in time" }, ct);
-            return;
-        }
-
-        await WriteJsonAsync(ctx, 200, new { ok = true }, ct);
-    }
 
     private static async Task<string> ReadBodyAsync(HttpListenerRequest request, CancellationToken ct)
     {
@@ -1475,7 +884,7 @@ public void Stop()
         return sb.ToString();
     }
 
-    private static async Task WriteJsonAsync(HttpListenerContext ctx, int statusCode, object payload, CancellationToken ct)
+    private static async Task WriteJsonAsync(HttpListenerContext ctx, int statusCode, object? payload, CancellationToken ct)
     {
         var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload, JsonOptions));
         ctx.Response.StatusCode = statusCode;

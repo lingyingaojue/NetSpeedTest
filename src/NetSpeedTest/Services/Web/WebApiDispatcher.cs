@@ -5,7 +5,6 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using NetSpeedTest.Helpers;
 using NetSpeedTest.Models;
 using NetSpeedTest.Models.Web;
 using NetSpeedTest.Services.Contracts;
@@ -69,10 +68,31 @@ public sealed class WebApiDispatcher
     }
 
     /// <summary>
-    /// FN-01 的确认窗口：命令执行后等待 <see cref="IAppHost.IsTesting"/> 翻转的最长时间。
-    /// 默认沿用 <see cref="WebServerService.TestStartConfirmationTimeout"/>（20s），测试可缩短。
+    /// FN-01：确认测速真正启动的最长等待时间。必须长于命令内部 15s 的 URL 预探测上限。
+    /// 从 WebServerService 迁来，分派层不再依赖服务层常量。
     /// </summary>
-    internal TimeSpan TestStartConfirmationTimeout { get; set; } = WebServerService.TestStartConfirmationTimeout;
+    internal static readonly TimeSpan TestStartConfirmationTimeout = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// 确认窗口（默认沿用 <see cref="TestStartConfirmationTimeout"/>）。测试可缩短，避免等待 20 秒。
+    /// </summary>
+    internal TimeSpan ConfirmationTimeout { get; set; } = TestStartConfirmationTimeout;
+
+    /// <summary>
+    /// FN-01：等待宿主真正进入测速状态。命令内部存在前置准备阶段（适配器解析、URL 预探测对话框，最长 15s），
+    /// 因此 200 必须等 <paramref name="isRunning"/> 翻转后才能返回，否则调用方拿到的是假成功。
+    /// </summary>
+    internal static async Task<bool> WaitForTestRunningAsync(Func<bool> isRunning, CancellationToken ct, TimeSpan? timeout = null)
+    {
+        var deadline = DateTime.UtcNow + (timeout ?? TestStartConfirmationTimeout);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (isRunning()) return true;
+            try { await Task.Delay(100, ct); }
+            catch (OperationCanceledException) { return false; }
+        }
+        return isRunning();
+    }
 
     /// <summary>分派一次请求。鉴权失败 → 403；未知路由 → 404；请求体非法 → 400；其它 → 500。</summary>
     public async Task<WebApiResponse> DispatchAsync(WebApiRequest req, CancellationToken ct)
@@ -331,7 +351,7 @@ public sealed class WebApiDispatcher
     /// 设置应用逻辑。调用方必须持有 <see cref="_optionsGate"/>。
     /// 返回请求中显式指定的 webServerEnabled 值（未指定为 null），由调用方在响应之后决定启停时机。
     /// </summary>
-    private static bool? ApplySettingsCore(JsonElement root, SpeedTestOptions options)
+    private bool? ApplySettingsCore(JsonElement root, SpeedTestOptions options)
     {
         if (root.TryGetProperty("threadCount", out var threadCount)) options.ThreadCount = Math.Clamp(threadCount.GetInt32(), SpeedOptionLimits.ThreadCountMin, SpeedOptionLimits.ThreadCountMax);
         if (root.TryGetProperty("testTimeoutSec", out var testTimeoutSec)) options.TestTimeoutSec = Math.Clamp(testTimeoutSec.GetInt32(), SpeedOptionLimits.TestTimeoutSecMin, SpeedOptionLimits.TestTimeoutSecMax);
@@ -350,26 +370,24 @@ public sealed class WebApiDispatcher
         if (root.TryGetProperty("adaptiveThreadsEnabled", out var adaptiveThreadsEnabled)) options.AdaptiveThreadsEnabled = adaptiveThreadsEnabled.GetBoolean();
         if (root.TryGetProperty("includeVirtualAdapters", out var includeVirtualAdapters)) options.IncludeVirtualAdapters = includeVirtualAdapters.GetBoolean();
 
+        // P1-2：主题/语言属于界面能力，交给 IAppHost（实现方负责 UI 线程与持久化），
+        // 分派层不再直接调用 ThemeService/LocalizationService，也不持有 UI 编组逻辑。
+        ThemeMode? themeMode = null;
+        LanguageMode? languageMode = null;
         if (root.TryGetProperty("theme", out var theme) && theme.ValueKind == JsonValueKind.String)
         {
-            var t = theme.GetString();
-            var mode = t == nameof(ThemeMode.Light) ? ThemeMode.Light : ThemeMode.Dark;
-            UiThread.Invoke(() =>
-            {
-                ThemeService.Apply(mode);
-                ThemeService.Save(mode);
-            });
+            themeMode = theme.GetString() == nameof(ThemeMode.Light) ? ThemeMode.Light : ThemeMode.Dark;
         }
 
         if (root.TryGetProperty("language", out var language) && language.ValueKind == JsonValueKind.String)
         {
-            var l = language.GetString();
-            var mode = l == nameof(LanguageMode.EnUS) ? LanguageMode.EnUS : LanguageMode.ZhCN;
-            UiThread.Invoke(() =>
-            {
-                LocalizationService.Apply(mode);
-                LocalizationService.Save(mode);
-            });
+            languageMode = language.GetString() == nameof(LanguageMode.EnUS) ? LanguageMode.EnUS : LanguageMode.ZhCN;
+        }
+
+        if (themeMode.HasValue || languageMode.HasValue)
+        {
+            if (!_host.ApplyAppearance(themeMode, languageMode))
+                Logger.Log("Setting apply: appearance change could not be applied on the UI thread");
         }
 
         if (root.TryGetProperty("webServerEnabled", out var webServerEnabled))
@@ -410,7 +428,7 @@ public sealed class WebApiDispatcher
             }
 
             // FN-01：命令已执行但测速尚未真正进入运行态时必须等待状态翻转，否则 200 是假成功。
-            if (!await WebServerService.WaitForTestRunningAsync(() => _host.IsTesting, ct, TestStartConfirmationTimeout))
+            if (!await WaitForTestRunningAsync(() => _host.IsTesting, ct, ConfirmationTimeout))
             {
                 Logger.Log("Test start returned 409: command ran but the test never entered the running state");
                 _host.ClearApiInitiatedTest();

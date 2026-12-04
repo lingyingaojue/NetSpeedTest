@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using NetSpeedTest.Models;
 using NetSpeedTest.Models.Web;
+using NetSpeedTest.Services;
 using NetSpeedTest.Services.Web;
 using Xunit;
 
@@ -64,7 +65,7 @@ public class WebApiDispatcherTests : IDisposable
         // 命令执行了，但测速始终没进入运行态：必须 409，不能假成功。
         _ctx.Host.StartOutcome = WebTestStartOutcome.Started;
         _ctx.Host.MarkRunningOnStart = false;
-        _ctx.Dispatcher.TestStartConfirmationTimeout = TimeSpan.FromMilliseconds(300);
+        _ctx.Dispatcher.ConfirmationTimeout = TimeSpan.FromMilliseconds(300);
 
         var response = await _ctx.DispatchAsync("POST", "/api/test/start", """{ "mode": "download" }""");
 
@@ -206,6 +207,27 @@ public class WebApiDispatcherTests : IDisposable
         Assert.Equal(1, _ctx.Server.EnableCalls);
         Assert.Equal(64, _ctx.Options.ThreadCount);
         Assert.True(System.IO.File.Exists(_ctx.Paths.UserSettingsPath));
+    }
+
+    [Fact]
+    public async Task Settings_theme_and_language_are_applied_through_the_host()
+    {
+        var response = await _ctx.DispatchAsync("POST", "/api/settings",
+            """{ "theme": "Light", "language": "EnUS" }""");
+
+        Assert.Equal(200, response.Status);
+        var call = Assert.Single(_ctx.Host.AppearanceCalls);
+        Assert.Equal(ThemeMode.Light, call.Theme);
+        Assert.Equal(LanguageMode.EnUS, call.Language);
+    }
+
+    [Fact]
+    public async Task Settings_do_not_touch_appearance_when_not_requested()
+    {
+        var response = await _ctx.DispatchAsync("POST", "/api/settings", """{ "threadCount": 32 }""");
+
+        Assert.Equal(200, response.Status);
+        Assert.Empty(_ctx.Host.AppearanceCalls);
     }
 
     // ==================== profiles / history ====================

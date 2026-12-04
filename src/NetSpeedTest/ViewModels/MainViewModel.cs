@@ -4,6 +4,7 @@ using LiveChartsCore;
 using LiveChartsCore.Defaults;
 using LiveChartsCore.SkiaSharpView;
 using NetSpeedTest.Models;
+using NetSpeedTest.Models.Web;
 using NetSpeedTest.Services;
 using NetSpeedTest.Services.Contracts;
 using NetSpeedTest.Helpers;
@@ -21,7 +22,7 @@ namespace NetSpeedTest.ViewModels;
 /// <summary>
 /// 主测速页 ViewModel
 /// </summary>
-public partial class MainViewModel : ObservableObject
+public partial class MainViewModel : ObservableObject, IAppHost
 {
     private readonly ProfileService _profileService;
     private readonly DataService _dataService;
@@ -1679,6 +1680,197 @@ public partial class MainViewModel : ObservableObject
         var records = await Task.Run(() => _dataService.GetRecords(1, 20));
         RecentRecords.Clear();
         foreach (var r in records) RecentRecords.Add(r);
+    }
+
+    // ==================== IAppHost（网页层接口，P1-2） ====================
+
+    /// <summary>
+    /// F-09：状态快照。所有 ViewModel 集合（AllAdapterRates / AdapterSelectionItems）必须在 UI 线程内
+    /// 一次性投影为普通数组，避免与 UI 线程并发枚举 ObservableCollection；UI 不可用/超时返回 null，
+    /// 由分派层回退到降级快照。
+    /// </summary>
+    WebStatusSnapshot? IAppHost.GetStatus(int port)
+    {
+        return UiThread.Invoke(() => new WebStatusSnapshot
+        {
+            Running = IsTesting,
+            Status = StatusText,
+            ElapsedSeconds = ElapsedSeconds,
+            DownloadMbps = DownloadMbps,
+            UploadMbps = UploadMbps,
+            TotalMbps = TotalRateMbps,
+            AverageMbps = AverageMbps,
+            AverageDownloadMbps = AverageDownloadMbps,
+            AverageUploadMbps = AverageUploadMbps,
+            AverageTotalMbps = AverageTotalMbps,
+            LatencyMs = LatencyMs,
+            WanLatencyMs = WanLatencyMs,
+            JitterMs = JitterMs,
+            PacketLossPercent = PacketLossPercent,
+            PacketLossSent = PacketLossSent,
+            PacketLossReceived = PacketLossReceived,
+            TotalBytes = TotalBytes,
+            ActiveThreads = ActiveThreadCount,
+            AdapterMetrics = AllAdapterRates.Select(r => new WebAdapterMetric
+            {
+                AdapterId = r.AdapterId,
+                AdapterName = r.Name,
+                IpAddress = r.IpAddress,
+                LatencyMs = r.LatencyMs,
+                WanLatencyMs = r.WanLatencyMs,
+                JitterMs = r.JitterMs
+            }).ToArray(),
+            PacketLossScope = "global",
+            ServerPort = port,
+            ServerUrl = $"http://127.0.0.1:{port}",
+            SelectedAdapters = AdapterSelectionItems.Where(x => x.IsSelected).Select(x => x.Adapter.Id).ToArray(),
+            CurrentProfile = SelectedProfile?.Name,
+            RecentResult = HasRecentResult
+                ? new WebRecentResult
+                {
+                    DownloadMbps = RecentDownloadMbps,
+                    UploadMbps = RecentUploadMbps,
+                    LatencyMs = RecentLatencyMs
+                }
+                : null
+        });
+    }
+
+    /// <summary>网卡列表（含勾选状态）；UI 线程不可用时返回空列表。</summary>
+    IReadOnlyList<WebAdapterView> IAppHost.GetAdapters()
+    {
+        var list = UiThread.Invoke(() =>
+        {
+            var selectedIds = AdapterSelectionItems
+                .Where(x => x.IsSelected)
+                .Select(x => x.Adapter.Id)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            return Adapters.Select(a => new WebAdapterView
+            {
+                Id = a.Id,
+                Name = a.Name,
+                Description = a.Description,
+                Ip = a.IPAddress,
+                Gateway = a.Gateway,
+                Mac = a.MacAddress,
+                Type = a.TypeName,
+                Status = a.StatusText,
+                LinkSpeedBps = a.LinkSpeedBps,
+                Selected = selectedIds.Contains(a.Id)
+            }).ToList();
+        });
+
+        return list ?? new List<WebAdapterView>();
+    }
+
+    /// <summary>应用网卡勾选；UI 线程不可用/超时返回 false。</summary>
+    bool IAppHost.ApplyAdapterSelection(IReadOnlyList<string> ids)
+    {
+        return UiThread.Invoke(() =>
+        {
+            foreach (var item in AdapterSelectionItems)
+                item.IsSelected = ids.Contains(item.Adapter.Id);
+        });
+    }
+
+    /// <summary>
+    /// 发起测速：复现原先 WebServerService.HandleTestStartAsync 的界面部分（写 URL/网卡 + 执行命令），
+    /// 不等待运行态——FN-01 的确认窗口在分派层。
+    /// </summary>
+    Task<WebTestStartOutcome> IAppHost.StartTestAsync(TestMode mode, IReadOnlyList<string> adapterIds,
+        IReadOnlyList<string> urls, CancellationToken ct)
+    {
+        _ = ct;
+        var outcome = WebTestStartOutcome.UiUnavailable;
+
+        var applied = UiThread.Invoke(() =>
+        {
+            if (IsTesting)
+            {
+                outcome = WebTestStartOutcome.AlreadyRunning;
+                return;
+            }
+
+            if (adapterIds.Count > 0)
+            {
+                foreach (var item in AdapterSelectionItems)
+                    item.IsSelected = adapterIds.Contains(item.Adapter.Id);
+            }
+
+            if (urls.Count > 0)
+            {
+                if (mode == TestMode.Upload && SelectedProfile != null)
+                {
+                    SelectedProfile.UploadUrls = urls.ToList();
+                }
+                else
+                {
+                    if (SelectedProfile != null) SelectedProfile.DownloadUrls = urls.ToList();
+                    UrlSelectionItems = new ObservableCollection<UrlSelectionItem>(
+                        urls.Select(u => new UrlSelectionItem { Url = u, IsSelected = true }));
+                }
+            }
+
+            IRelayCommand? command = mode switch
+            {
+                TestMode.Upload => StartUploadTestCommand,
+                TestMode.Full => StartFullTestCommand,
+                _ => StartDownloadTestCommand
+            };
+
+            if (command?.CanExecute(null) == true)
+            {
+                // 标记为 API 发起：结束时跳过模态结果窗，保持 UI 线程可响应。
+                MarkApiInitiatedTest();
+                command.Execute(null);
+                outcome = WebTestStartOutcome.Started;
+            }
+            else
+            {
+                outcome = WebTestStartOutcome.DidNotStart;
+            }
+        });
+
+        return Task.FromResult(applied ? outcome : WebTestStartOutcome.UiUnavailable);
+    }
+
+    /// <summary>停止/取消测速；UI 线程不可用/超时返回 false。</summary>
+    Task<bool> IAppHost.StopTestAsync(CancellationToken ct)
+    {
+        _ = ct;
+        var applied = UiThread.Invoke(() =>
+        {
+            // 运行态与前置于准备阶段的启动请求都要能取消，否则停止请求会被静默忽略。
+            RequestTestStopForTest();
+            if (CancelTestCommand.CanExecute(null)) CancelTestCommand.Execute(null);
+        });
+
+        return Task.FromResult(applied);
+    }
+
+    /// <summary>清除「API 发起」标记（在 UI 线程上复位）。</summary>
+    void IAppHost.ClearApiInitiatedTest() => UiThread.Invoke(ClearApiInitiatedTest);
+
+    /// <summary>应用主题/语言（REST 设置写入用）；UI 线程不可用/超时返回 false。</summary>
+    bool IAppHost.ApplyAppearance(ThemeMode? theme, LanguageMode? language)
+    {
+        if (!theme.HasValue && !language.HasValue) return true;
+
+        return UiThread.Invoke(() =>
+        {
+            if (theme.HasValue)
+            {
+                ThemeService.Apply(theme.Value);
+                ThemeService.Save(theme.Value);
+            }
+
+            if (language.HasValue)
+            {
+                LocalizationService.Apply(language.Value);
+                LocalizationService.Save(language.Value);
+            }
+        });
     }
 }
 

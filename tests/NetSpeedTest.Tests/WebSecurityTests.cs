@@ -27,7 +27,7 @@ public class WebSecurityTests
     [Fact]
     public void IsTokenValid_accepts_the_session_token()
     {
-        Assert.True(WebServerService.IsTokenValid(WebServerService.SessionToken));
+        Assert.True(WebSecurity.IsTokenValid(WebServerService.SessionToken));
     }
 
     [Theory]
@@ -39,22 +39,22 @@ public class WebSecurityTests
     [InlineData("0000000000000000000000000000000000000000000000000000000000000000")]
     public void IsTokenValid_rejects_anything_else(string? provided)
     {
-        Assert.False(WebServerService.IsTokenValid(provided));
+        Assert.False(WebSecurity.IsTokenValid(provided));
     }
 
     [Fact]
     public void IsTokenValid_is_case_sensitive()
     {
         var lowered = WebServerService.SessionToken.ToLowerInvariant();
-        Assert.False(WebServerService.IsTokenValid(lowered));
+        Assert.False(WebSecurity.IsTokenValid(lowered));
     }
 
     [Fact]
     public void IsTokenValid_rejects_prefix_and_extension_of_real_token()
     {
         var token = WebServerService.SessionToken;
-        Assert.False(WebServerService.IsTokenValid(token[..^1]));
-        Assert.False(WebServerService.IsTokenValid(token + "0"));
+        Assert.False(WebSecurity.IsTokenValid(token[..^1]));
+        Assert.False(WebSecurity.IsTokenValid(token + "0"));
     }
 
     [Theory]
@@ -70,24 +70,24 @@ public class WebSecurityTests
     [InlineData(null, false)]
     public void IsStateChangingMethod_flags_writes_only(string? method, bool expected)
     {
-        Assert.Equal(expected, WebServerService.IsStateChangingMethod(method));
+        Assert.Equal(expected, WebSecurity.IsStateChangingMethod(method));
     }
 
     [Fact]
     public void IsLoopbackRequest_recognises_ipv4_ipv6_and_mapped_loopback()
     {
-        Assert.True(WebServerService.IsLoopbackRequest(new IPEndPoint(IPAddress.Loopback, 1234)));
-        Assert.True(WebServerService.IsLoopbackRequest(new IPEndPoint(IPAddress.IPv6Loopback, 1234)));
-        Assert.True(WebServerService.IsLoopbackRequest(new IPEndPoint(IPAddress.Parse("::ffff:127.0.0.1"), 1234)));
-        Assert.True(WebServerService.IsLoopbackRequest(new IPEndPoint(IPAddress.Parse("127.5.5.5"), 1234)));
+        Assert.True(WebSecurity.IsLoopbackRequest(new IPEndPoint(IPAddress.Loopback, 1234)));
+        Assert.True(WebSecurity.IsLoopbackRequest(new IPEndPoint(IPAddress.IPv6Loopback, 1234)));
+        Assert.True(WebSecurity.IsLoopbackRequest(new IPEndPoint(IPAddress.Parse("::ffff:127.0.0.1"), 1234)));
+        Assert.True(WebSecurity.IsLoopbackRequest(new IPEndPoint(IPAddress.Parse("127.5.5.5"), 1234)));
     }
 
     [Fact]
     public void IsLoopbackRequest_rejects_lan_and_null_endpoints()
     {
-        Assert.False(WebServerService.IsLoopbackRequest(new IPEndPoint(IPAddress.Parse("192.168.1.50"), 1234)));
-        Assert.False(WebServerService.IsLoopbackRequest(new IPEndPoint(IPAddress.Parse("8.8.8.8"), 1234)));
-        Assert.False(WebServerService.IsLoopbackRequest(null));
+        Assert.False(WebSecurity.IsLoopbackRequest(new IPEndPoint(IPAddress.Parse("192.168.1.50"), 1234)));
+        Assert.False(WebSecurity.IsLoopbackRequest(new IPEndPoint(IPAddress.Parse("8.8.8.8"), 1234)));
+        Assert.False(WebSecurity.IsLoopbackRequest(null));
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class WebSecurityTests
         // 错误响应文案必须是固定的分类信息，不能包含异常/路径/netsh 输出。
         foreach (var status in new[] { 400, 401, 403, 500 })
         {
-            var payload = WebServerService.ErrorPayload(status);
+            var payload = WebSecurity.ErrorPayload(status);
             var json = System.Text.Json.JsonSerializer.Serialize(payload);
 
             foreach (var marker in new[] { "netsh", "\\", "C:", "Exception", "at NetSpeedTest" })

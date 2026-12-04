@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NetSpeedTest.Helpers;
 using NetSpeedTest.Services;
+using NetSpeedTest.Services.Web;
 using Xunit;
 
 namespace NetSpeedTest.Tests;
@@ -17,7 +18,7 @@ public class TestStartConfirmationTests
     public async Task WaitForTestRunning_returns_immediately_when_already_running()
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var ok = await WebServerService.WaitForTestRunningAsync(() => true, CancellationToken.None, TimeSpan.FromSeconds(5));
+        var ok = await WebApiDispatcher.WaitForTestRunningAsync(() => true, CancellationToken.None, TimeSpan.FromSeconds(5));
         sw.Stop();
 
         Assert.True(ok);
@@ -35,7 +36,7 @@ public class TestStartConfirmationTests
             Volatile.Write(ref running, true);
         });
 
-        var ok = await WebServerService.WaitForTestRunningAsync(
+        var ok = await WebApiDispatcher.WaitForTestRunningAsync(
             () => Volatile.Read(ref running), CancellationToken.None, TimeSpan.FromSeconds(10));
 
         Assert.True(ok);
@@ -46,7 +47,7 @@ public class TestStartConfirmationTests
     {
         // 命令执行了但内部校验失败（例如未选网卡）：必须汇报失败，不能假成功。
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var ok = await WebServerService.WaitForTestRunningAsync(
+        var ok = await WebApiDispatcher.WaitForTestRunningAsync(
             () => false, CancellationToken.None, TimeSpan.FromMilliseconds(400));
         sw.Stop();
 
@@ -60,7 +61,7 @@ public class TestStartConfirmationTests
         using var cts = new CancellationTokenSource(150);
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var ok = await WebServerService.WaitForTestRunningAsync(() => false, cts.Token, TimeSpan.FromSeconds(30));
+        var ok = await WebApiDispatcher.WaitForTestRunningAsync(() => false, cts.Token, TimeSpan.FromSeconds(30));
         sw.Stop();
 
         Assert.False(ok);
@@ -71,8 +72,8 @@ public class TestStartConfirmationTests
     public void TestStartConfirmationTimeout_exceeds_the_internal_preparation_budget()
     {
         // 命令内部 URL 预探测上限为 15s；确认窗口必须更长，否则正常启动会被误判为失败。
-        Assert.True(WebServerService.TestStartConfirmationTimeout > TimeSpan.FromSeconds(15),
-            $"confirmation timeout is {WebServerService.TestStartConfirmationTimeout}");
+        Assert.True(WebApiDispatcher.TestStartConfirmationTimeout > TimeSpan.FromSeconds(15),
+            $"confirmation timeout is {WebApiDispatcher.TestStartConfirmationTimeout}");
     }
 }
 
@@ -109,7 +110,7 @@ public class ErrorPayloadTests
     [InlineData(500, "Internal Server Error")]
     public void ErrorPayload_uses_stable_classification(int status, string expected)
     {
-        var json = System.Text.Json.JsonSerializer.Serialize(WebServerService.ErrorPayload(status));
+        var json = System.Text.Json.JsonSerializer.Serialize(WebSecurity.ErrorPayload(status));
         Assert.Contains(expected, json, StringComparison.Ordinal);
     }
 
@@ -117,7 +118,7 @@ public class ErrorPayloadTests
     public void ErrorPayload_403_matches_the_token_rejection_message()
     {
         // 令牌缺失与网段拒绝共用同一 403 文案（FN-07）。
-        var json = System.Text.Json.JsonSerializer.Serialize(WebServerService.ErrorPayload(403));
+        var json = System.Text.Json.JsonSerializer.Serialize(WebSecurity.ErrorPayload(403));
         Assert.Contains("Forbidden", json, StringComparison.Ordinal);
         Assert.DoesNotContain("netsh", json, StringComparison.OrdinalIgnoreCase);
     }

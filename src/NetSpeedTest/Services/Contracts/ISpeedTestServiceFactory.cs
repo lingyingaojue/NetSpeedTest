@@ -1,7 +1,7 @@
 namespace NetSpeedTest.Services.Contracts;
 
 /// <summary>
-/// 测速引擎工厂（P1-5）：MainViewModel 每次测速要一个全新的 <see cref="SpeedTestService"/>，
+/// 测速引擎工厂（P1-5）：宿主 ViewModel 每次测速要一个全新的 <see cref="SpeedTestService"/>，
 /// 但不需要、也不应该持有整个 DI 容器。
 /// </summary>
 public interface ISpeedTestServiceFactory

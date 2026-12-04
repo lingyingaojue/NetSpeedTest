@@ -8,7 +8,7 @@ namespace NetSpeedTest.Services.Contracts;
 
 /// <summary>
 /// 网页层需要 UI 侧提供的全部能力（P1-2 / M4）。
-/// 实现放在 ViewModels（MainViewModel 显式实现），使 <see cref="Web.WebApiDispatcher"/>
+/// 实现放在 ViewModels（宿主 ViewModel 显式实现），使 <see cref="Web.WebApiDispatcher"/>
 /// 不再依赖 ServiceProvider 反向查找 UI 对象，也就能在没有 WPF Application 的单测里驱动。
 /// </summary>
 public interface IAppHost
@@ -37,4 +37,10 @@ public interface IAppHost
 
     /// <summary>清除「API 发起」标记（命令未真正启动时复位）。</summary>
     void ClearApiInitiatedTest();
+
+    /// <summary>
+    /// 应用主题/语言（REST 设置写入用）。实现方负责切到 UI 线程并持久化；
+    /// 返回 false 表示 UI 线程不可用/超时。两个参数都为 null 时表示无需变更，返回 true。
+    /// </summary>
+    bool ApplyAppearance(ThemeMode? theme, LanguageMode? language);
 }

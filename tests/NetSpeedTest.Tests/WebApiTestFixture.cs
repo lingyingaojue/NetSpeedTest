@@ -78,6 +78,16 @@ internal sealed class FakeAppHost : IAppHost
     }
 
     public void ClearApiInitiatedTest() => ClearApiInitiatedCalls++;
+
+    public bool AppearanceResult { get; set; } = true;
+
+    public List<(ThemeMode? Theme, LanguageMode? Language)> AppearanceCalls { get; } = new();
+
+    public bool ApplyAppearance(ThemeMode? theme, LanguageMode? language)
+    {
+        AppearanceCalls.Add((theme, language));
+        return AppearanceResult;
+    }
 }
 
 internal sealed class FakeWebServerControl : IWebServerControl

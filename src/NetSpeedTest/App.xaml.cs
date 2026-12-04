@@ -105,6 +105,9 @@ namespace NetSpeedTest;
         // P1-5：MainViewModel 通过工厂拿引擎与页面，不再持有 IServiceProvider。
         services.AddSingleton<ISpeedTestServiceFactory, SpeedTestServiceFactory>();
         services.AddSingleton<IPageFactory, PageFactory>();
+        // P1-2：网页层通过 IAppHost 访问 UI 能力（实现就是 MainViewModel），
+        // 因此 WebServerService 不再反向查找 ViewModel。
+        services.AddSingleton<IAppHost>(sp => sp.GetRequiredService<MainViewModel>());
 
         // 注册 ViewModel
         services.AddSingleton<MainViewModel>();

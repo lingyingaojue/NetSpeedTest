@@ -29,7 +29,17 @@ public class SettingsWriterSourceTests
         // 设置文件路径只允许出现在 Storage 层；这里不该再出现任何配置文件名。
         Assert.DoesNotContain("appsettings.json", source, StringComparison.Ordinal);
         Assert.DoesNotContain("web.json", source, StringComparison.Ordinal);
-        Assert.Contains("_settingsStore.Save", source, StringComparison.Ordinal);
+        // 速度设置的写入随 API 处理器迁到分派层（E2b），这里只剩 Web 服务器自己状态的写入。
         Assert.Contains("_webSettingsStore.Save", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WebApiDispatcher_does_not_write_settings_file_directly()
+    {
+        var source = ReadmeAssertions.ReadSourceFile(Path.Combine("Services", "Web", "WebApiDispatcher.cs"));
+
+        Assert.DoesNotContain("appsettings.json", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("web.json", source, StringComparison.Ordinal);
+        Assert.Contains("_settingsStore.Save", source, StringComparison.Ordinal);
     }
 }

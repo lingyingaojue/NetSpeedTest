@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using NetSpeedTest.Services;
+using NetSpeedTest.Services.Net;
 using NetSpeedTest.Tests.Support;
 using Xunit;
 
@@ -49,7 +50,7 @@ public class SsrfGuardTests
     [InlineData("::ffff:169.254.169.254")]
     public void IsPrivateIp_rejects_internal_and_reserved_addresses(string address)
     {
-        Assert.True(WebServerService.IsPrivateIp(IPAddress.Parse(address)), $"{address} must be treated as non-public");
+        Assert.True(TargetSafetyValidator.IsPrivateIp(IPAddress.Parse(address)), $"{address} must be treated as non-public");
     }
 
     [Theory]
@@ -67,13 +68,13 @@ public class SsrfGuardTests
     [InlineData("2001:4860:4860::8888")]
     public void IsPrivateIp_accepts_public_addresses(string address)
     {
-        Assert.False(WebServerService.IsPrivateIp(IPAddress.Parse(address)), $"{address} is a public address");
+        Assert.False(TargetSafetyValidator.IsPrivateIp(IPAddress.Parse(address)), $"{address} is a public address");
     }
 
     [Fact]
     public void IsPrivateIp_treats_null_as_private()
     {
-        Assert.True(WebServerService.IsPrivateIp(null!));
+        Assert.True(TargetSafetyValidator.IsPrivateIp(null!));
     }
 
     [Theory]
@@ -89,7 +90,7 @@ public class SsrfGuardTests
     [InlineData("file:///C:/windows/win.ini")]
     public async Task ResolvePublicHttpTargetAsync_rejects_non_public_targets(string url)
     {
-        var (allowed, _) = await WebServerService.ResolvePublicHttpTargetAsync(url, CancellationToken.None);
+        var (allowed, _) = await TargetSafetyValidator.ResolvePublicHttpTargetAsync(url, CancellationToken.None);
         Assert.False(allowed, $"{url} must be rejected");
     }
 
@@ -98,7 +99,7 @@ public class SsrfGuardTests
     [InlineData("https://1.1.1.1/", 443)]
     public async Task ResolvePublicHttpTargetAsync_accepts_public_host_on_allowlisted_port(string url, int expectedPort)
     {
-        var (allowed, addresses) = await WebServerService.ResolvePublicHttpTargetAsync(url, CancellationToken.None);
+        var (allowed, addresses) = await TargetSafetyValidator.ResolvePublicHttpTargetAsync(url, CancellationToken.None);
 
         Assert.True(allowed, $"{url} must be allowed");
         Assert.NotEmpty(addresses);
@@ -112,7 +113,7 @@ public class SsrfGuardTests
     [InlineData("http://8.8.8.8:3389/")]
     public async Task ResolvePublicHttpTargetAsync_rejects_ports_outside_allowlist(string url)
     {
-        var (allowed, _) = await WebServerService.ResolvePublicHttpTargetAsync(url, CancellationToken.None);
+        var (allowed, _) = await TargetSafetyValidator.ResolvePublicHttpTargetAsync(url, CancellationToken.None);
         Assert.False(allowed, $"{url} uses a port outside the allowlist");
     }
 
