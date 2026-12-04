@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services;
+using NetSpeedTest.Tests.Support;
 using Xunit;
 
 namespace NetSpeedTest.Tests;
@@ -11,16 +12,19 @@ namespace NetSpeedTest.Tests;
 /// <summary>
 /// QA 补充：SQLite 历史记录的建表、写入、分页、计数、删除与清空。
 /// 使用临时数据库（反射替换连接串），不污染用户真实 %LOCALAPPDATA% 数据库。
+/// 临时目录经 <see cref="TestPaths"/> 获取：%TEMP% 不可写时自动降级，不再挑环境。
 /// 对应风险 RM-DATA-013。
 /// </summary>
 public sealed class DataServicePaginationTests : IDisposable
 {
+    private readonly TempDirectory _tempDir;
     private readonly string _dbPath;
     private readonly DataService _data;
 
     public DataServicePaginationTests()
     {
-        _dbPath = Path.Combine(Path.GetTempPath(), $"nst-qa-{Guid.NewGuid():N}.db");
+        _tempDir = TestPaths.CreateTempDirectory("nst-qa-");
+        _dbPath = Path.Combine(_tempDir.Path, "history.db");
         _data = new DataService();
 
         var field = typeof(DataService).GetField("_connectionString", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -123,10 +127,9 @@ public sealed class DataServicePaginationTests : IDisposable
 
     public void Dispose()
     {
-        foreach (var suffix in new[] { "", "-wal", "-shm" })
-        {
-            var p = _dbPath + suffix;
-            try { if (File.Exists(p)) File.Delete(p); } catch { /* 临时文件清理尽力而为 */ }
-        }
+        // DataService 的 SQLite 连接会回到连接池并保持文件句柄；先清池再删目录，
+        // 否则临时目录删不掉，测试会在输出目录里留下 -wal/-shm 垃圾。
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        _tempDir.Dispose();
     }
 }

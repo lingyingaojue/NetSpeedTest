@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services;
+using NetSpeedTest.Tests.Support;
 using Xunit;
 
 namespace NetSpeedTest.Tests;
@@ -12,20 +13,22 @@ namespace NetSpeedTest.Tests;
 /// <summary>
 /// B3 (F-10) 回归测试：设置持久化必须是原子写入。
 /// 旧实现直接 File.WriteAllText 覆盖，进程中断会留下半截 JSON 导致下次启动配置全部丢失。
+/// 临时目录经 <see cref="TestPaths"/> 获取：%TEMP% 不可写时自动降级，不再挑环境。
 /// </summary>
 public class SpeedOptionsPersistenceTests : IDisposable
 {
+    private readonly TempDirectory _tempDir;
     private readonly string _dir;
 
     public SpeedOptionsPersistenceTests()
     {
-        _dir = Path.Combine(Path.GetTempPath(), "nst-persist-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_dir);
+        _tempDir = TestPaths.CreateTempDirectory("nst-persist-");
+        _dir = _tempDir.Path;
     }
 
     public void Dispose()
     {
-        try { Directory.Delete(_dir, recursive: true); } catch { }
+        _tempDir.Dispose();
     }
 
     private string SettingsPath => Path.Combine(_dir, "appsettings.json");

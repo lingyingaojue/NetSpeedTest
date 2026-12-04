@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using NetSpeedTest.Services;
+using NetSpeedTest.Tests.Support;
 using Xunit;
 
 namespace NetSpeedTest.Tests;
@@ -143,7 +144,7 @@ public class SsrfGuardTests
     [Fact]
     public async Task SendWithValidatedRedirectsAsync_returns_first_response_when_not_a_redirect()
     {
-        using var plain = new RedirectServer(new[] { (200, (string?)null) });
+        using var plain = new TestHttpServer(new[] { (200, (string?)null) });
 
         using var client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false });
         using var resp = await SpeedTestService.SendWithValidatedRedirectsAsync(
@@ -156,8 +157,8 @@ public class SsrfGuardTests
     [Fact]
     public async Task SendWithValidatedRedirectsAsync_follows_validated_redirect()
     {
-        using var target = new RedirectServer(new[] { (200, (string?)null) });
-        using var origin = new RedirectServer(new (int, string?)[] { (302, target.Url) });
+        using var target = new TestHttpServer(new[] { (200, (string?)null) });
+        using var origin = new TestHttpServer(new (int, string?)[] { (302, target.Url) });
 
         var validatorCalls = new List<string>();
         var previous = SpeedTestService.TargetValidator;
@@ -189,8 +190,8 @@ public class SsrfGuardTests
     [Fact]
     public async Task SendWithValidatedRedirectsAsync_rejects_redirect_to_private_target()
     {
-        using var target = new RedirectServer(new[] { (200, (string?)null) });
-        using var origin = new RedirectServer(new (int, string?)[] { (302, target.Url) });
+        using var target = new TestHttpServer(new[] { (200, (string?)null) });
+        using var origin = new TestHttpServer(new (int, string?)[] { (302, target.Url) });
 
         var previous = SpeedTestService.TargetValidator;
         // 模拟解析到内网地址：校验器拒绝。
@@ -215,7 +216,7 @@ public class SsrfGuardTests
     public async Task SendWithValidatedRedirectsAsync_gives_up_after_hop_limit()
     {
         // 服务器对每个请求都回 302 指向自己：必须在上限内停止而不是无限循环。
-        using var loop = new RedirectServer(Array.Empty<(int, string?)>(), alwaysRedirectToSelf: true);
+        using var loop = new TestHttpServer(Array.Empty<(int, string?)>(), alwaysRedirectToSelf: true);
 
         var previous = SpeedTestService.TargetValidator;
         SpeedTestService.TargetValidator = (_, _) => Task.FromResult(true);
@@ -240,7 +241,7 @@ public class SsrfGuardTests
     [Fact]
     public async Task SendWithValidatedRedirectsAsync_rejects_redirect_without_location()
     {
-        using var origin = new RedirectServer(new[] { (302, (string?)null) });
+        using var origin = new TestHttpServer(new[] { (302, (string?)null) });
 
         using var client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false });
         await Assert.ThrowsAsync<HttpRequestException>(() =>
@@ -260,84 +261,5 @@ public class SsrfGuardTests
     public void IsRedirectStatusCode_classifies_redirects(HttpStatusCode status, bool expected)
     {
         Assert.Equal(expected, SpeedTestService.IsRedirectStatusCode(status));
-    }
-
-    /// <summary>
-    /// 极简回环 HTTP 服务：按脚本依次返回状态码与 Location，用完后返回 200。
-    /// </summary>
-    private sealed class RedirectServer : IDisposable
-    {
-        private readonly HttpListener _listener = new();
-        private readonly CancellationTokenSource _cts = new();
-        private readonly (int Status, string? Location)[] _script;
-        private readonly bool _alwaysRedirectToSelf;
-        private int _requestCount;
-
-        public string Url { get; }
-        public int RequestCount => Volatile.Read(ref _requestCount);
-
-        public RedirectServer((int Status, string? Location)[] script, bool alwaysRedirectToSelf = false)
-        {
-            _script = script;
-            _alwaysRedirectToSelf = alwaysRedirectToSelf;
-
-            var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-
-            Url = $"http://127.0.0.1:{port}/";
-            _listener.Prefixes.Add(Url);
-            _listener.Start();
-            _ = Task.Run(ServeAsync);
-        }
-
-        private async Task ServeAsync()
-        {
-            while (!_cts.IsCancellationRequested)
-            {
-                HttpListenerContext ctx;
-                try { ctx = await _listener.GetContextAsync(); }
-                catch { return; }
-
-                try
-                {
-                    var index = Interlocked.Increment(ref _requestCount) - 1;
-                    int status;
-                    string? location;
-
-                    if (_alwaysRedirectToSelf)
-                    {
-                        status = 302;
-                        location = Url;
-                    }
-                    else if (index < _script.Length)
-                    {
-                        (status, location) = _script[index];
-                    }
-                    else
-                    {
-                        (status, location) = (200, null);
-                    }
-
-                    ctx.Response.StatusCode = status;
-                    if (!string.IsNullOrEmpty(location)) ctx.Response.Headers["Location"] = location;
-                    ctx.Response.ContentLength64 = 0;
-                    ctx.Response.OutputStream.Close();
-                }
-                catch
-                {
-                    try { ctx.Response.Abort(); } catch { }
-                }
-            }
-        }
-
-        public void Dispose()
-        {
-            _cts.Cancel();
-            try { _listener.Stop(); } catch { }
-            try { _listener.Close(); } catch { }
-            _cts.Dispose();
-        }
     }
 }

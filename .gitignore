@@ -28,6 +28,7 @@ Thumbs.db
 Desktop.ini
 
 ## Local verification artifacts
+.dsh-dev/
 tools/qa/smoke-output.txt
 debug.log
 
