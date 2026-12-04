@@ -819,8 +819,8 @@ public class SpeedTestService
         IEnumerable<UrlTestDetail> downloadDetails, IEnumerable<UrlTestDetail> uploadDetails)
     {
         var merged = new List<UrlTestDetail>();
-        foreach (var d in downloadDetails) { d.Direction = "下载"; merged.Add(d); }
-        foreach (var u in uploadDetails) { u.Direction = "上传"; merged.Add(u); }
+        foreach (var d in downloadDetails) { d.Direction = TestMode.Download.ToDirection(); merged.Add(d); }
+        foreach (var u in uploadDetails) { u.Direction = TestMode.Upload.ToDirection(); merged.Add(u); }
         return merged;
     }
 
@@ -2131,7 +2131,7 @@ Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null
                     NodeName = profileName,
                     NetworkAdapterName = a.Name,
                     ErrorMessage = "无法创建绑定连接",
-                    TestType = hasDl && hasUl ? "双向" : hasDl ? "下载" : "上传"
+                    TestType = (hasDl && hasUl ? TestMode.Full : hasDl ? TestMode.Download : TestMode.Upload).ToTestType()
                 }).ToList();
             }
 
@@ -2209,7 +2209,7 @@ Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null
                             NodeName = profileName,
                             NetworkAdapterName = adapter.Name,
                             ErrorMessage = ex.Message,
-                            TestType = hasDl && hasUl ? "双向" : hasDl ? "下载" : "上传"
+                            TestType = (hasDl && hasUl ? TestMode.Full : hasDl ? TestMode.Download : TestMode.Upload).ToTestType()
                         };
                     }
                     finally { gate.Release(); }
@@ -2227,7 +2227,7 @@ Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null
                     NodeName = profileName,
                     NetworkAdapterName = a.Name,
                     ErrorMessage = "无法创建绑定连接",
-                    TestType = hasDl && hasUl ? "双向" : hasDl ? "下载" : "上传"
+                    TestType = (hasDl && hasUl ? TestMode.Full : hasDl ? TestMode.Download : TestMode.Upload).ToTestType()
                 });
             }
             return results;

@@ -10,7 +10,7 @@ public partial class TestResultWindow : Window
 {
     private readonly Action? _exportAction;
 
-    public TestResultWindow(string testMode, double elapsed, double dlRate,
+    public TestResultWindow(TestMode testMode, double elapsed, double dlRate,
         double? ulRate, long totalBytes,
         double totalAvg, double lanLat, double wanLat, double jitter,
         double packetLoss,
@@ -26,12 +26,12 @@ public partial class TestResultWindow : Window
         NicResultsList.Visibility = hasNicResults ? Visibility.Visible : Visibility.Collapsed;
         Logger.Log($"[D-DLG] received: lanLat={lanLat:F1} wanLat={wanLat:F1} jitter={jitter:F1}");
 
-        if (testMode == "上传")
+        if (testMode == TestMode.Upload)
             DownloadRow.Visibility = Visibility.Collapsed;
-        else if (testMode == "下载")
+        else if (testMode == TestMode.Download)
             UploadRow.Visibility = Visibility.Collapsed;
 
-        TotalAvgRow.Visibility = testMode == "双向" ? Visibility.Visible : Visibility.Collapsed;
+        TotalAvgRow.Visibility = testMode == TestMode.Full ? Visibility.Visible : Visibility.Collapsed;
 
         ElapsedValue.Text = FormatHelper.FormatDuration(elapsed);
         DlValue.Text = FormatHelper.FormatRate(dlRate);

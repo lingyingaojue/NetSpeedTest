@@ -210,4 +210,14 @@
     <sys:String x:Key="About_Copied">已复制</sys:String>
     <sys:String x:Key="Set_Saved">设置已保存</sys:String>
     <sys:String x:Key="Set_SaveFailed">设置保存失败，请检查磁盘空间或写入权限后重试</sys:String>
+    <sys:String x:Key="Tray_Show">显示主窗口</sys:String>
+    <sys:String x:Key="Tray_StartDownload">开始下载测速</sys:String>
+    <sys:String x:Key="Tray_StartUpload">开始上传测速</sys:String>
+    <sys:String x:Key="Tray_StartFull">开始双向测速</sys:String>
+    <sys:String x:Key="Tray_Cancel">取消测速</sys:String>
+    <sys:String x:Key="Tray_Exit">退出</sys:String>
+    <sys:String x:Key="Notify_ResultSummary">下载 {0} | 上传 {1} | 总均速 {2}</sys:String>
+    <sys:String x:Key="Mode_Download">下载</sys:String>
+    <sys:String x:Key="Mode_Upload">上传</sys:String>
+    <sys:String x:Key="Mode_Full">双向</sys:String>
 </ResourceDictionary>

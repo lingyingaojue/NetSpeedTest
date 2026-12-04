@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using NetSpeedTest.Helpers;
+using NetSpeedTest.Models;
 using NetSpeedTest.Services;
 using NetSpeedTest.ViewModels;
 
@@ -56,24 +57,32 @@ public partial class MainWindow : Window
 
     private void SetupTray()
     {
-        var menuItems = new List<(string, Action)>
-        {
-            ("显示主窗口", () => { Show(); WindowState = WindowState.Normal; Activate(); }),
-            ("开始下载测速", () => InvokeCommand("下载测速")),
-            ("开始上传测速", () => InvokeCommand("上传测速")),
-            ("开始双向测速", () => InvokeCommand("双向测速")),
-            ("取消测速", () => InvokeCommand("取消")),
-            ("-", () => { }),
-            ("退出", () => ForceClose())
-        };
-
         TrayIcon.Init(this,
-            onShow: () => { Show(); WindowState = WindowState.Normal; Activate(); },
-            menuItems,
+            onShow: ShowFromTray,
+            menuFactory: () => TrayMenuFactory.Create(
+                show: ShowFromTray,
+                startDownload: () => InvokeTestCommand(TestMode.Download),
+                startUpload: () => InvokeTestCommand(TestMode.Upload),
+                startFull: () => InvokeTestCommand(TestMode.Full),
+                cancel: InvokeCancelCommand,
+                exit: ForceClose),
             isTesting: () => (DataContext as MainViewModel)?.IsTesting ?? false);
+
+        // 语言切换后托盘菜单要跟着换文案：标签来自 LocalizationService。
+        LocalizationService.LanguageChanged += OnLanguageChanged;
+        Closed += (_, _) => LocalizationService.LanguageChanged -= OnLanguageChanged;
     }
 
-    private void InvokeCommand(string content)
+    private void OnLanguageChanged() => TrayIcon.RebuildMenu();
+
+    private void ShowFromTray()
+    {
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    private void InvokeTestCommand(TestMode mode)
     {
         Dispatcher.Invoke(() =>
         {
@@ -82,15 +91,26 @@ public partial class MainWindow : Window
             Activate();
 
             if (DataContext is not MainViewModel vm) return;
-            var cmd = content switch
+            var cmd = mode switch
             {
-                "下载测速" => vm.StartDownloadTestCommand,
-                "上传测速" => vm.StartUploadTestCommand,
-                "双向测速" => vm.StartFullTestCommand,
-                "取消" => vm.CancelTestCommand,
-                _ => null
+                TestMode.Upload => vm.StartUploadTestCommand,
+                TestMode.Full => vm.StartFullTestCommand,
+                _ => vm.StartDownloadTestCommand
             };
-            if (cmd?.CanExecute(null) == true) cmd.Execute(null);
+            if (cmd.CanExecute(null)) cmd.Execute(null);
+        });
+    }
+
+    private void InvokeCancelCommand()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            Show();
+            WindowState = WindowState.Normal;
+            Activate();
+
+            if (DataContext is not MainViewModel vm) return;
+            if (vm.CancelTestCommand.CanExecute(null)) vm.CancelTestCommand.Execute(null);
         });
     }
 
@@ -122,12 +142,16 @@ public partial class MainWindow : Window
         }
     }
 
-    public void SetChartFocus(string? mode)
+    /// <summary>
+    /// 按测速模式聚焦图表列：只测上传时收起下载列，只测下载时收起上传列，
+    /// null（未测速/结束）恢复两侧等宽。
+    /// </summary>
+    public void SetChartFocus(TestMode? mode)
     {
         Dispatcher.Invoke(() =>
         {
-            var dlTarget = mode == "上传" ? new GridLength(0, GridUnitType.Star) : new GridLength(1, GridUnitType.Star);
-            var ulTarget = mode == "下载" ? new GridLength(0, GridUnitType.Star) : new GridLength(1, GridUnitType.Star);
+            var dlTarget = mode == TestMode.Upload ? new GridLength(0, GridUnitType.Star) : new GridLength(1, GridUnitType.Star);
+            var ulTarget = mode == TestMode.Download ? new GridLength(0, GridUnitType.Star) : new GridLength(1, GridUnitType.Star);
 
             var anim = new GridLengthAnimation
             {

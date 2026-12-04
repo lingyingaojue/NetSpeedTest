@@ -78,7 +78,7 @@ public partial class MainViewModel : ObservableObject
     private volatile Stopwatch? _stopwatch;
     private SpeedTestResult? _lastResult;
     private List<SpeedTestResult>? _lastMultiNicResults;
-    private string _currentTestMode = "";
+    private TestMode? _currentTestMode;
     private int _startUrlCount;
     public event Action<string, string>? TestCompletedNotify;
     private readonly List<double> _lanLatencies = new();
@@ -566,7 +566,7 @@ public partial class MainViewModel : ObservableObject
 
         _startUrlCount = selectedUrls.Count;
         if (!await PrepareWithCancelTrackingAsync(selectedUrls)) return;
-        StartTestCommon(selectedUrls.Count, "下载");
+        StartTestCommon(selectedUrls.Count, TestMode.Download);
         _pendingTestStart = false;
         try
         {
@@ -628,7 +628,7 @@ public partial class MainViewModel : ObservableObject
         if (selectedAdapters.Count == 0) { StatusText = "请至少选择一张网卡"; return; }
 
         if (!await PrepareWithCancelTrackingAsync(selectedUrls)) return;
-        StartTestCommon(selectedUrls.Count, "上传");
+        StartTestCommon(selectedUrls.Count, TestMode.Upload);
         _pendingTestStart = false;
         try
         {
@@ -687,7 +687,9 @@ public partial class MainViewModel : ObservableObject
         var selectedAdapters = GetSelectedAdapters();
         if (selectedAdapters.Count == 0) { StatusText = "请至少选择一张网卡"; return; }
 
-        var effectiveMode = dlUrls.Count > 0 && ulUrls.Count > 0 ? "双向" : dlUrls.Count > 0 ? "下载" : "上传";
+        var effectiveMode = dlUrls.Count > 0 && ulUrls.Count > 0
+            ? TestMode.Full
+            : dlUrls.Count > 0 ? TestMode.Download : TestMode.Upload;
         if (!await PrepareWithCancelTrackingAsync(dlUrls.Concat(ulUrls).Distinct().ToList())) return;
         StartTestCommon(dlUrls.Count + ulUrls.Count, effectiveMode);
         _pendingTestStart = false;
@@ -697,7 +699,7 @@ public partial class MainViewModel : ObservableObject
             var gw = _networkInfoService.FindPingableGateway(selectedAdapters);
             (Application.Current.MainWindow as Views.MainWindow)?.SetChartFocus(null);
 
-            if (effectiveMode == "上传")
+            if (effectiveMode == TestMode.Upload)
             {
                 if (selectedAdapters.Count == 1)
                 {
@@ -728,7 +730,7 @@ public partial class MainViewModel : ObservableObject
                     FinishMultiNicTest(results);
                 }
             }
-            else if (effectiveMode == "下载")
+            else if (effectiveMode == TestMode.Download)
             {
                 if (selectedAdapters.Count == 1)
                 {
@@ -852,17 +854,17 @@ public partial class MainViewModel : ObservableObject
         return completed && !userClosed;
     }
 
-    private void StartTestCommon(int urlCount, string mode)
+    private void StartTestCommon(int urlCount, TestMode mode)
     {
         try
         {
             IsTesting = true;
         _currentTestMode = mode;
-        ShowDownloadMetrics = mode is "下载" or "双向";
-        ShowUploadMetrics = mode is "上传" or "双向";
-        ShowTotalMetrics = mode == "双向";
+        ShowDownloadMetrics = mode is TestMode.Download or TestMode.Full;
+        ShowUploadMetrics = mode is TestMode.Upload or TestMode.Full;
+        ShowTotalMetrics = mode == TestMode.Full;
         (Application.Current.MainWindow as Views.MainWindow)?.SetChartFocus(mode);
-        StatusText = $"{urlCount} 个 URL · {mode}测速中...";
+        StatusText = $"{urlCount} 个 URL · {mode.ToTestType()}测速中...";
         _cts = new CancellationTokenSource();
 
         // 准备阶段收到过停止请求：立即取消，避免“停止无效、测速照跑”。
@@ -950,7 +952,7 @@ public partial class MainViewModel : ObservableObject
     {
         var result = new SpeedTestResult
         {
-            TestType = _currentTestMode,
+            TestType = (_currentTestMode ?? TestMode.Download).ToTestType(),
             DownloadMbps = DownloadMbps,
             UploadMbps = UploadMbps,
             TotalBytes = TotalBytes ?? 0,
@@ -976,14 +978,14 @@ public partial class MainViewModel : ObservableObject
     internal static void ApplyCancelledTrafficCounters(SpeedTestResult result, long downloadBytes, long uploadBytes,
         double peakDownloadMbps, double peakUploadMbps)
     {
-        switch (result.TestType)
+        switch (TestModeExtensions.FromTestType(result.TestType))
         {
-            case "上传":
+            case TestMode.Upload:
                 result.BytesDownloaded = 0;
                 result.BytesUploaded = uploadBytes;
                 result.PeakMbps = peakUploadMbps;
                 break;
-            case "双向":
+            case TestMode.Full:
                 result.BytesDownloaded = downloadBytes;
                 result.BytesUploaded = uploadBytes;
                 result.PeakMbps = peakDownloadMbps + peakUploadMbps;
@@ -1011,11 +1013,11 @@ public partial class MainViewModel : ObservableObject
         result.PacketLoss = PacketLossPercent ?? 0;
         result.JitterMs = double.IsNaN(j) ? null : j;
         Logger.Log($"[D-FIN2] result.LatencyMs={result.LatencyMs:F1}(AVG) VM.LatencyMs={LatencyMs:F1}(LAST) result.WanLatencyMs={result.WanLatencyMs:F1}(AVG) VM.WanLatencyMs={WanLatencyMs:F1}(LAST) result.JitterMs={result.JitterMs:F1} VM.JitterMs={JitterMs:F1}");
-        result.AverageTotalMbps = _currentTestMode switch { "下载" => AverageDownloadMbps ?? 0, "上传" => AverageUploadMbps ?? 0, _ => AverageTotalMbps ?? 0 };
+        result.AverageTotalMbps = _currentTestMode switch { TestMode.Download => AverageDownloadMbps ?? 0, TestMode.Upload => AverageUploadMbps ?? 0, _ => AverageTotalMbps ?? 0 };
         result.TotalBytes = TotalBytes ?? 0;
-        result.TestType = _currentTestMode;
-        if (_currentTestMode == "上传") result.DownloadMbps = null;
-        if (_currentTestMode == "下载") result.UploadMbps = null;
+        result.TestType = (_currentTestMode ?? TestMode.Download).ToTestType();
+        if (_currentTestMode == TestMode.Upload) result.DownloadMbps = null;
+        if (_currentTestMode == TestMode.Download) result.UploadMbps = null;
         UrlTestDetails = new ObservableCollection<UrlTestDetail>(result.UrlDetails);
 
         // 落库与“最近结果/历史列表”属于数据正确性，与是否弹模态窗无关：GUI 与 Web API 两条路径都必须执行。
@@ -1028,9 +1030,9 @@ public partial class MainViewModel : ObservableObject
         {
             // 上传与下载共用同一套结果语义：都要能看出失败/超时的 URL 数，
             // 否则服务器全部拒收时仍显示“测速完成”，等同于假成功。
-            "下载" => $"测速完成 · {ok}/{_startUrlCount} 成功{(fail > 0 ? $" · {fail} 失败/超时" : "")}",
-            "上传" => $"测速完成 · {ok}/{_startUrlCount} 成功{(fail > 0 ? $" · {fail} 失败/超时" : "")}",
-            "双向" => fail > 0
+            TestMode.Download => $"测速完成 · {ok}/{_startUrlCount} 成功{(fail > 0 ? $" · {fail} 失败/超时" : "")}",
+            TestMode.Upload => $"测速完成 · {ok}/{_startUrlCount} 成功{(fail > 0 ? $" · {fail} 失败/超时" : "")}",
+            TestMode.Full => fail > 0
                 ? $"测速完成 · {ok} 成功 · {fail} 失败/超时"
                 : $"测速完成 · {ok} 成功",
             _ => $"测速完成 · {ok} 成功{(fail > 0 ? $" · {fail} 失败/超时" : "")}"
@@ -1039,7 +1041,7 @@ public partial class MainViewModel : ObservableObject
         if (showDialog)
         {
             var dlg = new Views.TestResultWindow(
-                _currentTestMode, ElapsedSeconds ?? 0,
+                _currentTestMode ?? TestMode.Download, ElapsedSeconds ?? 0,
                 result.DownloadMbps ?? 0, result.UploadMbps,
                 TotalBytes ?? 0,
                 AverageTotalMbps ?? double.NaN, result.LatencyMs, result.WanLatencyMs ?? double.NaN,
@@ -1053,7 +1055,10 @@ public partial class MainViewModel : ObservableObject
 
             TestCompletedNotify?.Invoke(
                 "NetSpeedTest",
-                $"下载 {FormatHelper.FormatRate(result.DownloadMbps)} | 上传 {FormatHelper.FormatRate(result.UploadMbps)} | 总均速 {FormatHelper.FormatRate(AverageTotalMbps ?? 0)}");
+                string.Format(LocalizationService.Get("Notify_ResultSummary"),
+                    FormatHelper.FormatRate(result.DownloadMbps),
+                    FormatHelper.FormatRate(result.UploadMbps),
+                    FormatHelper.FormatRate(AverageTotalMbps ?? 0)));
         }
     }
 
@@ -1100,9 +1105,9 @@ public partial class MainViewModel : ObservableObject
             BytesUploaded = results.Sum(r => r.BytesUploaded),
             DurationSeconds = results.Max(r => r.DurationSeconds),
             ThreadCount = _options.AdaptiveThreadsEnabled ? Math.Max(1, results.Sum(r => r.ThreadCount)) : ThreadCount,
-            TestType = _currentTestMode,
+            TestType = (_currentTestMode ?? TestMode.Download).ToTestType(),
             TotalBytes = TotalBytes ?? 0,
-            AverageTotalMbps = _currentTestMode switch { "下载" => AverageDownloadMbps ?? 0, "上传" => AverageUploadMbps ?? 0, _ => AverageTotalMbps ?? 0 },
+            AverageTotalMbps = _currentTestMode switch { TestMode.Download => AverageDownloadMbps ?? 0, TestMode.Upload => AverageUploadMbps ?? 0, _ => AverageTotalMbps ?? 0 },
             BatchId = batchId
         };
         ApplyPerNicQuality(results, aggregate);
@@ -1110,22 +1115,22 @@ public partial class MainViewModel : ObservableObject
 
 
         aggregate.PacketLoss = PacketLossPercent ?? 0;
-        if (_currentTestMode == "上传") aggregate.DownloadMbps = null;
-        if (_currentTestMode == "下载") aggregate.UploadMbps = null;
+        if (_currentTestMode == TestMode.Upload) aggregate.DownloadMbps = null;
+        if (_currentTestMode == TestMode.Download) aggregate.UploadMbps = null;
 
         foreach (var r in results)
         {
             r.Timestamp = aggregate.Timestamp;
             r.BatchId = batchId;
-            r.TestType = _currentTestMode;
+            r.TestType = (_currentTestMode ?? TestMode.Download).ToTestType();
             r.AverageTotalMbps = aggregate.AverageTotalMbps;
             r.TotalBytes = r.BytesDownloaded + r.BytesUploaded;
 
 
 
             r.PacketLoss = aggregate.PacketLoss;
-            if (_currentTestMode == "上传") r.DownloadMbps = null;
-            if (_currentTestMode == "下载") r.UploadMbps = null;
+            if (_currentTestMode == TestMode.Upload) r.DownloadMbps = null;
+            if (_currentTestMode == TestMode.Download) r.UploadMbps = null;
             _ = Task.Run(() => { try { _dataService.SaveResult(r); } catch (Exception ex) { Logger.Log($"SaveResult failed: {ex.Message}"); } });
             RecentRecords.Insert(0, r);
         }
@@ -1145,7 +1150,7 @@ public partial class MainViewModel : ObservableObject
             : $"多网卡测速完成 · {successCount} 张网卡";
 
         var dlg = new Views.TestResultWindow(
-            _currentTestMode, ElapsedSeconds ?? 0,
+            _currentTestMode ?? TestMode.Download, ElapsedSeconds ?? 0,
             aggregate.DownloadMbps ?? 0, aggregate.UploadMbps,
             TotalBytes ?? 0,
             aggregate.AverageTotalMbps, aggregate.LatencyMs, aggregate.WanLatencyMs ?? double.NaN,
@@ -1159,7 +1164,10 @@ public partial class MainViewModel : ObservableObject
         if (!apiInitiated) dlg.ShowDialog();
 
         TestCompletedNotify?.Invoke("NetSpeedTest",
-            $"下载 {FormatHelper.FormatRate(aggregate.DownloadMbps)} | 上传 {FormatHelper.FormatRate(aggregate.UploadMbps)} | 总均速 {FormatHelper.FormatRate(aggregate.AverageTotalMbps)}");
+            string.Format(LocalizationService.Get("Notify_ResultSummary"),
+                FormatHelper.FormatRate(aggregate.DownloadMbps),
+                FormatHelper.FormatRate(aggregate.UploadMbps),
+                FormatHelper.FormatRate(aggregate.AverageTotalMbps)));
     }
     private void CleanupTest()
     {
@@ -1213,7 +1221,7 @@ public partial class MainViewModel : ObservableObject
     private void OnDownloadProgress(double elapsed, double totalRate, long totalBytes)
     {
         if (!IsTesting) return;
-        if (_currentTestMode == "上传") return;
+        if (_currentTestMode == TestMode.Upload) return;
         Application.Current.Dispatcher.InvokeAsync(() =>
         {
             DownloadMbps = totalRate;
@@ -1226,7 +1234,7 @@ public partial class MainViewModel : ObservableObject
     private void OnUploadProgress(double elapsed, double totalRate, long totalBytes)
     {
         if (!IsTesting) return;
-        if (_currentTestMode == "下载") return;
+        if (_currentTestMode == TestMode.Download) return;
         Application.Current.Dispatcher.InvokeAsync(() =>
         {
             UploadMbps = totalRate;
@@ -1249,7 +1257,7 @@ public partial class MainViewModel : ObservableObject
 
     private void OnNicDownloadProgress(NetworkAdapterInfo adapter, double elapsed, double rate, long totalBytes)
     {
-        if (!IsTesting || _currentTestMode == "上传") return;
+        if (!IsTesting || _currentTestMode == TestMode.Upload) return;
         var name = adapter.Name;
         Application.Current.Dispatcher.InvokeAsync(() =>
         {
@@ -1264,7 +1272,7 @@ public partial class MainViewModel : ObservableObject
 
     private void OnNicUploadProgress(NetworkAdapterInfo adapter, double elapsed, double rate, long totalBytes)
     {
-        if (!IsTesting || _currentTestMode == "下载") return;
+        if (!IsTesting || _currentTestMode == TestMode.Download) return;
         var name = adapter.Name;
         Application.Current.Dispatcher.InvokeAsync(() =>
         {
@@ -1462,8 +1470,8 @@ public partial class MainViewModel : ObservableObject
     }
     private void OnTotalBytes(long bytes) { if (!IsTesting) return; Application.Current.Dispatcher.InvokeAsync(() => TotalBytes = bytes); }
     private void OnAverageSpeed(double avg) { if (!IsTesting) return; Application.Current.Dispatcher.InvokeAsync(() => AverageMbps = avg); }
-    private void OnAverageDownload(double avg) { if (!IsTesting) return; if (_currentTestMode == "上传") return; Application.Current.Dispatcher.InvokeAsync(() => AverageDownloadMbps = avg); }
-    private void OnAverageUpload(double avg) { if (!IsTesting) return; if (_currentTestMode == "下载") return; Application.Current.Dispatcher.InvokeAsync(() => AverageUploadMbps = avg); }
+    private void OnAverageDownload(double avg) { if (!IsTesting) return; if (_currentTestMode == TestMode.Upload) return; Application.Current.Dispatcher.InvokeAsync(() => AverageDownloadMbps = avg); }
+    private void OnAverageUpload(double avg) { if (!IsTesting) return; if (_currentTestMode == TestMode.Download) return; Application.Current.Dispatcher.InvokeAsync(() => AverageUploadMbps = avg); }
     private void OnAverageTotal(double avg) { if (!IsTesting) return; Application.Current.Dispatcher.InvokeAsync(() => AverageTotalMbps = avg); }
 
     [RelayCommand]

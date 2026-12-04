@@ -1455,7 +1455,8 @@ public void Stop()
             var body = await ReadBodyAsync(ctx.Request, ct);
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
-            var mode = root.TryGetProperty("mode", out var m) ? m.GetString() : "download";
+            var modeText = root.TryGetProperty("mode", out var m) ? m.GetString() : "download";
+            var mode = TestModeExtensions.FromWire(modeText);
             var adapterIds = ReadStringList(root, "adapterIds");
             var urlList = ReadStringList(root, "urls");
             foreach (var u in urlList)
@@ -1481,7 +1482,7 @@ public void Stop()
 
                 if (urlList.Count > 0)
                 {
-                    if (mode == "upload" && vm.SelectedProfile != null)
+                    if (mode == TestMode.Upload && vm.SelectedProfile != null)
                     {
                         vm.SelectedProfile.UploadUrls = urlList;
                     }
@@ -1495,8 +1496,8 @@ public void Stop()
 
                 IRelayCommand? command = mode switch
                 {
-                    "upload" => vm.StartUploadTestCommand,
-                    "full" => vm.StartFullTestCommand,
+                    TestMode.Upload => vm.StartUploadTestCommand,
+                    TestMode.Full => vm.StartFullTestCommand,
                     _ => vm.StartDownloadTestCommand
                 };
                 if (command?.CanExecute(null) == true)

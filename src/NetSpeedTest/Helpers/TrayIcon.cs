@@ -16,7 +16,8 @@ internal static class TrayIcon
     private static readonly Guid _iconGuid = Guid.NewGuid();
     private static Func<bool>? _isTesting;
     private static Action<string, string>? _onNotify;
-    private static List<(string tag, MenuItem item)>? _menuItems;
+    private static Func<IReadOnlyList<TrayMenuEntry>>? _menuFactory;
+    private static List<(TrayEntryKind kind, MenuItem item)>? _menuItems;
 
     private const int NIM_ADD = 0;
     private const int NIM_MODIFY = 1;
@@ -37,14 +38,19 @@ internal static class TrayIcon
     [DllImport("user32.dll", CharSet = CharSet.Auto)]
     private static extern uint RegisterWindowMessage(string lpString);
 
+    /// <summary>
+    /// 初始化托盘图标。<paramref name="menuFactory"/> 在每次构建/重建菜单时调用，
+    /// 因此语言切换后只要调用 <see cref="RebuildMenu"/> 就能拿到新语言的标签。
+    /// </summary>
     public static void Init(Window window, Action onShow,
-        List<(string label, Action action)> menuItems,
+        Func<IReadOnlyList<TrayMenuEntry>> menuFactory,
         Func<bool>? isTesting = null,
         Action<string, string>? onNotify = null)
     {
         _onShow = onShow;
         _isTesting = isTesting;
         _onNotify = onNotify;
+        _menuFactory = menuFactory;
 
         _wmTaskbarRestart = RegisterWindowMessage("TaskbarCreated");
         _wmCallback = RegisterWindowMessage("NetSpeedTestTrayCallback");
@@ -59,21 +65,7 @@ internal static class TrayIcon
         };
         _contextMenu.Opened += (_, _) => RefreshMenuState();
 
-        _menuItems = new();
-        foreach (var (label, action) in menuItems)
-        {
-            if (label == "-")
-            {
-                _contextMenu.Items.Add(new Separator());
-            }
-            else
-            {
-                var item = new MenuItem { Header = label };
-                item.Click += (_, _) => action();
-                _contextMenu.Items.Add(item);
-                _menuItems.Add((label, item));
-            }
-        }
+        BuildMenuItems();
 
         window.SourceInitialized += (_, _) =>
         {
@@ -91,16 +83,65 @@ internal static class TrayIcon
         window.Closed += (_, _) => Dispose();
     }
 
+    /// <summary>
+    /// 重新构建托盘菜单（语言切换时调用）。可以在任意线程调用，内部会切到 UI 线程。
+    /// </summary>
+    public static void RebuildMenu()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null) return;
+
+        if (dispatcher.CheckAccess())
+        {
+            BuildMenuItems();
+            return;
+        }
+
+        try { dispatcher.Invoke(BuildMenuItems); } catch { /* 关闭过程中忽略 */ }
+    }
+
+    /// <summary>按当前工厂重建菜单项；标签只来自语言资源，启用状态由 Kind 决定。</summary>
+    private static void BuildMenuItems()
+    {
+        if (_contextMenu == null || _menuFactory == null) return;
+
+        _contextMenu.Items.Clear();
+        _menuItems = new();
+
+        foreach (var entry in _menuFactory())
+        {
+            if (entry.Kind == TrayEntryKind.Separator)
+            {
+                _contextMenu.Items.Add(new Separator());
+                continue;
+            }
+
+            var item = new MenuItem { Header = entry.Label };
+            if (entry.Action != null) item.Click += (_, _) => entry.Action();
+            _contextMenu.Items.Add(item);
+            _menuItems.Add((entry.Kind, item));
+        }
+
+        RefreshMenuState();
+    }
+
     private static void RefreshMenuState()
     {
         if (_menuItems == null) return;
         var testing = _isTesting?.Invoke() ?? false;
-        foreach (var (tag, item) in _menuItems)
+        foreach (var (kind, item) in _menuItems)
         {
-            if (tag is "开始下载测速" or "开始上传测速" or "开始双向测速")
-                item.IsEnabled = !testing;
-            else if (tag == "取消测速")
-                item.IsEnabled = testing;
+            switch (kind)
+            {
+                case TrayEntryKind.StartDownload:
+                case TrayEntryKind.StartUpload:
+                case TrayEntryKind.StartFull:
+                    item.IsEnabled = !testing;
+                    break;
+                case TrayEntryKind.Cancel:
+                    item.IsEnabled = testing;
+                    break;
+            }
         }
     }
 
