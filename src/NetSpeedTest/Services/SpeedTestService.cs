@@ -8,6 +8,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading;
 using NetSpeedTest.Models;
+using NetSpeedTest.Services.Net;
 
 namespace NetSpeedTest.Services;
 
@@ -1904,7 +1905,7 @@ Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null
     /// 重定向目标的公网校验器，默认使用 WebServerService 的 SSRF 校验，可在测试中替换。
     /// </summary>
     internal static Func<string, CancellationToken, Task<bool>> TargetValidator { get; set; } =
-        async (url, ct) => (await WebServerService.ResolvePublicHttpTargetAsync(url, ct)).IsAllowed;
+        async (url, ct) => (await TargetSafetyValidator.ResolvePublicHttpTargetAsync(url, ct)).IsAllowed;
 
     internal static bool IsRedirectStatusCode(HttpStatusCode status)
         => status == HttpStatusCode.MovedPermanently

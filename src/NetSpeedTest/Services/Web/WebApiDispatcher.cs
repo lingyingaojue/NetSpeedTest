@@ -1,0 +1,490 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using NetSpeedTest.Helpers;
+using NetSpeedTest.Models;
+using NetSpeedTest.Models.Web;
+using NetSpeedTest.Services.Contracts;
+using NetSpeedTest.Services.Net;
+using NetSpeedTest.Storage;
+
+namespace NetSpeedTest.Services.Web;
+
+/// <summary>一次 API 调用的输入（不依赖 HttpListenerContext，便于单测直接驱动）。</summary>
+public sealed record WebApiRequest(
+    string Method,
+    string Path,
+    IReadOnlyDictionary<string, string>? QueryString,
+    string Body,
+    bool IsLoopback,
+    bool IsRemoteAllowed,
+    string? Token);
+
+/// <summary>响应之后要执行的副作用（F-11：先回 200 再关服务器）。</summary>
+public enum WebApiEffect
+{
+    None,
+
+    /// <summary>响应写出后停止内置 Web 服务器。</summary>
+    DisableServer
+}
+
+/// <summary>分派层的输出：状态码 + 负载 + 需要延后执行的副作用。</summary>
+public sealed record WebApiResponse(int Status, object? Payload, WebApiEffect Effect = WebApiEffect.None);
+
+/// <summary>
+/// 网页 API 分派层（评审 M3 / P1-2）：只依赖 <see cref="IAppHost"/>、
+/// <see cref="IWebServerControl"/> 与几个服务，不接触 HttpListenerContext，
+/// 因此可以在没有 WPF Application 的单测里逐条驱动 9 个路由。
+/// 状态码与错误文案必须与迁移前逐字一致。
+/// </summary>
+public sealed class WebApiDispatcher
+{
+    private readonly IAppHost _host;
+    private readonly ProfileService _profiles;
+    private readonly DataService _data;
+    private readonly SpeedTestOptions _options;
+    private readonly IWebServerControl _server;
+    private readonly SettingsStore _settingsStore;
+    private readonly object _optionsGate = new();
+
+    public WebApiDispatcher(
+        IAppHost host,
+        ProfileService profiles,
+        DataService data,
+        SpeedTestOptions options,
+        IWebServerControl server,
+        SettingsStore settingsStore)
+    {
+        _host = host ?? throw new ArgumentNullException(nameof(host));
+        _profiles = profiles ?? throw new ArgumentNullException(nameof(profiles));
+        _data = data ?? throw new ArgumentNullException(nameof(data));
+        _options = options ?? throw new ArgumentNullException(nameof(options));
+        _server = server ?? throw new ArgumentNullException(nameof(server));
+        _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
+    }
+
+    /// <summary>
+    /// FN-01 的确认窗口：命令执行后等待 <see cref="IAppHost.IsTesting"/> 翻转的最长时间。
+    /// 默认沿用 <see cref="WebServerService.TestStartConfirmationTimeout"/>（20s），测试可缩短。
+    /// </summary>
+    internal TimeSpan TestStartConfirmationTimeout { get; set; } = WebServerService.TestStartConfirmationTimeout;
+
+    /// <summary>分派一次请求。鉴权失败 → 403；未知路由 → 404；请求体非法 → 400；其它 → 500。</summary>
+    public async Task<WebApiResponse> DispatchAsync(WebApiRequest req, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(req);
+
+        try
+        {
+            if (!req.IsRemoteAllowed) return Error(403);
+
+            if (!req.IsLoopback
+                && WebSecurity.IsStateChangingMethod(req.Method)
+                && !WebSecurity.IsTokenValid(req.Token))
+            {
+                Logger.Log($"Web request rejected: missing or invalid {WebSecurity.TokenHeaderName}");
+                return Error(403);
+            }
+
+            var method = (req.Method ?? "").ToUpperInvariant();
+            switch ((req.Path ?? "").ToLowerInvariant())
+            {
+                case "/api/status":
+                    return Ok(_host.GetStatus(_server.CurrentPort) ?? (object)new WebStatusDegraded());
+
+                case "/api/adapters":
+                    return Ok(_host.GetAdapters());
+
+                case "/api/adapters/select":
+                    if (method == "POST") return HandleAdaptersSelect(req);
+                    break;
+
+                case "/api/profiles":
+                    if (method == "GET") return Ok(_profiles.GetAllProfiles());
+                    if (method == "POST") return await HandleProfilesPostAsync(req, ct);
+                    break;
+
+                case "/api/history":
+                    if (method == "GET") return HandleHistoryGet(req);
+                    if (method == "DELETE") return HandleHistoryDelete(req);
+                    break;
+
+                case "/api/settings":
+                    if (method == "GET") return Ok(BuildSettingsView());
+                    if (method == "POST") return HandleSettingsPost(req);
+                    break;
+
+                case "/api/test/start":
+                    if (method == "POST") return await HandleTestStartAsync(req, ct);
+                    break;
+
+                case "/api/test/stop":
+                    if (method == "POST") return await HandleTestStopAsync(req, ct);
+                    break;
+
+                case "/api/server":
+                    if (method == "GET") return Ok(BuildServerInfo());
+                    break;
+            }
+
+            return new WebApiResponse(404, new { error = "Not Found" });
+        }
+        catch (JsonException ex)
+        {
+            // 格式错误的请求体属于客户端问题，固定回 400 而不是 500。
+            Logger.Log($"Malformed request body rejected: {ex.Message}");
+            return Error(400);
+        }
+        catch (InvalidDataException ex)
+        {
+            Logger.Log($"Invalid request body rejected: {ex.Message}");
+            return Error(400);
+        }
+        catch (Exception ex)
+        {
+            Logger.Log($"Web request failed: {ex.Message}");
+            return Error(500);
+        }
+    }
+
+    // ==================== 路由实现 ====================
+
+    private WebApiResponse HandleAdaptersSelect(WebApiRequest req)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(req.Body);
+            var ids = ReadStringList(doc.RootElement, "adapterIds");
+
+            var validIds = _host.GetAdapters().Select(a => a.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var selected = ids.Where(validIds.Contains).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (selected.Count == 0)
+                return new WebApiResponse(400, new { error = "At least one valid adapter id is required" });
+
+            if (!_host.ApplyAdapterSelection(selected))
+                return new WebApiResponse(503, new { error = "UI unavailable", message = "Adapter selection could not be applied" });
+
+            return Ok(new { ok = true, selectedAdapterIds = selected });
+        }
+        catch (Exception ex)
+        {
+            Logger.Log($"Adapter select failed: {ex}");
+            return Error(400);
+        }
+    }
+
+    private async Task<WebApiResponse> HandleProfilesPostAsync(WebApiRequest req, CancellationToken ct)
+    {
+        _ = ct;
+        try
+        {
+            using var doc = JsonDocument.Parse(req.Body);
+            var root = doc.RootElement;
+
+            var profile = new SpeedTestProfile
+            {
+                Id = root.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
+                    ? id.GetString()!
+                    : Guid.NewGuid().ToString("N"),
+                Name = root.TryGetProperty("name", out var name) ? name.GetString() ?? "" : "",
+                DownloadUrls = ReadStringList(root, "downloadUrls"),
+                UploadUrls = ReadStringList(root, "uploadUrls"),
+                CreatedAt = DateTime.Now,
+                UpdatedAt = DateTime.Now
+            };
+
+            if (root.TryGetProperty("delete", out var del) && del.ValueKind == JsonValueKind.True)
+            {
+                _profiles.DeleteProfile(profile.Id);
+                return Ok(new { ok = true });
+            }
+
+            if (string.IsNullOrWhiteSpace(profile.Name))
+                throw new InvalidDataException("Profile name is required");
+
+            foreach (var u in profile.DownloadUrls.Concat(profile.UploadUrls))
+            {
+                if (!await TargetSafetyValidator.IsPublicHttpUrlAsync(u))
+                    throw new InvalidDataException("Only public http/https URLs are allowed");
+            }
+
+            _profiles.SaveProfile(profile);
+            return Ok(new { ok = true, id = profile.Id });
+        }
+        catch (Exception ex)
+        {
+            Logger.Log($"Profile save failed: {ex}");
+            return Error(400);
+        }
+    }
+
+    private WebApiResponse HandleHistoryGet(WebApiRequest req)
+    {
+        var page = int.TryParse(GetQuery(req, "page"), out var p) ? Math.Max(1, p) : 1;
+        var pageSize = int.TryParse(GetQuery(req, "pageSize"), out var ps) ? Math.Clamp(ps, 1, 500) : 50;
+        return Ok(new
+        {
+            total = _data.GetRecordCount(),
+            page,
+            pageSize,
+            records = _data.GetRecords(page, pageSize)
+        });
+    }
+
+    private WebApiResponse HandleHistoryDelete(WebApiRequest req)
+    {
+        var id = int.TryParse(GetQuery(req, "id"), out var v) ? v : -1;
+        if (id > 0)
+        {
+            _data.DeleteRecord(id);
+        }
+        else if (string.Equals(GetQuery(req, "all"), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            _data.ClearAllRecords();
+        }
+        else
+        {
+            return new WebApiResponse(400, new { error = "A valid id or all=true is required" });
+        }
+
+        return Ok(new { ok = true });
+    }
+
+    private WebSettingsView BuildSettingsView() => new()
+    {
+        ThreadCount = _options.ThreadCount,
+        TestTimeoutSec = _options.TestTimeoutSec,
+        AverageDelaySec = _options.AverageDelaySec,
+        RateWindowSec = _options.RateWindowSec,
+        NicPollIntervalMs = _options.NicPollIntervalMs,
+        ThreadRampUpMs = _options.ThreadRampUpMs,
+        LatencyPollIntervalMs = _options.LatencyPollIntervalMs,
+        JitterTargetHost = _options.JitterTargetHost,
+        JitterPollIntervalMs = _options.JitterPollIntervalMs,
+        PacketLossTargetHost = _options.PacketLossTargetHost,
+        PacketLossPollIntervalMs = _options.PacketLossPollIntervalMs,
+        CompensationEnabled = _options.CompensationEnabled,
+        CompensationThreshold = _options.CompensationThreshold,
+        CompensationConfirmSec = _options.CompensationConfirmSec,
+        AdaptiveThreadsEnabled = _options.AdaptiveThreadsEnabled,
+        IncludeVirtualAdapters = _options.IncludeVirtualAdapters,
+        Theme = ThemeService.Current.ToString(),
+        Language = LocalizationService.Current.ToString(),
+        WebServerEnabled = _server.Enabled
+    };
+
+    private WebApiResponse HandleSettingsPost(WebApiRequest req)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(req.Body);
+            var root = doc.RootElement;
+
+            bool? requestedWebServerEnabled;
+            string? crossFieldError;
+
+            // F-10：设置写入与持久化互斥，避免并发 POST 产生交错的半套配置。
+            lock (_optionsGate)
+            {
+                // BUG-CLAMP-003/D7：交叉非法时先回滚，避免内存单例留下会导致空平均速率的矛盾组合。
+                var prevTimeoutSec = _options.TestTimeoutSec;
+                var prevAverageDelaySec = _options.AverageDelaySec;
+                requestedWebServerEnabled = ApplySettingsCore(root, _options);
+                crossFieldError = SpeedSettingsPolicy.Validate(_options);
+                if (crossFieldError != null)
+                {
+                    _options.TestTimeoutSec = prevTimeoutSec;
+                    _options.AverageDelaySec = prevAverageDelaySec;
+                }
+            }
+
+            if (crossFieldError != null)
+                return new WebApiResponse(400, new { error = crossFieldError, rejected = "testTimeoutSec<averageDelaySec" });
+
+            if (!_settingsStore.Save(_options))
+                Logger.Log("PersistSpeedOptions failed: settings store rejected the write");
+
+            // F-11：关闭 Web 服务器必须先回响应再停止，否则客户端拿到的是连接被重置。
+            var stopAfterResponse = requestedWebServerEnabled == false && _server.Enabled;
+            if (requestedWebServerEnabled == true && !_server.Enabled)
+            {
+                if (!_server.Enable())
+                    return new WebApiResponse(503, new { error = "UI unavailable", message = "Web server could not be started" });
+            }
+
+            return new WebApiResponse(200, new { ok = true },
+                stopAfterResponse ? WebApiEffect.DisableServer : WebApiEffect.None);
+        }
+        catch (Exception ex)
+        {
+            Logger.Log($"Settings update failed: {ex}");
+            return Error(400);
+        }
+    }
+
+    /// <summary>
+    /// 设置应用逻辑。调用方必须持有 <see cref="_optionsGate"/>。
+    /// 返回请求中显式指定的 webServerEnabled 值（未指定为 null），由调用方在响应之后决定启停时机。
+    /// </summary>
+    private static bool? ApplySettingsCore(JsonElement root, SpeedTestOptions options)
+    {
+        if (root.TryGetProperty("threadCount", out var threadCount)) options.ThreadCount = Math.Clamp(threadCount.GetInt32(), SpeedOptionLimits.ThreadCountMin, SpeedOptionLimits.ThreadCountMax);
+        if (root.TryGetProperty("testTimeoutSec", out var testTimeoutSec)) options.TestTimeoutSec = Math.Clamp(testTimeoutSec.GetInt32(), SpeedOptionLimits.TestTimeoutSecMin, SpeedOptionLimits.TestTimeoutSecMax);
+        if (root.TryGetProperty("averageDelaySec", out var averageDelaySec)) options.AverageDelaySec = Math.Clamp(averageDelaySec.GetInt32(), SpeedOptionLimits.AverageDelaySecMin, SpeedOptionLimits.AverageDelaySecMax);
+        if (root.TryGetProperty("rateWindowSec", out var rateWindowSec)) options.RateWindowSec = Math.Clamp(rateWindowSec.GetDouble(), SpeedOptionLimits.RateWindowSecMin, SpeedOptionLimits.RateWindowSecMax);
+        if (root.TryGetProperty("nicPollIntervalMs", out var nicPollIntervalMs)) options.NicPollIntervalMs = Math.Clamp(nicPollIntervalMs.GetInt32(), SpeedOptionLimits.NicPollIntervalMsMin, SpeedOptionLimits.NicPollIntervalMsMax);
+        if (root.TryGetProperty("threadRampUpMs", out var threadRampUpMs)) options.ThreadRampUpMs = Math.Clamp(threadRampUpMs.GetInt32(), SpeedOptionLimits.ThreadRampUpMsMin, SpeedOptionLimits.ThreadRampUpMsMax);
+        if (root.TryGetProperty("latencyPollIntervalMs", out var latencyPollIntervalMs)) options.LatencyPollIntervalMs = Math.Clamp(latencyPollIntervalMs.GetInt32(), SpeedOptionLimits.LatencyPollIntervalMsMin, SpeedOptionLimits.LatencyPollIntervalMsMax);
+        if (root.TryGetProperty("jitterTargetHost", out var jitterTargetHost)) options.JitterTargetHost = jitterTargetHost.GetString() ?? options.JitterTargetHost;
+        if (root.TryGetProperty("jitterPollIntervalMs", out var jitterPollIntervalMs)) options.JitterPollIntervalMs = Math.Clamp(jitterPollIntervalMs.GetInt32(), SpeedOptionLimits.JitterPollIntervalMsMin, SpeedOptionLimits.JitterPollIntervalMsMax);
+        if (root.TryGetProperty("packetLossTargetHost", out var packetLossTargetHost)) options.PacketLossTargetHost = packetLossTargetHost.GetString() ?? options.PacketLossTargetHost;
+        if (root.TryGetProperty("packetLossPollIntervalMs", out var packetLossPollIntervalMs)) options.PacketLossPollIntervalMs = Math.Clamp(packetLossPollIntervalMs.GetInt32(), SpeedOptionLimits.PacketLossPollIntervalMsMin, SpeedOptionLimits.PacketLossPollIntervalMsMax);
+        if (root.TryGetProperty("compensationEnabled", out var compensationEnabled)) options.CompensationEnabled = compensationEnabled.GetBoolean();
+        if (root.TryGetProperty("compensationThreshold", out var compensationThreshold)) options.CompensationThreshold = Math.Clamp(compensationThreshold.GetDouble(), SpeedOptionLimits.CompensationThresholdMin, SpeedOptionLimits.CompensationThresholdMax);
+        if (root.TryGetProperty("compensationConfirmSec", out var compensationConfirmSec)) options.CompensationConfirmSec = Math.Clamp(compensationConfirmSec.GetInt32(), SpeedOptionLimits.CompensationConfirmSecMin, SpeedOptionLimits.CompensationConfirmSecMax);
+        if (root.TryGetProperty("adaptiveThreadsEnabled", out var adaptiveThreadsEnabled)) options.AdaptiveThreadsEnabled = adaptiveThreadsEnabled.GetBoolean();
+        if (root.TryGetProperty("includeVirtualAdapters", out var includeVirtualAdapters)) options.IncludeVirtualAdapters = includeVirtualAdapters.GetBoolean();
+
+        if (root.TryGetProperty("theme", out var theme) && theme.ValueKind == JsonValueKind.String)
+        {
+            var t = theme.GetString();
+            var mode = t == nameof(ThemeMode.Light) ? ThemeMode.Light : ThemeMode.Dark;
+            UiThread.Invoke(() =>
+            {
+                ThemeService.Apply(mode);
+                ThemeService.Save(mode);
+            });
+        }
+
+        if (root.TryGetProperty("language", out var language) && language.ValueKind == JsonValueKind.String)
+        {
+            var l = language.GetString();
+            var mode = l == nameof(LanguageMode.EnUS) ? LanguageMode.EnUS : LanguageMode.ZhCN;
+            UiThread.Invoke(() =>
+            {
+                LocalizationService.Apply(mode);
+                LocalizationService.Save(mode);
+            });
+        }
+
+        if (root.TryGetProperty("webServerEnabled", out var webServerEnabled))
+            return webServerEnabled.GetBoolean();
+
+        return null;
+    }
+
+    private async Task<WebApiResponse> HandleTestStartAsync(WebApiRequest req, CancellationToken ct)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(req.Body);
+            var root = doc.RootElement;
+            var mode = TestModeExtensions.FromWire(root.TryGetProperty("mode", out var m) ? m.GetString() : "download");
+            var adapterIds = ReadStringList(root, "adapterIds");
+            var urlList = ReadStringList(root, "urls");
+
+            foreach (var u in urlList)
+            {
+                if (!await TargetSafetyValidator.IsPublicHttpUrlAsync(u))
+                    throw new InvalidDataException("Only public http/https URLs are allowed");
+            }
+
+            var outcome = await _host.StartTestAsync(mode, adapterIds, urlList, ct);
+            switch (outcome)
+            {
+                case WebTestStartOutcome.AlreadyRunning:
+                    return new WebApiResponse(409, new { error = "already testing" });
+
+                case WebTestStartOutcome.UiUnavailable:
+                    Logger.Log("Test start aborted: UI thread did not complete the command within the timeout");
+                    return new WebApiResponse(503, new { error = "UI unavailable", message = "The UI thread did not respond in time" });
+
+                case WebTestStartOutcome.DidNotStart:
+                    // FN-01：命令未真正执行时必须报 409，不能谎报 200 让调用方以为测速已启动。
+                    return new WebApiResponse(409, new { error = "test did not start", message = "Command could not be executed" });
+            }
+
+            // FN-01：命令已执行但测速尚未真正进入运行态时必须等待状态翻转，否则 200 是假成功。
+            if (!await WebServerService.WaitForTestRunningAsync(() => _host.IsTesting, ct, TestStartConfirmationTimeout))
+            {
+                Logger.Log("Test start returned 409: command ran but the test never entered the running state");
+                _host.ClearApiInitiatedTest();
+                return new WebApiResponse(409, new { error = "test did not start", message = "The test did not enter the running state" });
+            }
+
+            return Ok(new { ok = true });
+        }
+        catch (Exception ex)
+        {
+            Logger.Log($"Test start failed: {ex}");
+            _host.ClearApiInitiatedTest();
+            return Error(400);
+        }
+    }
+
+    private async Task<WebApiResponse> HandleTestStopAsync(WebApiRequest req, CancellationToken ct)
+    {
+        _ = req;
+        var stopped = await _host.StopTestAsync(ct);
+        if (!stopped)
+        {
+            Logger.Log("Test stop aborted: UI thread did not complete the command within the timeout");
+            return new WebApiResponse(503, new { error = "UI unavailable", message = "The UI thread did not respond in time" });
+        }
+
+        return Ok(new { ok = true });
+    }
+
+    private WebServerInfoView BuildServerInfo()
+    {
+        _server.RefreshBindingsIfStale();
+        return new WebServerInfoView
+        {
+            Enabled = _server.Enabled,
+            PortMode = _server.PortMode.ToString(),
+            CustomPort = _server.CustomPort,
+            Port = _server.CurrentPort,
+            Url = $"http://127.0.0.1:{_server.CurrentPort}",
+            LanAccess = _server.AllowLanAccess,
+            LanReady = _server.LanReady,
+            AclReady = _server.AclReady,
+            FirewallReady = _server.FirewallReady,
+            // F-21：lanError 原始文本可能包含 netsh 输出、用户/域与 ACL 细节，对外脱敏。
+            LanError = string.IsNullOrWhiteSpace(_server.LanError) ? "" : "LAN setup incomplete; see application log",
+            Bindings = _server.Bindings.Select(b => new WebServerBindingView
+            {
+                AdapterName = b.AdapterName,
+                Description = b.Description,
+                Ip = b.Ip,
+                SubnetMask = b.SubnetMask,
+                PrefixLength = b.PrefixLength,
+                Subnet = b.Subnet,
+                Url = b.Url
+            }).ToArray()
+        };
+    }
+
+    // ==================== 辅助 ====================
+
+    private static WebApiResponse Ok(object? payload) => new(200, payload);
+
+    private static WebApiResponse Error(int statusCode) => new(statusCode, WebSecurity.ErrorPayload(statusCode));
+
+    private static string? GetQuery(WebApiRequest req, string key)
+        => req.QueryString != null && req.QueryString.TryGetValue(key, out var value) ? value : null;
+
+    private static List<string> ReadStringList(JsonElement root, string property)
+    {
+        if (!root.TryGetProperty(property, out var arr) || arr.ValueKind != JsonValueKind.Array) return new();
+        return arr.EnumerateArray()
+            .Where(x => x.ValueKind == JsonValueKind.String)
+            .Select(x => x.GetString() ?? "")
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .ToList();
+    }
+}

@@ -15,6 +15,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using NetSpeedTest.Helpers;
 using NetSpeedTest.Models;
+using NetSpeedTest.Services.Net;
 using NetSpeedTest.Services.Web;
 using NetSpeedTest.Storage;
 using NetSpeedTest.ViewModels;
@@ -42,9 +43,9 @@ public class WebServerService
     private static readonly SemaphoreSlim RequestGate = new(64, 64);
 
     /// <summary>
-    /// 写操作（POST/DELETE）必须携带的会话令牌请求头名称。
+    /// 写操作（POST/DELETE）必须携带的会话令牌请求头名称。实现在 <see cref="WebSecurity"/>。
     /// </summary>
-    internal const string TokenHeaderName = "X-NST-Token";
+    internal static string TokenHeaderName => WebSecurity.TokenHeaderName;
 
     /// <summary>
     /// index.html 中用于注入会话令牌的占位符，避免把令牌硬编码进静态资源。
@@ -68,38 +69,20 @@ public class WebServerService
 
     /// <summary>
     /// 每次启动生成的随机会话令牌。回环访问免校验，非回环写操作必须携带。
+    /// 实现在 <see cref="WebSecurity"/>（单一实现，Web 层各处共用）。
     /// </summary>
-    internal static readonly string SessionToken = GenerateSessionToken();
-
-    private static string GenerateSessionToken()
-    {
-        Span<byte> bytes = stackalloc byte[32];
-        RandomNumberGenerator.Fill(bytes);
-        return Convert.ToHexString(bytes);
-    }
+    internal static string SessionToken => WebSecurity.SessionToken;
 
     /// <summary>
     /// 恒定时间比较，避免通过响应时间侧信道逐字节猜测令牌。
     /// </summary>
-    internal static bool IsTokenValid(string? provided)
-    {
-        if (string.IsNullOrEmpty(provided)) return false;
-        var expected = Encoding.UTF8.GetBytes(SessionToken);
-        var actual = Encoding.UTF8.GetBytes(provided);
-        return CryptographicOperations.FixedTimeEquals(expected, actual);
-    }
+    internal static bool IsTokenValid(string? provided) => WebSecurity.IsTokenValid(provided);
 
     /// <summary>
     /// 统一的错误响应文案：对外只暴露分类信息，细节写入日志，避免泄露内部实现。
+    /// 文案在 <see cref="WebSecurity.ErrorPayload"/> 里逐字维护。
     /// </summary>
-    internal static object ErrorPayload(int statusCode) => statusCode switch
-    {
-        400 => new { error = "Bad Request", message = "The request could not be processed" },
-        401 => new { error = "Unauthorized", message = "A valid session token is required" },
-        403 => new { error = "Forbidden", message = "Remote IP is not in a local subnet" },
-        500 => new { error = "Internal Server Error", message = "The request could not be completed" },
-        _ => new { error = "Request Failed", message = "The request could not be processed" }
-    };
+    internal static object ErrorPayload(int statusCode) => WebSecurity.ErrorPayload(statusCode);
 
     /// <summary>
     /// 请求级取消：超时后中止本次响应，避免不再需要的连接继续占用资源。
@@ -115,15 +98,9 @@ public class WebServerService
     }
 
     /// <summary>
-    /// 判断请求是否来自回环地址。
+    /// 判断请求是否来自回环地址。实现在 <see cref="WebSecurity"/>。
     /// </summary>
-    internal static bool IsLoopbackRequest(IPEndPoint? endpoint)
-    {
-        if (endpoint == null) return false;
-        var address = endpoint.Address;
-        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
-        return IPAddress.IsLoopback(address);
-    }
+    internal static bool IsLoopbackRequest(IPEndPoint? endpoint) => WebSecurity.IsLoopbackRequest(endpoint);
 
     private readonly IServiceProvider _serviceProvider;
     private readonly NetworkMonitorService _networkMonitor;
@@ -795,13 +772,9 @@ public void Stop()
     }
 
     /// <summary>
-    /// 需要令牌校验的写操作。
+    /// 需要令牌校验的写操作。实现在 <see cref="WebSecurity"/>。
     /// </summary>
-    internal static bool IsStateChangingMethod(string? method)
-        => string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase)
-           || string.Equals(method, "DELETE", StringComparison.OrdinalIgnoreCase)
-           || string.Equals(method, "PUT", StringComparison.OrdinalIgnoreCase)
-           || string.Equals(method, "PATCH", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsStateChangingMethod(string? method) => WebSecurity.IsStateChangingMethod(method);
 
     /// <summary>
     /// FN-06：对所有响应统一追加安全响应头。
@@ -1084,89 +1057,26 @@ public void Stop()
     }
 
     /// <summary>
-    /// 允许测速使用的目标端口白名单。
+    /// 允许测速使用的目标端口白名单（实现在 <see cref="TargetSafetyValidator"/>）。
     /// </summary>
-    internal static readonly int[] AllowedSpeedTestPorts = { 80, 443 };
+    internal static int[] AllowedSpeedTestPorts => TargetSafetyValidator.AllowedSpeedTestPorts;
 
     /// <summary>
     /// 目标主机是否为外网地址。
     /// </summary>
-    private static async Task<bool> IsPublicHttpUrlAsync(string url)
-    {
-        return (await ResolvePublicHttpTargetAsync(url, CancellationToken.None)).IsAllowed;
-    }
+    private static Task<bool> IsPublicHttpUrlAsync(string url) => TargetSafetyValidator.IsPublicHttpUrlAsync(url);
 
     /// <summary>
-    /// F-05：解析并校验测速目标。要求 http/https、端口在白名单内、主机名解析出的
-    /// 所有地址都是公网地址。解析失败的地址按拒绝处理。
+    /// F-05：解析并校验测速目标。实现迁到 <see cref="TargetSafetyValidator"/>，这里保留方法名给调用方与测试。
     /// </summary>
-    internal static async Task<(bool IsAllowed, IPAddress[] Addresses)> ResolvePublicHttpTargetAsync(string url, CancellationToken ct)
-    {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return (false, Array.Empty<IPAddress>());
-        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return (false, Array.Empty<IPAddress>());
-        if (Array.IndexOf(AllowedSpeedTestPorts, uri.Port) < 0) return (false, Array.Empty<IPAddress>());
-        if (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-            || uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
-            || uri.Host.EndsWith(".internal", StringComparison.OrdinalIgnoreCase))
-            return (false, Array.Empty<IPAddress>());
-
-        if (IPAddress.TryParse(uri.Host, out var literal))
-            return (!IsPrivateIp(literal), new[] { literal });
-
-        IPAddress[] addrs;
-        try
-        {
-            using var dnsCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            dnsCts.CancelAfter(TimeSpan.FromSeconds(3));
-            addrs = await Dns.GetHostAddressesAsync(uri.Host, dnsCts.Token);
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"DNS resolve for speed test target failed ({uri.Host}): {ex.Message}");
-            return (false, Array.Empty<IPAddress>());
-        }
-
-        if (addrs.Length == 0) return (false, Array.Empty<IPAddress>());
-        foreach (var addr in addrs)
-            if (IsPrivateIp(addr)) return (false, addrs);
-
-        return (true, addrs);
-    }
+    internal static Task<(bool IsAllowed, IPAddress[] Addresses)> ResolvePublicHttpTargetAsync(string url, CancellationToken ct)
+        => TargetSafetyValidator.ResolvePublicHttpTargetAsync(url, ct);
 
     /// <summary>
     /// F-05：SSRF 黑名单。覆盖回环、RFC1918、链路本地、CGNAT、IETF 协议分配、
     /// 基准测试、文档与组播/保留段，以及 IPv6 唯一本地、链路本地与组播。
     /// </summary>
-    internal static bool IsPrivateIp(IPAddress ip)
-    {
-        if (ip == null) return true;
-        if (IPAddress.IsLoopback(ip)) return true;
-        if (ip.IsIPv4MappedToIPv6) return IsPrivateIp(ip.MapToIPv4());
-
-        var b = ip.GetAddressBytes();
-        if (b.Length == 4)
-        {
-            return b[0] == 0                                   // 0.0.0.0/8    "this network"
-                || b[0] == 10                                  // 10.0.0.0/8
-                || (b[0] == 100 && b[1] >= 64 && b[1] <= 127)   // 100.64.0.0/10 CGNAT
-                || (b[0] == 127)                               // 127.0.0.0/8
-                || (b[0] == 169 && b[1] == 254)                // 169.254.0.0/16
-                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)   // 172.16.0.0/12
-                || (b[0] == 192 && b[1] == 0 && b[2] == 0)     // 192.0.0.0/24
-                || (b[0] == 192 && b[1] == 168)                // 192.168.0.0/16
-                || (b[0] == 198 && (b[1] == 18 || b[1] == 19)) // 198.18.0.0/15
-                || b[0] >= 224;                                // 224.0.0.0/4 组播 + 240.0.0.0/4 保留
-        }
-
-        if (b.Length == 16)
-        {
-            if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast) return true;
-            if (b[0] == 0xfc || b[0] == 0xfd) return true;    // fc00::/7 唯一本地地址
-            if (b[0] == 0xfe && (b[1] & 0xc0) == 0x80) return true; // fe80::/10（兜底）
-        }
-
-        return false;
-    }
+    internal static bool IsPrivateIp(IPAddress ip) => TargetSafetyValidator.IsPrivateIp(ip);
     private static List<string> ReadStringList(JsonElement root, string property)
     {
         if (!root.TryGetProperty(property, out var arr) || arr.ValueKind != JsonValueKind.Array) return new();
