@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services;
 using NetSpeedTest.Tests.Support;
@@ -11,25 +10,20 @@ namespace NetSpeedTest.Tests;
 
 /// <summary>
 /// QA 补充：SQLite 历史记录的建表、写入、分页、计数、删除与清空。
-/// 使用临时数据库（反射替换连接串），不污染用户真实 %LOCALAPPDATA% 数据库。
+/// 使用显式临时数据库路径（M6/M7）：<see cref="DataService"/> 收到路径后不再创建默认用户目录，
+/// 因此测试既不污染真实 %LOCALAPPDATA% 数据库，也无需反射改私有字段。
 /// 临时目录经 <see cref="TestPaths"/> 获取：%TEMP% 不可写时自动降级，不再挑环境。
 /// 对应风险 RM-DATA-013。
 /// </summary>
 public sealed class DataServicePaginationTests : IDisposable
 {
     private readonly TempDirectory _tempDir;
-    private readonly string _dbPath;
     private readonly DataService _data;
 
     public DataServicePaginationTests()
     {
         _tempDir = TestPaths.CreateTempDirectory("nst-qa-");
-        _dbPath = Path.Combine(_tempDir.Path, "history.db");
-        _data = new DataService();
-
-        var field = typeof(DataService).GetField("_connectionString", BindingFlags.NonPublic | BindingFlags.Instance);
-        Assert.NotNull(field);
-        field!.SetValue(_data, $"Data Source={_dbPath};Default Timeout=5");
+        _data = new DataService(Path.Combine(_tempDir.Path, "history.db"));
 
         _data.Initialize();
         _data.ClearAllRecords();

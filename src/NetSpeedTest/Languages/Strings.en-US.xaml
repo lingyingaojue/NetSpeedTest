@@ -208,4 +208,6 @@
     <sys:String x:Key="About_WeChat">WeChat</sys:String>
     <sys:String x:Key="About_QQ">QQ</sys:String>
     <sys:String x:Key="About_Copied">copied</sys:String>
+    <sys:String x:Key="Set_Saved">Settings saved</sys:String>
+    <sys:String x:Key="Set_SaveFailed">Failed to save settings. Check disk space or write permissions and try again.</sys:String>
 </ResourceDictionary>

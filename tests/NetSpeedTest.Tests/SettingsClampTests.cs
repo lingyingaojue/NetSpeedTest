@@ -11,7 +11,7 @@ namespace NetSpeedTest.Tests;
 /// <summary>
 /// BUG-CLAMP-003 回归：设置参数边界必须以后端/VM/XAML 共用的 SpeedOptionLimits 单一事实源为准
 /// （统一到 UI 口径 testTimeoutSec 10-600、threadRampUpMs 0-2000）；单字段越界静默夹取，
-/// 交叉非法 testTimeoutSec&lt;averageDelaySec 由 ValidateSpeedOptions 判为应拒绝（HTTP 400、不落盘）。
+/// 交叉非法 testTimeoutSec&lt;averageDelaySec 由 SpeedSettingsPolicy.Validate 判为应拒绝（HTTP 400、不落盘）。
 /// </summary>
 public class SettingsClampTests
 {
@@ -54,7 +54,7 @@ public class SettingsClampTests
     public void Timeout_below_average_window_is_rejected()
     {
         var options = new SpeedTestOptions { TestTimeoutSec = 10, AverageDelaySec = 30 };
-        var error = WebServerService.ValidateSpeedOptions(options);
+        var error = SpeedSettingsPolicy.Validate(options);
         Assert.NotNull(error);
         Assert.Contains("averageDelaySec", error);
     }
@@ -63,14 +63,14 @@ public class SettingsClampTests
     public void Timeout_equal_to_average_window_is_valid()
     {
         var options = new SpeedTestOptions { TestTimeoutSec = 10, AverageDelaySec = 10 };
-        Assert.Null(WebServerService.ValidateSpeedOptions(options));
+        Assert.Null(SpeedSettingsPolicy.Validate(options));
     }
 
     [Fact]
     public void Timeout_above_average_window_is_valid()
     {
         var options = new SpeedTestOptions { TestTimeoutSec = 60, AverageDelaySec = 10 };
-        Assert.Null(WebServerService.ValidateSpeedOptions(options));
+        Assert.Null(SpeedSettingsPolicy.Validate(options));
     }
 
     [Fact]

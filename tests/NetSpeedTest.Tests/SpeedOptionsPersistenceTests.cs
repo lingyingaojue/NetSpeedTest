@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using NetSpeedTest.Models;
-using NetSpeedTest.Services;
+using NetSpeedTest.Storage;
 using NetSpeedTest.Tests.Support;
 using Xunit;
 
@@ -13,17 +13,20 @@ namespace NetSpeedTest.Tests;
 /// <summary>
 /// B3 (F-10) 回归测试：设置持久化必须是原子写入。
 /// 旧实现直接 File.WriteAllText 覆盖，进程中断会留下半截 JSON 导致下次启动配置全部丢失。
+/// 写入实现已统一到 <see cref="SettingsStore"/> + <see cref="AtomicJsonFile"/>；
 /// 临时目录经 <see cref="TestPaths"/> 获取：%TEMP% 不可写时自动降级，不再挑环境。
 /// </summary>
 public class SpeedOptionsPersistenceTests : IDisposable
 {
     private readonly TempDirectory _tempDir;
     private readonly string _dir;
+    private readonly SettingsStore _store;
 
     public SpeedOptionsPersistenceTests()
     {
         _tempDir = TestPaths.CreateTempDirectory("nst-persist-");
         _dir = _tempDir.Path;
+        _store = new SettingsStore(new AppPaths(_dir));
     }
 
     public void Dispose()
@@ -54,9 +57,9 @@ public class SpeedOptionsPersistenceTests : IDisposable
     };
 
     [Fact]
-    public void PersistSpeedOptions_writes_valid_json_with_speed_test_section()
+    public void Save_writes_valid_json_with_speed_test_section()
     {
-        WebServerService.PersistSpeedOptions(NewOptions(threadCount: 96), _dir);
+        Assert.True(_store.Save(NewOptions(threadCount: 96)));
 
         Assert.True(File.Exists(SettingsPath));
         var root = JsonNode.Parse(File.ReadAllText(SettingsPath))!.AsObject();
@@ -68,7 +71,7 @@ public class SpeedOptionsPersistenceTests : IDisposable
     }
 
     [Fact]
-    public void PersistSpeedOptions_preserves_unrelated_sections()
+    public void Save_preserves_unrelated_sections()
     {
         File.WriteAllText(SettingsPath, """
         {
@@ -77,7 +80,7 @@ public class SpeedOptionsPersistenceTests : IDisposable
         }
         """);
 
-        WebServerService.PersistSpeedOptions(NewOptions(threadCount: 128), _dir);
+        Assert.True(_store.Save(NewOptions(threadCount: 128)));
 
         var root = JsonNode.Parse(File.ReadAllText(SettingsPath))!.AsObject();
         Assert.Equal("me", (string)root["SomeOtherSection"]!["Keep"]!);
@@ -85,32 +88,32 @@ public class SpeedOptionsPersistenceTests : IDisposable
     }
 
     [Fact]
-    public void PersistSpeedOptions_recovers_from_corrupted_existing_file()
+    public void Save_recovers_from_corrupted_existing_file()
     {
         // 半截 JSON（模拟中断写入）不应阻止后续保存。
         File.WriteAllText(SettingsPath, "{ \"SpeedTest\": { \"ThreadCount\": ");
 
-        WebServerService.PersistSpeedOptions(NewOptions(threadCount: 32), _dir);
+        Assert.True(_store.Save(NewOptions(threadCount: 32)));
 
         var root = JsonNode.Parse(File.ReadAllText(SettingsPath))!.AsObject();
         Assert.Equal(32, (int)root["SpeedTest"]!["ThreadCount"]!);
     }
 
     [Fact]
-    public void PersistSpeedOptions_leaves_no_temp_file_behind()
+    public void Save_leaves_no_temp_file_behind()
     {
-        WebServerService.PersistSpeedOptions(NewOptions(), _dir);
-        WebServerService.PersistSpeedOptions(NewOptions(), _dir);
+        _store.Save(NewOptions());
+        _store.Save(NewOptions());
 
         Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
         Assert.Single(Directory.GetFiles(_dir, "appsettings.json"));
     }
 
     [Fact]
-    public async Task PersistSpeedOptions_never_exposes_partially_written_file()
+    public async Task Save_never_exposes_partially_written_file()
     {
         // 并发写入期间持续读取：绝不出现“文件存在但内容不完整/非法”。
-        // File.Replace 期间的共享冲突属于瞬时状态，由 TryReadAllTextWithRetry 处理，
+        // 替换期间的共享冲突属于瞬时状态，由 AtomicJsonFile.ReadAllTextWithRetry 处理，
         // 因此这里直接使用该重试读取路径来断言最终可见内容始终是完整 JSON。
         var partialReads = new List<string>();
         using var stop = new CancellationTokenSource();
@@ -124,7 +127,7 @@ public class SpeedOptionsPersistenceTests : IDisposable
                 string? text;
                 try
                 {
-                    text = WebServerService.TryReadAllTextWithRetry(SettingsPath, attempts: 8);
+                    text = AtomicJsonFile.ReadAllTextWithRetry(SettingsPath, attempts: 8);
                 }
                 catch (IOException)
                 {
@@ -146,7 +149,7 @@ public class SpeedOptionsPersistenceTests : IDisposable
 
         for (var i = 0; i < 200; i++)
         {
-            WebServerService.PersistSpeedOptions(NewOptions(threadCount: 2 + (i % 100)), _dir);
+            _store.Save(NewOptions(threadCount: 2 + (i % 100)));
         }
 
         stop.Cancel();
@@ -156,46 +159,47 @@ public class SpeedOptionsPersistenceTests : IDisposable
     }
 
     [Fact]
-    public void TryReadAllTextWithRetry_returns_file_content()
+    public void ReadAllTextWithRetry_returns_file_content()
     {
         File.WriteAllText(SettingsPath, "{\"a\":1}");
 
-        Assert.Equal("{\"a\":1}", WebServerService.TryReadAllTextWithRetry(SettingsPath));
+        Assert.Equal("{\"a\":1}", AtomicJsonFile.ReadAllTextWithRetry(SettingsPath));
     }
 
     [Fact]
-    public void AtomicWriteAllText_replaces_existing_content_without_temp_leftovers()
+    public void WriteAllTextAtomic_replaces_existing_content_without_temp_leftovers()
     {
         File.WriteAllText(SettingsPath, "old-content");
-        WebServerService.AtomicWriteAllText(SettingsPath, "new-content");
+        AtomicJsonFile.WriteAllTextAtomic(SettingsPath, "new-content");
 
         Assert.Equal("new-content", File.ReadAllText(SettingsPath));
         Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
     }
 
     [Fact]
-    public void AtomicWriteAllText_creates_file_when_absent()
+    public void WriteAllTextAtomic_creates_file_when_absent()
     {
-        WebServerService.AtomicWriteAllText(SettingsPath, "fresh");
+        AtomicJsonFile.WriteAllTextAtomic(SettingsPath, "fresh");
 
         Assert.Equal("fresh", File.ReadAllText(SettingsPath));
     }
 
     [Fact]
-    public void PersistSpeedOptions_creates_missing_directory()
+    public void Save_creates_missing_directory()
     {
         var nested = Path.Combine(_dir, "a", "b", "c");
+        var store = new SettingsStore(new AppPaths(nested));
 
-        WebServerService.PersistSpeedOptions(NewOptions(), nested);
+        Assert.True(store.Save(NewOptions()));
 
         Assert.True(File.Exists(Path.Combine(nested, "appsettings.json")));
     }
 
     [Fact]
-    public void PersistSpeedOptions_roundtrips_all_documented_fields()
+    public void Save_roundtrips_all_documented_fields()
     {
         var options = NewOptions(threadCount: 77);
-        WebServerService.PersistSpeedOptions(options, _dir);
+        Assert.True(_store.Save(options));
 
         var speed = JsonNode.Parse(File.ReadAllText(SettingsPath))!.AsObject()["SpeedTest"]!.AsObject();
 
@@ -216,9 +220,9 @@ public class SpeedOptionsPersistenceTests : IDisposable
     }
 
     [Fact]
-    public void PersistSpeedOptions_output_is_indented_and_utf8()
+    public void Save_output_is_indented_and_utf8()
     {
-        WebServerService.PersistSpeedOptions(NewOptions(), _dir);
+        Assert.True(_store.Save(NewOptions()));
 
         var text = File.ReadAllText(SettingsPath);
         Assert.Contains("\n", text, StringComparison.Ordinal);

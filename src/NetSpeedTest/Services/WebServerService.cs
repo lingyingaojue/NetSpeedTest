@@ -13,6 +13,7 @@ using System.Windows;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using NetSpeedTest.Models;
+using NetSpeedTest.Storage;
 using NetSpeedTest.ViewModels;
 
 namespace NetSpeedTest.Services;
@@ -172,6 +173,8 @@ public class WebServerService
 
     private readonly IServiceProvider _serviceProvider;
     private readonly NetworkMonitorService _networkMonitor;
+    private readonly WebSettingsStore _webSettingsStore;
+    private readonly SettingsStore _settingsStore;
     private bool _usingWildcardListener;
     private readonly object _gate = new();
     private readonly List<HttpListener> _listeners = new();
@@ -216,10 +219,16 @@ public class WebServerService
     /// </summary>
     public event Action? BindingsChanged;
 
-    public WebServerService(IServiceProvider serviceProvider, NetworkMonitorService networkMonitorService)
+    public WebServerService(
+        IServiceProvider serviceProvider,
+        NetworkMonitorService networkMonitorService,
+        WebSettingsStore webSettingsStore,
+        SettingsStore settingsStore)
     {
         _serviceProvider = serviceProvider;
         _networkMonitor = networkMonitorService;
+        _webSettingsStore = webSettingsStore;
+        _settingsStore = settingsStore;
         _networkMonitor.NetworkChanged += OnNetworkChanged;
         var settings = LoadSettings();
         _allowLanAccess = settings.AllowLanAccess;
@@ -572,122 +581,22 @@ public void Stop()
         return string.IsNullOrWhiteSpace(error) ? output : output + Environment.NewLine + error;
     }
 
-    private sealed class WebServerSettings
-    {
-        public bool Enabled { get; set; }
-        public bool AllowLanAccess { get; set; } = true;
-        public WebServerPortMode PortMode { get; set; } = WebServerPortMode.Auto;
-        public int CustomPort { get; set; } = PortHelper.DefaultPort;
-        public int LastActualPort { get; set; } = PortHelper.DefaultPort;
-    }
-
     /// <summary>
-    /// F-10：原子写入文本文件（临时文件 + 替换），避免中断留下半截内容。
+    /// 读取 Web 服务器状态。持久化实现集中在 <see cref="WebSettingsStore"/>（唯一读写点）。
     /// </summary>
-    internal static void AtomicWriteAllText(string path, string content)
-    {
-        var tempPath = path + ".tmp";
-        try
-        {
-            File.WriteAllText(tempPath, content);
-            if (File.Exists(path))
-            {
-                File.Replace(tempPath, path, destinationBackupFileName: null, ignoreMetadataErrors: true);
-            }
-            else
-            {
-                File.Move(tempPath, path);
-            }
-            tempPath = null;
-        }
-        finally
-        {
-            if (tempPath != null)
-            {
-                try { File.Delete(tempPath); } catch { }
-            }
-        }
-    }
-
-    /// <summary>
-    /// F-10：读取文本文件，容忍替换瞬间的共享冲突重试。
-    /// 若直接放弃，用户设置会被静默丢弃（App 启动时尤其危险）。
-    /// </summary>
-    internal static string? TryReadAllTextWithRetry(string path, int attempts = 4)
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                return File.ReadAllText(path);
-            }
-            catch (IOException) when (attempt < attempts - 1)
-            {
-                Thread.Sleep(25 * (attempt + 1));
-            }
-        }
-    }
-
-    private WebServerSettings LoadSettings()
-    {
-        var result = new WebServerSettings();
-        try
-        {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetSpeedTest");
-            var path = Path.Combine(dir, "web.json");
-            if (!File.Exists(path)) return result;
-
-            var json = TryReadAllTextWithRetry(path);
-            if (string.IsNullOrWhiteSpace(json)) return result;
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-
-            result.Enabled = root.TryGetProperty("Enabled", out var e) && e.GetBoolean();
-            result.AllowLanAccess = !root.TryGetProperty("AllowLanAccess", out var a) || a.GetBoolean();
-
-            var modeText = root.TryGetProperty("PortMode", out var pm) ? pm.GetString() : null;
-            if (!Enum.TryParse<WebServerPortMode>(modeText, true, out var mode))
-                mode = WebServerPortMode.Auto;
-            result.PortMode = mode;
-
-            var customPort = root.TryGetProperty("CustomPort", out var cp) && cp.TryGetInt32(out var c)
-                ? c
-                : PortHelper.DefaultPort;
-            result.CustomPort = PortHelper.ClampPort(customPort);
-
-            var lastPort = root.TryGetProperty("LastActualPort", out var lp) && lp.TryGetInt32(out var l)
-                ? l
-                : PortHelper.DefaultPort;
-            result.LastActualPort = PortHelper.ClampPort(lastPort);
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"Web state load failed: {ex.Message}");
-        }
-        return result;
-    }
+    private WebSettings LoadSettings() => _webSettingsStore.Load();
 
     private void SaveSettings(bool? enabled = null)
     {
-        try
+        var target = enabled ?? _enabled;
+        _webSettingsStore.Save(new WebSettings
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetSpeedTest");
-            Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, "web.json");
-            var target = enabled ?? _enabled;
-            AtomicWriteAllText(path, JsonSerializer.Serialize(new
-            {
-                Enabled = target,
-                AllowLanAccess = _allowLanAccess,
-                PortMode = PortMode.ToString(),
-                CustomPort = CustomPort,
-                LastActualPort = CurrentPort
-            }));
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"Web state save failed: {ex.Message}");
-        }
+            Enabled = target,
+            AllowLanAccess = _allowLanAccess,
+            PortMode = PortMode,
+            CustomPort = CustomPort,
+            LastActualPort = CurrentPort
+        });
     }
     private List<AdapterAccessBinding> BuildAdapterBindings(int port)
     {
@@ -1520,88 +1429,20 @@ public void Stop()
     }
 
     /// <summary>
-    /// 交叉字段语义校验（BUG-CLAMP-003 / 决策 D7）。单字段越界仍按 <see cref="SpeedOptionLimits"/>
-    /// 静默夹取（保持 200）；但 testTimeoutSec 小于 averageDelaySec 是无法靠夹取唯一修复的矛盾组合——
-    /// 测速会在平均速率窗口开启前结束，得到空平均速率。返回非空错误信息表示调用方应回 400 且不落盘。
+    /// 交叉字段语义校验（BUG-CLAMP-003 / 决策 D7）。规则实现集中在
+    /// <see cref="SpeedSettingsPolicy.Validate"/>，这里保留方法名供调用方与既有测试使用。
     /// </summary>
     internal static string? ValidateSpeedOptions(SpeedTestOptions options)
-    {
-        if (options.TestTimeoutSec < options.AverageDelaySec)
-        {
-            return $"testTimeoutSec({options.TestTimeoutSec}) 不得小于 averageDelaySec({options.AverageDelaySec})：" +
-                   "测速时长必须不短于平均速率窗口，否则平均速率可能为空";
-        }
-        return null;
-    }
+        => SpeedSettingsPolicy.Validate(options);
 
     /// <summary>
     /// F-10：设置持久化。调用方必须持有 <see cref="_optionsGate"/>。
-    /// 先写临时文件再原子替换，避免进程中断留下半截 JSON 导致下次启动配置丢失。
+    /// 唯一写入实现是 <see cref="SettingsStore"/>（原子写 + 保留未知键 + 损坏备份）。
     /// </summary>
-    private static void PersistSpeedOptions(SpeedTestOptions options)
+    private void PersistSpeedOptions(SpeedTestOptions options)
     {
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetSpeedTest");
-        PersistSpeedOptions(options, dir);
-    }
-
-    /// <summary>
-    /// F-10 的可测实现：显式指定目标目录。
-    /// </summary>
-    internal static void PersistSpeedOptions(SpeedTestOptions options, string dir)
-    {
-        try
-        {
-            Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, "appsettings.json");
-
-            JsonObject root;
-            if (File.Exists(path))
-            {
-                try
-                {
-                    var existing = TryReadAllTextWithRetry(path);
-                    root = (string.IsNullOrWhiteSpace(existing) ? null : JsonNode.Parse(existing) as JsonObject)
-                        ?? new JsonObject();
-                }
-                catch (JsonException ex)
-                {
-                    // 旧文件损坏时不要放弃写入，否则设置永远无法恢复。
-                    Logger.Log($"Existing appsettings.json is not valid JSON, rewriting: {ex.Message}");
-                    root = new JsonObject();
-                }
-            }
-            else
-            {
-                root = new JsonObject();
-            }
-
-            var speed = root["SpeedTest"] as JsonObject ?? new JsonObject();
-            speed["ThreadCount"] = options.ThreadCount;
-            speed["TestTimeoutSec"] = options.TestTimeoutSec;
-            speed["AverageDelaySec"] = options.AverageDelaySec;
-            speed["RateWindowSec"] = options.RateWindowSec;
-            speed["NicPollIntervalMs"] = options.NicPollIntervalMs;
-            speed["ThreadRampUpMs"] = options.ThreadRampUpMs;
-            speed["LatencyPollIntervalMs"] = options.LatencyPollIntervalMs;
-            speed["JitterTargetHost"] = options.JitterTargetHost;
-            speed["JitterPollIntervalMs"] = options.JitterPollIntervalMs;
-            speed["PacketLossTargetHost"] = options.PacketLossTargetHost;
-            speed["PacketLossPollIntervalMs"] = options.PacketLossPollIntervalMs;
-            speed["CompensationEnabled"] = options.CompensationEnabled;
-            speed["CompensationThreshold"] = options.CompensationThreshold;
-            speed["CompensationConfirmSec"] = options.CompensationConfirmSec;
-            speed["AdaptiveThreadsEnabled"] = options.AdaptiveThreadsEnabled;
-            speed["IncludeVirtualAdapters"] = options.IncludeVirtualAdapters;
-            speed["AdaptiveStartThreads"] = options.AdaptiveStartThreads;
-            root["SpeedTest"] = speed;
-
-            var payload = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
-            AtomicWriteAllText(path, payload);
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"PersistSpeedOptions failed: {ex.Message}");
-        }
+        if (!_settingsStore.Save(options))
+            Logger.Log("PersistSpeedOptions failed: settings store rejected the write");
     }
 
 

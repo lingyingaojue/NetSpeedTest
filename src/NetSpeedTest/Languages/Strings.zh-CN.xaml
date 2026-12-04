@@ -208,4 +208,6 @@
     <sys:String x:Key="About_WeChat">微信号</sys:String>
     <sys:String x:Key="About_QQ">QQ号</sys:String>
     <sys:String x:Key="About_Copied">已复制</sys:String>
+    <sys:String x:Key="Set_Saved">设置已保存</sys:String>
+    <sys:String x:Key="Set_SaveFailed">设置保存失败，请检查磁盘空间或写入权限后重试</sys:String>
 </ResourceDictionary>

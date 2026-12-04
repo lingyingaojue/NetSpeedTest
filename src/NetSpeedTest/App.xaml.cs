@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services;
+using NetSpeedTest.Storage;
 using NetSpeedTest.ViewModels;
 using NetSpeedTest.Views;
 using System.IO;
@@ -26,9 +27,18 @@ namespace NetSpeedTest;
 
         var services = new ServiceCollection();
 
+        // 用户数据与配置路径的唯一来源（P3）：数据库、四类配置、日志目录都从这里派生。
+        var paths = AppPaths.Default;
+        paths.EnsureLocalDataDirectory();
+        services.AddSingleton(paths);
+
+        // P1-4：构建配置之前先体检用户覆盖层。损坏文件改名备份后只用内嵌默认值，
+        // 绝不因为一份坏 JSON 让整个进程在启动阶段崩掉。
+        var settingsStatus = AppSettingsLoader.Prepare(paths.UserSettingsPath);
+        if (settingsStatus == AppSettingsStatus.Corrupt)
+            Logger.Log("User appsettings.json was corrupted and backed up; running on embedded defaults.");
+
         // 加载配置：内嵌默认配置（exe 自带）+ 用户自定义覆盖层
-        var localSettingsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetSpeedTest");
-        Directory.CreateDirectory(localSettingsDir);
         var configBuilder = new ConfigurationBuilder();
         MemoryStream? embeddedMs = null;
         try
@@ -46,7 +56,8 @@ namespace NetSpeedTest;
             }
         }
         catch (Exception ex) { Logger.Log($"Embedded config load failed: {ex.Message}"); }
-        configBuilder.AddJsonFile(Path.Combine(localSettingsDir, "appsettings.json"), optional: true, reloadOnChange: false);
+        if (settingsStatus == AppSettingsStatus.Ok)
+            configBuilder.AddJsonFile(paths.UserSettingsPath, optional: true, reloadOnChange: false);
         _configuration = configBuilder.Build();
         embeddedMs?.Dispose();
         var configuration = _configuration;
@@ -79,13 +90,11 @@ namespace NetSpeedTest;
         });
 
         // 注册服务
-        services.AddSingleton<DataService>();
-        services.AddSingleton(sp =>
-        {
-            var dbDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetSpeedTest");
-            Directory.CreateDirectory(dbDir);
-            return new ProfileService($"Data Source={Path.Combine(dbDir, "NetSpeedTest.db")}", configuration);
-        });
+        services.AddSingleton<SettingsStore>();
+        services.AddSingleton<WebSettingsStore>();
+        // M6：显式传入数据库路径的工厂注册，DataService 不再自己拼用户目录。
+        services.AddSingleton(_ => new DataService(paths.DatabasePath));
+        services.AddSingleton(sp => new ProfileService($"Data Source={paths.DatabasePath}", configuration));
         services.AddTransient<SpeedTestService>();
         services.AddSingleton<WebServerService>();
         services.AddTransient<NetworkInfoService>();

@@ -2,9 +2,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services;
+using NetSpeedTest.Storage;
 using System.Collections.ObjectModel;
-using System.IO;
-using System.Text.Json.Nodes;
 using System.Windows;
 
 namespace NetSpeedTest.ViewModels;
@@ -13,6 +12,7 @@ public partial class SettingsViewModel : ObservableObject
 {
     private readonly SpeedTestOptions _options;
     private readonly WebServerService _webServer;
+    private readonly SettingsStore _settingsStore;
     private bool _suppressThemeIndex;
     private bool _suppressCategoryIndex;
     private bool _suppressLanguageIndex;
@@ -145,10 +145,11 @@ public partial class SettingsViewModel : ObservableObject
         _suppressThemeIndex = false;
         _suppressLanguageIndex = false;
     }
-    public SettingsViewModel(SpeedTestOptions options, Microsoft.Extensions.Configuration.IConfiguration config, WebServerService webServer)
+    public SettingsViewModel(SpeedTestOptions options, Microsoft.Extensions.Configuration.IConfiguration config, WebServerService webServer, SettingsStore settingsStore)
     {
         _options = options;
         _webServer = webServer;
+        _settingsStore = settingsStore;
         RefreshCategories();
         RefreshOptions();
         LocalizationService.LanguageChanged += RefreshCategories;
@@ -229,6 +230,22 @@ public partial class SettingsViewModel : ObservableObject
         _options.CompensationConfirmSec = CompensationConfirmSec;
         _options.AdaptiveThreadsEnabled = AdaptiveThreadsEnabled;
         _options.IncludeVirtualAdapters = IncludeVirtualAdapters;
+
+        // P1-4：与 REST 写入共用同一份夹取策略（SpeedOptionLimits 仍是唯一边界来源）。
+        SpeedSettingsPolicy.Clamp(_options);
+        ThreadCount = _options.ThreadCount;
+        TestTimeoutSec = _options.TestTimeoutSec;
+        AverageDelaySec = _options.AverageDelaySec;
+        RateWindowSec = _options.RateWindowSec;
+        NicPollIntervalMs = _options.NicPollIntervalMs;
+        ThreadRampUpMs = _options.ThreadRampUpMs;
+        LatencyPollIntervalMs = _options.LatencyPollIntervalMs;
+        JitterPollIntervalMs = _options.JitterPollIntervalMs;
+        PacketLossTargetHost = _options.PacketLossTargetHost;
+        PacketLossPollIntervalMs = _options.PacketLossPollIntervalMs;
+        CompensationThreshold = _options.CompensationThreshold;
+        CompensationConfirmSec = _options.CompensationConfirmSec;
+
         ThemeService.Save(ThemeIndex == 0 ? ThemeMode.Dark : ThemeMode.Light);
         var languageMode = LanguageIndex switch
         {
@@ -240,9 +257,16 @@ public partial class SettingsViewModel : ObservableObject
         _webServer.SetEnabled(WebServerEnabled);
         _webServer.SaveEnabled(WebServerEnabled);
 
-        PersistSpeedOptions();
-        MessageBox.Show("设置已保存", "NetSpeedTest", MessageBoxButton.OK, MessageBoxImage.Information);
-        CloseWindow();
+        // 唯一写入器：SettingsStore 负责原子写、保留未知键、损坏备份。
+        var saved = _settingsStore.Save(_options);
+        MessageBox.Show(
+            LocalizationService.Get(saved ? "Set_Saved" : "Set_SaveFailed"),
+            "NetSpeedTest",
+            MessageBoxButton.OK,
+            saved ? MessageBoxImage.Information : MessageBoxImage.Warning);
+
+        // 保存失败时保持窗口打开，让用户能重试或先处理磁盘问题。
+        if (saved) CloseWindow();
     }
 
     [RelayCommand]
@@ -252,50 +276,6 @@ public partial class SettingsViewModel : ObservableObject
     }
 
 
-    private void PersistSpeedOptions()
-    {
-        try
-        {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetSpeedTest");
-            Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, "appsettings.json");
-
-            JsonObject root;
-            if (File.Exists(path))
-            {
-                root = JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? new JsonObject();
-            }
-            else
-            {
-                root = new JsonObject();
-            }
-
-            var speed = root["SpeedTest"] as JsonObject ?? new JsonObject();
-            speed["ThreadCount"] = ThreadCount;
-            speed["TestTimeoutSec"] = TestTimeoutSec;
-            speed["AverageDelaySec"] = AverageDelaySec;
-            speed["RateWindowSec"] = RateWindowSec;
-            speed["NicPollIntervalMs"] = NicPollIntervalMs;
-            speed["ThreadRampUpMs"] = ThreadRampUpMs;
-            speed["LatencyPollIntervalMs"] = LatencyPollIntervalMs;
-            speed["JitterTargetHost"] = JitterTargetHost;
-            speed["JitterPollIntervalMs"] = JitterPollIntervalMs;
-            speed["PacketLossTargetHost"] = PacketLossTargetHost;
-            speed["PacketLossPollIntervalMs"] = PacketLossPollIntervalMs;
-            speed["CompensationEnabled"] = CompensationEnabled;
-            speed["CompensationThreshold"] = CompensationThreshold;
-            speed["CompensationConfirmSec"] = CompensationConfirmSec;
-            speed["AdaptiveThreadsEnabled"] = AdaptiveThreadsEnabled;
-            speed["IncludeVirtualAdapters"] = IncludeVirtualAdapters;
-            root["SpeedTest"] = speed;
-
-            File.WriteAllText(path, root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"PersistSpeedOptions failed: {ex.Message}");
-        }
-    }
     public event Action? CloseRequested;
 
     private void CloseWindow()

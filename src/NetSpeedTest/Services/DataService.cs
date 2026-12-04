@@ -21,11 +21,28 @@ public class DataService
     private int _recordCountVersion;
     private int _statsVersion;
 
-    public DataService()
+    /// <summary>
+    /// 创建数据服务。<paramref name="dbPath"/> 为空时使用默认用户目录
+    /// （<c>%LOCALAPPDATA%\NetSpeedTest\NetSpeedTest.db</c>）；显式传路径时只确保该路径所在目录存在，
+    /// 不创建默认用户目录（测试因此不会碰到真实数据）。
+    /// </summary>
+    public DataService(string? dbPath = null)
     {
-        var dbDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetSpeedTest");
-        Directory.CreateDirectory(dbDir);
-        _connectionString = $"Data Source={Path.Combine(dbDir, "NetSpeedTest.db")};Default Timeout=5";
+        if (string.IsNullOrWhiteSpace(dbPath))
+        {
+            var dbDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetSpeedTest");
+            Directory.CreateDirectory(dbDir);
+            dbPath = Path.Combine(dbDir, "NetSpeedTest.db");
+        }
+        else
+        {
+            var fullPath = Path.GetFullPath(dbPath);
+            var dbDir = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(dbDir)) Directory.CreateDirectory(dbDir);
+            dbPath = fullPath;
+        }
+
+        _connectionString = $"Data Source={dbPath};Default Timeout=5";
     }
 
     /// <summary>

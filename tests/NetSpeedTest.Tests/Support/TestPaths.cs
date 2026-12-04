@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Security;
 using System.Threading;
@@ -15,24 +16,36 @@ public static class TestPaths
 
     /// <summary>
     /// 建一个可写的一次性目录，返回的对象在 <see cref="TempDirectory.Dispose"/> 时真正删除。
+    /// 候选位置会重试几轮：并发测试（另一个类正在清理降级根目录）与杀毒扫描都可能让
+    /// 某一次建目录/写探针瞬时失败，不能因为一次抖动就让用例在构造函数里炸掉。
     /// </summary>
     /// <exception cref="IOException">两个候选位置都不可写。</exception>
     public static TempDirectory CreateTempDirectory(string prefix = "nst-test-")
     {
         var name = prefix + Guid.NewGuid().ToString("N");
+        var failures = new List<string>();
 
-        var systemTemp = TryGetSystemTempPath();
-        if (systemTemp is not null)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            var candidate = Path.Combine(systemTemp, name);
-            if (TryCreateWritableDirectory(candidate)) return new TempDirectory(candidate);
+            var systemTemp = TryGetSystemTempPath();
+            if (systemTemp is not null)
+            {
+                var candidate = Path.Combine(systemTemp, name);
+                if (TryCreateWritableDirectory(candidate, failures)) return new TempDirectory(candidate);
+            }
+            else
+            {
+                failures.Add("%TEMP% 不可用");
+            }
+
+            var fallback = Path.Combine(AppContext.BaseDirectory, FallbackRootName, name);
+            if (TryCreateWritableDirectory(fallback, failures)) return new TempDirectory(fallback);
+
+            Thread.Sleep(20 * (attempt + 1));
         }
 
-        var fallback = Path.Combine(AppContext.BaseDirectory, FallbackRootName, name);
-        if (TryCreateWritableDirectory(fallback)) return new TempDirectory(fallback);
-
         throw new IOException(
-            $"测试临时目录不可用：%TEMP%={systemTemp ?? "<unavailable>"}，回落目录={Path.Combine(AppContext.BaseDirectory, FallbackRootName)}");
+            $"测试临时目录不可用（重试 3 轮）：{string.Join(" | ", failures)}");
     }
 
     private static string? TryGetSystemTempPath()
@@ -49,7 +62,7 @@ public static class TestPaths
     }
 
     /// <summary>真正建目录并写一个探针文件，确认可写，而不是只判断目录存在。</summary>
-    private static bool TryCreateWritableDirectory(string path)
+    private static bool TryCreateWritableDirectory(string path, List<string>? failures = null)
     {
         try
         {
@@ -61,6 +74,7 @@ public static class TestPaths
         }
         catch (Exception ex) when (IsPathFailure(ex))
         {
+            failures?.Add($"{path}: {ex.GetType().Name} {ex.Message}");
             TryDeleteDirectory(path);
             return false;
         }

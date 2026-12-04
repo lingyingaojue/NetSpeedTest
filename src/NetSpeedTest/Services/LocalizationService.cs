@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using NetSpeedTest.Storage;
 
 namespace NetSpeedTest.Services;
 
@@ -15,7 +16,6 @@ public enum LanguageMode
 /// </summary>
 public static class LocalizationService
 {
-    private const string LanguageFileName = "language.json";
     private static LanguageMode _current = LanguageMode.ZhCN;
 
     public static LanguageMode Current => _current;
@@ -62,10 +62,9 @@ public static class LocalizationService
     {
         try
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetSpeedTest");
-            Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, LanguageFileName);
-            File.WriteAllText(path, JsonSerializer.Serialize(new { Language = mode.ToString() }));
+            var path = AppPaths.Default.LanguagePath;
+            AppPaths.Default.EnsureLocalDataDirectory();
+            AtomicJsonFile.WriteAllTextAtomic(path, JsonSerializer.Serialize(new { Language = mode.ToString() }));
         }
         catch (Exception ex)
         {
@@ -77,11 +76,10 @@ public static class LocalizationService
     {
         try
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetSpeedTest");
-            var path = Path.Combine(dir, LanguageFileName);
-            if (!File.Exists(path)) return LanguageMode.ZhCN;
+            var path = AppPaths.Default.LanguagePath;
+            var json = AtomicJsonFile.ReadAllTextWithRetry(path);
+            if (string.IsNullOrWhiteSpace(json)) return LanguageMode.ZhCN;
 
-            var json = File.ReadAllText(path);
             using var doc = JsonDocument.Parse(json);
             var lang = doc.RootElement.TryGetProperty("Language", out var prop)
                 ? prop.GetString()

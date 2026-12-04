@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using NetSpeedTest.Storage;
 
 namespace NetSpeedTest.Services;
 
@@ -15,7 +16,6 @@ public enum ThemeMode
 /// </summary>
 public static class ThemeService
 {
-    private const string ThemeFileName = "theme.json";
     private static ThemeMode _current = ThemeMode.Dark;
 
     public static ThemeMode Current => _current;
@@ -59,10 +59,9 @@ public static class ThemeService
     {
         try
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetSpeedTest");
-            Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, ThemeFileName);
-            File.WriteAllText(path, JsonSerializer.Serialize(new { Theme = mode.ToString() }));
+            var path = AppPaths.Default.ThemePath;
+            AppPaths.Default.EnsureLocalDataDirectory();
+            AtomicJsonFile.WriteAllTextAtomic(path, JsonSerializer.Serialize(new { Theme = mode.ToString() }));
         }
         catch (Exception ex)
         {
@@ -74,11 +73,10 @@ public static class ThemeService
     {
         try
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetSpeedTest");
-            var path = Path.Combine(dir, ThemeFileName);
-            if (!File.Exists(path)) return ThemeMode.Dark;
+            var path = AppPaths.Default.ThemePath;
+            var json = AtomicJsonFile.ReadAllTextWithRetry(path);
+            if (string.IsNullOrWhiteSpace(json)) return ThemeMode.Dark;
 
-            var json = File.ReadAllText(path);
             using var doc = JsonDocument.Parse(json);
             var theme = doc.RootElement.TryGetProperty("Theme", out var prop)
                 ? prop.GetString()
