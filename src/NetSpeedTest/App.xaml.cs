@@ -32,7 +32,6 @@ namespace NetSpeedTest;
         // 用户数据与配置路径的唯一来源（P3）：数据库、四类配置、日志目录都从这里派生。
         var paths = AppPaths.Default;
         paths.EnsureLocalDataDirectory();
-        services.AddSingleton(paths);
 
         // P1-4：构建配置之前先体检用户覆盖层。损坏文件改名备份后只用内嵌默认值，
         // 绝不因为一份坏 JSON 让整个进程在启动阶段崩掉。
@@ -63,6 +62,39 @@ namespace NetSpeedTest;
         _configuration = configBuilder.Build();
         embeddedMs?.Dispose();
         var configuration = _configuration;
+
+        // 全部 DI 注册集中在这里，单测可直接调用 ConfigureServices 用真实容器跑 ValidateOnBuild。
+        ConfigureServices(services, paths, configuration);
+
+        _serviceProvider = services.BuildServiceProvider();
+
+        // 初始化 SQLite 数据库（自动建表）
+        try
+        {
+            var dataService = _serviceProvider.GetRequiredService<DataService>();
+            dataService.Initialize();
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"数据库初始化失败: {ex.Message}", "启动错误", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            Environment.Exit(1);
+        }
+    }
+
+    /// <summary>
+    /// 组装应用的全部 DI 注册（P1-5）。
+    /// 抽成静态方法是为了让单测能用**真实容器**跑 <c>ValidateOnBuild</c>，
+    /// 而不必构造 <see cref="App"/>（它需要 WPF Application、注册表与窗口）。
+    /// 注意：这里不解析任何服务，也不做数据库初始化——那些仍留在构造函数里。
+    /// </summary>
+    internal static void ConfigureServices(IServiceCollection services, AppPaths paths, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(paths);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        // 用户数据与配置路径的唯一来源（P3）。
+        services.AddSingleton(paths);
         services.AddSingleton<IConfiguration>(configuration);
 
         // 注册测速配置选项
@@ -116,20 +148,6 @@ namespace NetSpeedTest;
         services.AddTransient<ProfileViewModel>();
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<MoreViewModel>();
-
-        _serviceProvider = services.BuildServiceProvider();
-
-        // 初始化 SQLite 数据库（自动建表）
-        try
-        {
-            var dataService = _serviceProvider.GetRequiredService<DataService>();
-            dataService.Initialize();
-        }
-        catch (Exception ex)
-        {
-            System.Windows.MessageBox.Show($"数据库初始化失败: {ex.Message}", "启动错误", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-            Environment.Exit(1);
-        }
     }
 
     /// <summary>

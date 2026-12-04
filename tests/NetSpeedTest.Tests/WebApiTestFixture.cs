@@ -26,6 +26,9 @@ internal sealed class FakeAppHost : IAppHost
 
     public WebStatusSnapshot? Status { get; set; }
 
+    /// <summary>模拟快照采集内部炸掉（用于 500 分支断言）。</summary>
+    public bool ThrowOnGetStatus { get; set; }
+
     public List<WebAdapterView> Adapters { get; } = new();
 
     public bool ApplySelectionResult { get; set; } = true;
@@ -47,7 +50,11 @@ internal sealed class FakeAppHost : IAppHost
 
     public List<string> LastStartUrls { get; } = new();
 
-    public WebStatusSnapshot? GetStatus(int port) => Status;
+    public WebStatusSnapshot? GetStatus(int port)
+    {
+        if (ThrowOnGetStatus) throw new InvalidOperationException("internal detail: adapter snapshot failed at C:\\secret\\path");
+        return Status;
+    }
 
     public IReadOnlyList<WebAdapterView> GetAdapters() => Adapters;
 

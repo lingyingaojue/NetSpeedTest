@@ -230,6 +230,25 @@ public class WebApiDispatcherTests : IDisposable
         Assert.Empty(_ctx.Host.AppearanceCalls);
     }
 
+    [Fact]
+    public async Task Unexpected_exception_returns_500_without_leaking_details()
+    {
+        _ctx.Host.ThrowOnGetStatus = true;
+
+        var response = await _ctx.DispatchAsync("GET", "/api/status");
+
+        Assert.Equal(500, response.Status);
+        var element = WebApiTestContext.JsonOf(response.Payload);
+        Assert.Equal("Internal Server Error", element.GetProperty("error").GetString());
+        Assert.Equal("The request could not be completed", element.GetProperty("message").GetString());
+
+        // 内部异常文案/路径不得出现在响应里。
+        var json = element.ToString();
+        Assert.DoesNotContain("internal detail", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("secret", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("InvalidOperationException", json, StringComparison.OrdinalIgnoreCase);
+    }
+
     // ==================== profiles / history ====================
 
     [Fact]
