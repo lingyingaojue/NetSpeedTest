@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using NetSpeedTest.Helpers;
 using NetSpeedTest.Services;
 using Xunit;
 
@@ -77,21 +78,21 @@ public class TestStartConfirmationTests
 
 /// <summary>
 /// B2 (F-09) 回归测试：Dispatcher 辅助方法在 UI 线程不可用/超时时必须返回失败，
-/// 而不是无限等待或假装成功。
+/// 而不是无限等待或假装成功。实现已从 WebServerService 迁到 <see cref="UiThread"/>。
 /// </summary>
 public class UiDispatchGuardTests
 {
     [Fact]
-    public void TryRunOnUiThread_returns_false_when_no_application_exists()
+    public void Invoke_returns_false_when_no_application_exists()
     {
         // 单元测试进程没有 Application.Current：必须安全失败。
         var ran = false;
-        var ok = WebServerService.TryRunOnUiThread(() => ran = true, TimeSpan.FromMilliseconds(200));
+        var ok = UiThread.Invoke(() => ran = true, TimeSpan.FromMilliseconds(200));
 
         Assert.False(ok);
         Assert.False(ran);
 
-        var result = WebServerService.TryRunOnUiThread<string>(() => "value", TimeSpan.FromMilliseconds(200));
+        var result = UiThread.Invoke<string>(() => "value", TimeSpan.FromMilliseconds(200));
         Assert.Null(result);
     }
 }

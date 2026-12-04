@@ -13,6 +13,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
+using NetSpeedTest.Helpers;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services.Web;
 using NetSpeedTest.Storage;
@@ -61,11 +62,6 @@ public class WebServerService
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// 等待 UI 线程完成操作的超时时间。
-    /// </summary>
-    internal static readonly TimeSpan DispatcherWaitTimeout = TimeSpan.FromSeconds(2);
-
-    /// <summary>
     /// FN-01：确认测速真正启动的最长等待时间。必须长于命令内部 15s 的 URL 预探测上限。
     /// </summary>
     internal static readonly TimeSpan TestStartConfirmationTimeout = TimeSpan.FromSeconds(20);
@@ -92,50 +88,6 @@ public class WebServerService
         var actual = Encoding.UTF8.GetBytes(provided);
         return CryptographicOperations.FixedTimeEquals(expected, actual);
     }
-
-    /// <summary>
-    /// 在 UI 线程执行操作，带超时。返回 false 表示 UI 线程不可用或超时，
-    /// 调用方必须按失败处理，不能把未生效的操作当成功返回。
-    /// </summary>
-    internal static bool TryRunOnUiThread(Action action, TimeSpan timeout)
-    {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher == null) return false;
-        if (dispatcher.CheckAccess())
-        {
-            action();
-            return true;
-        }
-
-        try
-        {
-            var task = dispatcher.InvokeAsync(action);
-            return task.Task.Wait(timeout) && task.Task.IsCompletedSuccessfully;
-        }
-        catch (AggregateException)
-        {
-            return false;
-        }
-        catch (TaskCanceledException)
-        {
-            return false;
-        }
-    }
-
-    internal static bool TryRunOnUiThread(Action action) => TryRunOnUiThread(action, DispatcherWaitTimeout);
-
-    /// <summary>
-    /// 在 UI 线程执行操作并取回结果，带超时；超时返回 default 而不是继续等待。
-    /// </summary>
-    internal static T? TryRunOnUiThread<T>(Func<T> func, TimeSpan timeout) where T : class
-    {
-        T? result = null;
-        var ok = TryRunOnUiThread(() => { result = func(); }, timeout);
-        return ok ? result : null;
-    }
-
-    internal static T? TryRunOnUiThread<T>(Func<T> func) where T : class
-        => TryRunOnUiThread(func, DispatcherWaitTimeout);
 
     /// <summary>
     /// 统一的错误响应文案：对外只暴露分类信息，细节写入日志，避免泄露内部实现。
@@ -956,7 +908,7 @@ public void Stop()
                 return;
             }
 
-            var applied = TryRunOnUiThread(() =>
+            var applied = UiThread.Invoke(() =>
             {
                 foreach (var item in vm.AdapterSelectionItems)
                     item.IsSelected = selected.Contains(item.Adapter.Id);
@@ -985,7 +937,7 @@ public void Stop()
     {
         var vm = GetMainViewModel();
 
-        var payload = TryRunOnUiThread<object>(() => new
+        var payload = UiThread.Invoke<object>(() => new
         {
             running = vm.IsTesting,
             status = vm.StatusText,
@@ -1052,7 +1004,7 @@ public void Stop()
     private List<string> GetSelectedAdapterIds()
     {
         var vm = GetMainViewModel();
-        var ids = TryRunOnUiThread(() => vm.AdapterSelectionItems
+        var ids = UiThread.Invoke(() => vm.AdapterSelectionItems
             .Where(x => x.IsSelected)
             .Select(x => x.Adapter.Id)
             .ToList());
@@ -1323,7 +1275,7 @@ public void Stop()
             if (requestedWebServerEnabled == true && !Enabled)
             {
                 // 启动仍同步执行，失败要能回报给调用方。
-                if (!TryRunOnUiThread(() => { SetEnabled(true); SaveEnabled(true); }))
+                if (!UiThread.Invoke(() => { SetEnabled(true); SaveEnabled(true); }))
                 {
                     await WriteJsonAsync(ctx, 503, new { error = "UI unavailable", message = "Web server could not be started" }, ct);
                     return;
@@ -1353,7 +1305,7 @@ public void Stop()
             {
                 // 200ms 是响应 flush 的宽限窗口，不是超时。
                 await Task.Delay(200).ConfigureAwait(false);
-                TryRunOnUiThread(() => { SetEnabled(false); SaveEnabled(false); });
+                UiThread.Invoke(() => { SetEnabled(false); SaveEnabled(false); });
             }
             catch (Exception ex)
             {
@@ -1406,7 +1358,7 @@ public void Stop()
         {
             var t = theme.GetString();
             var mode = t == nameof(ThemeMode.Light) ? ThemeMode.Light : ThemeMode.Dark;
-            TryRunOnUiThread(() =>
+            UiThread.Invoke(() =>
             {
                 ThemeService.Apply(mode);
                 ThemeService.Save(mode);
@@ -1417,7 +1369,7 @@ public void Stop()
         {
             var l = language.GetString();
             var mode = l == nameof(LanguageMode.EnUS) ? LanguageMode.EnUS : LanguageMode.ZhCN;
-            TryRunOnUiThread(() =>
+            UiThread.Invoke(() =>
             {
                 LocalizationService.Apply(mode);
                 LocalizationService.Save(mode);
@@ -1474,7 +1426,7 @@ public void Stop()
                 return;
             }
 
-            var applied = TryRunOnUiThread(() =>
+            var applied = UiThread.Invoke(() =>
             {
                 if (adapterIds.Count > 0)
                 {
@@ -1548,7 +1500,7 @@ public void Stop()
             // 只有真正开始运行才保留“API 发起”标记；否则复位，避免影响用户手动测速。
             if (isApiInitiated && !started)
             {
-                try { TryRunOnUiThread(() => GetMainViewModel().ClearApiInitiatedTest(), TimeSpan.FromMilliseconds(500)); }
+                try { UiThread.Invoke(() => GetMainViewModel().ClearApiInitiatedTest(), TimeSpan.FromMilliseconds(500)); }
                 catch (Exception ex) { Logger.Log($"Failed to reset API-initiated flag: {ex.Message}"); }
             }
         }
@@ -1574,7 +1526,7 @@ public void Stop()
     private async Task HandleTestStopAsync(HttpListenerContext ctx, CancellationToken ct)
     {
         var vm = GetMainViewModel();
-        var applied = TryRunOnUiThread(() =>
+        var applied = UiThread.Invoke(() =>
         {
             // 运行态与前置于准备阶段的启动请求都要能取消，否则停止请求会被静默忽略。
             vm.RequestTestStopForTest();

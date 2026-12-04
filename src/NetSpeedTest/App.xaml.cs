@@ -2,6 +2,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services;
+using NetSpeedTest.Services.Contracts;
+using NetSpeedTest.Services.Factories;
 using NetSpeedTest.Storage;
 using NetSpeedTest.ViewModels;
 using NetSpeedTest.Views;
@@ -99,6 +101,10 @@ namespace NetSpeedTest;
         services.AddSingleton<WebServerService>();
         services.AddTransient<NetworkInfoService>();
         services.AddSingleton<NetworkMonitorService>();
+
+        // P1-5：MainViewModel 通过工厂拿引擎与页面，不再持有 IServiceProvider。
+        services.AddSingleton<ISpeedTestServiceFactory, SpeedTestServiceFactory>();
+        services.AddSingleton<IPageFactory, PageFactory>();
 
         // 注册 ViewModel
         services.AddSingleton<MainViewModel>();

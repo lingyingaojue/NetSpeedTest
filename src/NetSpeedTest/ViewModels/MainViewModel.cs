@@ -3,9 +3,9 @@ using CommunityToolkit.Mvvm.Input;
 using LiveChartsCore;
 using LiveChartsCore.Defaults;
 using LiveChartsCore.SkiaSharpView;
-using Microsoft.Extensions.DependencyInjection;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services;
+using NetSpeedTest.Services.Contracts;
 using NetSpeedTest.Helpers;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
@@ -26,7 +26,8 @@ public partial class MainViewModel : ObservableObject
     private readonly ProfileService _profileService;
     private readonly DataService _dataService;
     private readonly NetworkInfoService _networkInfoService;
-    private readonly IServiceProvider _serviceProvider;
+    private readonly ISpeedTestServiceFactory _speedTestFactory;
+    private readonly IPageFactory _pageFactory;
     private readonly SpeedTestOptions _options;
     private readonly ConcurrentDictionary<string, NicQualityState> _nicQuality = new();
     private MultiNicMetricCallbacks? _multiNicMetricCallbacks;
@@ -345,13 +346,15 @@ public partial class MainViewModel : ObservableObject
     // ==================== 构造函数 ====================
 
     public MainViewModel(ProfileService profileService, DataService dataService,
-                         NetworkInfoService networkInfoService, IServiceProvider serviceProvider,
+                         NetworkInfoService networkInfoService,
+                         ISpeedTestServiceFactory speedTestFactory, IPageFactory pageFactory,
                          SpeedTestOptions options, NetworkMonitorService networkMonitorService)
     {
         _profileService = profileService;
         _dataService = dataService;
         _networkInfoService = networkInfoService;
-        _serviceProvider = serviceProvider;
+        _speedTestFactory = speedTestFactory;
+        _pageFactory = pageFactory;
         _options = options;
         _networkMonitorService = networkMonitorService;
         _multiNicMetricCallbacks = new MultiNicMetricCallbacks
@@ -570,7 +573,7 @@ public partial class MainViewModel : ObservableObject
         _pendingTestStart = false;
         try
         {
-            var svc = _serviceProvider.GetRequiredService<SpeedTestService>();
+            var svc = _speedTestFactory.Create();
             var gw = _networkInfoService.FindPingableGateway(selectedAdapters);
             Logger.Log($"测速启动: gateway={gw ?? "null"}, adapters={selectedAdapters.Count}");
             var pn = SelectedProfile?.Name ?? "未知配置";
@@ -632,7 +635,7 @@ public partial class MainViewModel : ObservableObject
         _pendingTestStart = false;
         try
         {
-            var svc = _serviceProvider.GetRequiredService<SpeedTestService>();
+            var svc = _speedTestFactory.Create();
             var gw = _networkInfoService.FindPingableGateway(selectedAdapters);
             if (selectedAdapters.Count == 1)
             {
@@ -695,7 +698,7 @@ public partial class MainViewModel : ObservableObject
         _pendingTestStart = false;
         try
         {
-            var svc = _serviceProvider.GetRequiredService<SpeedTestService>();
+            var svc = _speedTestFactory.Create();
             var gw = _networkInfoService.FindPingableGateway(selectedAdapters);
             (Application.Current.MainWindow as Views.MainWindow)?.SetChartFocus(null);
 
@@ -829,7 +832,7 @@ public partial class MainViewModel : ObservableObject
 
         var prepTask = Task.Run(async () =>
         {
-            var svc = _serviceProvider.GetRequiredService<SpeedTestService>();
+            var svc = _speedTestFactory.Create();
             try
             {
                 await svc.PrepareUrlsAsync(urls, cts.Token, (p, s) =>
@@ -1522,14 +1525,14 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenHistory()
     {
-        var vm = _serviceProvider.GetRequiredService<HistoryViewModel>();
+        var vm = _pageFactory.CreateHistory();
         CurrentPage = new Views.HistoryPage { DataContext = vm };
     }
 
     [RelayCommand]
     private void OpenSettings()
     {
-        var vm = _serviceProvider.GetRequiredService<SettingsViewModel>();
+        var vm = _pageFactory.CreateSettings();
         vm.CloseRequested += ClosePage;
         CurrentPage = new Views.SettingsPage { DataContext = vm };
     }
@@ -1537,7 +1540,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenWebServer()
     {
-        var vm = _serviceProvider.GetRequiredService<WebServerViewModel>();
+        var vm = _pageFactory.CreateWebServer();
         vm.CloseRequested -= ClosePage;
         vm.CloseRequested += ClosePage;
         CurrentPage = new Views.WebServerPage { DataContext = vm };
@@ -1552,7 +1555,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenMore()
     {
-        var vm = _serviceProvider.GetRequiredService<MoreViewModel>();
+        var vm = _pageFactory.CreateMore();
         CurrentPage = new Views.MorePage { DataContext = vm };
     }
 
@@ -1609,7 +1612,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenProfileConfig()
     {
-        var vm = _serviceProvider.GetRequiredService<ProfileViewModel>();
+        var vm = _pageFactory.CreateProfile();
         CurrentPage = new Views.ProfileConfigPage { DataContext = vm };
         RefreshProfiles();
     }
