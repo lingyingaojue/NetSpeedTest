@@ -9,7 +9,7 @@
 **Windows 桌面端网络测速工具 · 专业级 · 开源免费**
 
 [![CI](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.4.5-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
+[![Release](https://img.shields.io/badge/release-v1.4.6-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square&logo=windows)](https://github.com/lingyingaojue/NetSpeedTest)
 [![.NET](https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com)
@@ -298,7 +298,7 @@ dotnet publish src\NetSpeedTest\NetSpeedTest.csproj -c Release -r win-x64 --self
 
 ## 📝 更新日志
 
-当前版本 **v1.4.5** 的变更记录见 [CHANGELOG.md](CHANGELOG.md)：本版修复 NAT 类型检测卡死与映射误判，更新默认 STUN 服务器，并完成仓库分类、CI 与文档模板更新。
+当前版本 **v1.4.6** 的变更记录见 [CHANGELOG.md](CHANGELOG.md)：本版完成测速引擎与 Web 服务的架构重构、补齐 446 个自动化测试，并新增单文件发布脚本与免解压文件夹版。
 
 ## ❓ 常见问题
 

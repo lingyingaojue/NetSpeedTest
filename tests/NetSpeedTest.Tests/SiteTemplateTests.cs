@@ -78,7 +78,7 @@ public class SiteTemplateTests
         var changelogVersions = ChangelogVersions();
         Assert.Equal(AppVersion.Short, Assert.Single(changelogVersions));
 
-        // 顶栏版本胶囊：<span class="version-chip" id="siteVersion">v1.4.5</span>
+        // 顶栏版本胶囊：<span class="version-chip" id="siteVersion">v1.4.6</span>
         var chip = Assert.Single(Regex.Matches(landing, @"<span class=""version-chip"" id=""siteVersion"">([^<]+)</span>"));
         Assert.Equal(AppVersion.Display, chip.Groups[1].Value.Trim());
 
@@ -627,7 +627,7 @@ public class SiteTemplateTests
 
     private static string NotFoundPage() => ReadmeAssertions.ReadSourceFile("404.html");
 
-    /// <summary>CHANGELOG.md 里按顺序排列的版本号（去掉前导 V，例如 "1.4.5"）。</summary>
+    /// <summary>CHANGELOG.md 里按顺序排列的版本号（去掉前导 V，例如 "1.4.6"）。</summary>
     private static List<string> ChangelogVersions()
         => Regex.Matches(ReadmeAssertions.ReadSourceFile("CHANGELOG.md"), @"(?m)^## (V[\d.]+) ")
             .Select(m => m.Groups[1].Value.Substring(1))

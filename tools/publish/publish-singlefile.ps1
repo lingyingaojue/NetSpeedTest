@@ -86,18 +86,20 @@ if ($size -lt 150MB -or $size -gt 220MB) {
 }
 
 $version = (Get-Item $exe).VersionInfo
-if ($version.FileVersion -ne '1.4.5.0') {
-    throw ("文件版本异常：{0}（预期 1.4.5.0）" -f $version.FileVersion)
+$declared = [regex]::Match([System.IO.File]::ReadAllText($project), '<Version>\s*([^<\s]+)\s*</Version>').Groups[1].Value
+if ([string]::IsNullOrWhiteSpace($declared)) { throw "csproj 中找不到 <Version>$project" }
+if ($version.FileVersion -ne "$declared.0") {
+    throw ("文件版本异常：{0}（预期 {1}.0）" -f $version.FileVersion, $declared)
 }
-if ($version.ProductVersion -notlike '1.4.5*') {
-    throw ("产品版本异常：{0}（预期以 1.4.5 开头）" -f $version.ProductVersion)
+if ($version.ProductVersion -notlike "$declared*") {
+    throw ("产品版本异常：{0}（预期以 {1} 开头）" -f $version.ProductVersion, $declared)
 }
 
 $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
 
 # 使用说明（给非技术用户）
 $note = @"
-NetSpeedTest 单文件版（v1.4.5）
+NetSpeedTest 单文件版（v$declared）
 ================================
 
 怎么打开

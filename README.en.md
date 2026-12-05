@@ -9,7 +9,7 @@
 **A professional Windows desktop network speed test tool · Open source & free**
 
 [![CI](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.4.5-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
+[![Release](https://img.shields.io/badge/release-v1.4.6-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square&logo=windows)](https://github.com/lingyingaojue/NetSpeedTest)
 [![.NET](https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com)
@@ -298,7 +298,7 @@ Website and live tour: <https://lingyingaojue.github.io/NetSpeedTest/>
 
 ## 📝 Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the latest release. Current version: **v1.4.5** fixes NAT detection hangs and mapping misclassification, refreshes the default STUN servers, and completes the repository split, CI and documentation refresh.
+See [CHANGELOG.md](CHANGELOG.md) for the latest release. Current version: **v1.4.6** rebuilds the speed-test engine and web service architecture, expands the automated suite to 446 tests, and adds the single-file publish script plus an extraction-free folder build.
 
 ## ❓ FAQ
 

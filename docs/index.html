@@ -100,7 +100,7 @@
           <strong>NetSpeedTest</strong>
           <span data-i18n="brand.sub">Windows 网络测速</span>
         </span>
-        <span class="version-chip" id="siteVersion">v1.4.5</span>
+        <span class="version-chip" id="siteVersion">v1.4.6</span>
       </a>
 
       <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="siteNav"
@@ -141,7 +141,7 @@
           <div class="hero-copy">
             <span class="hero-badge">
               <span class="pulse-dot" aria-hidden="true"></span>
-              <span data-i18n="hero.badge">v1.4.5 已发布 · NAT 检测稳定性改进</span>
+              <span data-i18n="hero.badge">v1.4.6 已发布 · 架构重构与 446 项测试</span>
             </span>
             <h1 data-i18n-html="hero.title">把网络测速<br />做到<span class="grad">专业级</span></h1>
             <p class="hero-subtitle" data-i18n="hero.sub">CDN 智能调度 · 自适应线程引擎 · 多网卡并行测速 · UDP 五层延迟探测 · 18 合 1 工具箱，一款工具全部搞定。</p>
@@ -490,17 +490,17 @@
         <div class="changelog">
           <details class="changelog-item" open>
             <summary>
-              <span class="version-tag">v1.4.5</span>
-              <span class="version-date">2026-11-29</span>
-              <span class="version-title" data-i18n="changelog.v145.title">NAT 检测稳定性与工程整理</span>
+              <span class="version-tag">v1.4.6</span>
+              <span class="version-date">2026-12-05</span>
+              <span class="version-title" data-i18n="changelog.v146.title">架构重构与发布流程</span>
               <span class="chevron" aria-hidden="true"></span>
             </summary>
             <div class="changelog-body">
               <ul>
-                <li data-i18n="changelog.v145.b1">NAT 检测增加 15 秒总时限，STUN 无响应时不再卡住</li>
-                <li data-i18n="changelog.v145.b2">多个 STUN 服务器共享源端口，映射行为与端口保留判定更准确</li>
-                <li data-i18n="changelog.v145.b3">默认 STUN 服务器更新为 Google / Cloudflare / 芒果TV / 哔哩哔哩</li>
-                <li data-i18n="changelog.v145.b4">仓库分类、CI、社区规范与 README / 官网中英模板统一</li>
+                <li data-i18n="changelog.v146.b1">测速引擎按下载 / 上传 / 双向 / 多网卡 / 监控拆分，Web 服务改为 WebApiDispatcher + IAppHost</li>
+                <li data-i18n="changelog.v146.b2">移除服务定位器，测速模式改为枚举，设置统一由 SettingsStore 写入</li>
+                <li data-i18n="changelog.v146.b3">新增 DI、Web API、静态资源与安全校验回归测试，自动化用例达 446 个</li>
+                <li data-i18n="changelog.v146.b4">新增单文件发布脚本与免解压文件夹版，发版自动校验版本、大小与 SHA256</li>
               </ul>
             </div>
           </details>
@@ -650,7 +650,7 @@
       "nav.architecture": "Architecture",
       "nav.changelog": "Changelog",
       "nav.download": "Download",
-      "hero.badge": "v1.4.5 released · more reliable NAT detection",
+      "hero.badge": "v1.4.6 released · architecture rebuild and 446 tests",
       "hero.title": "Network speed tests,<br /><span class=\"grad\">done right</span>",
       "hero.sub": "Smart CDN routing · adaptive threading · multi-NIC parallel testing · UDP-first five-tier latency probing · 18-in-1 toolbox. One app covers it all.",
       "hero.cta.download": "Download for Windows",
@@ -826,11 +826,11 @@
       "changelog.kicker": "Releases",
       "section.changelog.title": "Changelog",
       "changelog.lede": "Every release is verified on real hardware — no placeholder features.",
-      "changelog.v145.title": "NAT detection reliability and project cleanup",
-      "changelog.v145.b1": "NAT detection now has a 15-second overall cap and never hangs on silent STUN servers",
-      "changelog.v145.b2": "Multiple STUN servers share one source port for accurate mapping and port-preservation results",
-      "changelog.v145.b3": "Default STUN servers now include Google, Cloudflare, MangoTV and Bilibili",
-      "changelog.v145.b4": "Repository split into src/tests/docs/tools, plus CI, community files and unified bilingual README/site templates",
+      "changelog.v146.title": "Architecture rebuild and release pipeline",
+      "changelog.v146.b1": "Speed-test engine split by download, upload, bidirectional, multi-NIC and monitoring concerns; web service moved to WebApiDispatcher + IAppHost",
+      "changelog.v146.b2": "Removed the service locator, switched test modes to an enum, and centralized settings writes in SettingsStore",
+      "changelog.v146.b3": "Added regression coverage for DI, web API, static assets and request security; the automated suite now has 446 tests",
+      "changelog.v146.b4": "Added the single-file publish script and an extraction-free folder build, with automatic version, size and SHA256 checks",
       "changelog.more": "See the full changelog in",
       "download.kicker": "Get started",
       "section.download.title": "Download",

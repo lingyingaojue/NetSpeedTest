@@ -30,17 +30,16 @@ public partial class AboutPage : UserControl
         SponsorNameText.Text = ad["SponsorName"] ?? "暂无";
         SponsorDetailText.Text = ad["SponsorDetail"] ?? "";
 
-        Changelog.Add(new ChangelogEntry("V1.4.5", "2026-11-29", new()
+        Changelog.Add(new ChangelogEntry("V1.4.6", "2026-12-05", new()
         {
-            "🛠️ 修复",
-            "● NAT 类型检测增加 15 秒总时限，STUN 无响应时不再无限等待，超时或全部不可达也会输出「无法判断」结论",
-            "● 多个 STUN 服务器共享同一本地源端口，映射行为判定更准确；仅 1 个映射时明确无法判断，端口保留不再固定占用 50901",
-            "● 修正 Hairpin 自返与 STUN over TCP 解析，自定义 STUN 服务器同时用于 UDP/TCP 探测",
             "🚀 新增",
-            "● 默认 STUN 服务器更新为 Google、Cloudflare、芒果TV、哔哩哔哩，提升国内网络可达性",
-            "● 新增 GitHub Actions CI、社区规范、.editorconfig 与历史 QA 归档",
-            "✨ 优化",
-            "● 仓库按 src / tests / docs / tools 重新分类；README 与官网统一中英模板；官网顶栏采用 hyalite 液态玻璃材质",
+            "● 单文件发布脚本：自动完成发布、大小/版本/SHA256 校验，并生成中文使用说明",
+            "● 免解压的自包含文件夹版，供单文件解压受系统限制的机器使用",
+            "🛠️ 重构",
+            "● SpeedTestService 按下载 / 上传 / 双向 / 多网卡 / 监控拆分，Web 服务改为 WebApiDispatcher + IAppHost",
+            "● 移除服务定位器，测速模式改为枚举，设置统一由 SettingsStore 写入",
+            "✅ 测试",
+            "● 新增 DI、Web API、静态资源与安全校验回归测试，自动化用例达 446 个",
         }));
 
     }
