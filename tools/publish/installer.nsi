@@ -137,16 +137,6 @@ Section "${PRODUCT_NAME}" SecMain
   SetRegView 64
   SetShellVarContext all
 
-  ; APP_STAGE is a fresh unique publish folder verified by build-installer.ps1.
-  ; Belt-and-braces runtime guards: never package generated data or logs.
-  IfFileExists "${APP_STAGE}\data\*.*" 0 no_data_guard
-  MessageBox MB_ICONSTOP|MB_OK "安装源中包含不应打包的用户数据，安装已停止。"
-  Abort
-no_data_guard:
-  IfFileExists "${APP_STAGE}\.portable-data" 0 no_marker_guard
-  MessageBox MB_ICONSTOP|MB_OK "安装源中包含不应打包的便携数据标记，安装已停止。"
-  Abort
-no_marker_guard:
 
   SetOutPath "$INSTDIR"
   SetOverwrite on
