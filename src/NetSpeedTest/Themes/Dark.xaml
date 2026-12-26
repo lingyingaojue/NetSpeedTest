@@ -25,4 +25,9 @@
     <SolidColorBrush x:Key="GlassSidebarBrush" Color="#252528" />
     <SolidColorBrush x:Key="GlassChartBrush" Color="#252528" />
 
+    <!-- 主操作按钮（绿色语义）：供显式 WPF UI 主测速按钮使用，独立于蓝色强调色。 -->
+    <SolidColorBrush x:Key="PrimaryActionBrush" Color="#238636" />
+    <SolidColorBrush x:Key="PrimaryActionHoverBrush" Color="#2EA043" />
+    <SolidColorBrush x:Key="PrimaryActionPressedBrush" Color="#1E7A33" />
+
 </ResourceDictionary>

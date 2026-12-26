@@ -194,8 +194,7 @@ namespace NetSpeedTest;
             DataContext = mainViewModel
         };
 
-        // 深色标题栏 + 圆角（无背景模糊）
-        mainWindow.SourceInitialized += (_, _) => Helpers.WindowHelper.ApplyWindowChrome(mainWindow);
+        // 标题栏、窗口三键与圆角主题由 ui:FluentWindow / ui:TitleBar 自行处理，主窗口不再调用旧的 WindowHelper.ApplyWindowChrome。
 
         mainWindow.Show();
 

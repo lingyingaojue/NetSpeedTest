@@ -1,5 +1,68 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+
+    <!-- ===== 本轮仅新增：WPF UI 迁移控件样式（ui:Button） =====
+         独立放在内嵌合并字典中，只作用于显式 ui:Button；下方旧 NST 隐式/命名样式全部原样保留，旧键集合、数量与优先级不变。
+         新样式需要应用级已合并的 WPF UI 官方 ui:Button 默认样式（App.xaml 顺序：Themes → Controls → Styles.xaml）。 -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary>
+            <!-- 侧栏导航项：显式 ui:Button，沿用官方模板并设为 Transparent。
+                 官方模板的悬停/按下状态直接读取 MouseOverBackground / PressedBackground / PressedForeground；
+                 Appearance 固定为 Transparent，不会套用系统强调色/蓝色 Primary。 -->
+            <Style x:Key="NstSidebarButtonStyle" TargetType="{x:Type ui:Button}"
+                   BasedOn="{StaticResource {x:Type ui:Button}}">
+                <Setter Property="Appearance" Value="Transparent" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                <Setter Property="PressedForeground" Value="{DynamicResource TextPrimaryBrush}" />
+                <Setter Property="MouseOverBackground" Value="{DynamicResource CardHoverBrush}" />
+                <Setter Property="PressedBackground" Value="{DynamicResource BorderBrush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="MouseOverBorderBrush" Value="Transparent" />
+                <Setter Property="PressedBorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="14,11" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="Normal" />
+                <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Cursor" Value="Hand" />
+            </Style>
+
+            <!-- 三个主测速按钮：显式 ui:Button。Appearance 固定为中性 Secondary（该分支在 4.3.0 官方模板中只调整边框厚度，
+                 不会写入任何蓝色/灰色背景）；正常/悬停/按下完全由 NST 绿色语义画刷驱动，随 ThemeService 切换深浅色。
+                 官方模板的 IsEnabled=False 分支仍使用 WPF UI 原生禁用反馈。 -->
+            <Style x:Key="NstHeroButtonStyle" TargetType="{x:Type ui:Button}"
+                   BasedOn="{StaticResource {x:Type ui:Button}}">
+                <Setter Property="Appearance" Value="Secondary" />
+                <Setter Property="Background" Value="{DynamicResource PrimaryActionBrush}" />
+                <Setter Property="MouseOverBackground" Value="{DynamicResource PrimaryActionHoverBrush}" />
+                <Setter Property="PressedBackground" Value="{DynamicResource PrimaryActionPressedBrush}" />
+                <Setter Property="Foreground" Value="White" />
+                <Setter Property="PressedForeground" Value="White" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="MouseOverBorderBrush" Value="Transparent" />
+                <Setter Property="PressedBorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Width" Value="150" />
+                <Setter Property="Height" Value="64" />
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Cursor" Value="Hand" />
+            </Style>
+        </ResourceDictionary>
+    </ResourceDictionary.MergedDictionaries>
 
 
     <!-- 窗口 -->

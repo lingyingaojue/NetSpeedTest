@@ -1,6 +1,6 @@
 # 界面选型与 WPF UI 主界面试点
 
-> 状态：主题底座已落地；主窗口迁移与真实桌面视觉验收尚未开始。本文件只记录选型结论与边界，不把自动化资源测试当作 GUI 验收。
+> 状态：主题底座（UI-1）与主窗口外壳/测速首页迁移（UI-2）已在源码落地并通过 Release 构建、结构与资源级自动化测试；真实桌面视觉/交互验收尚未完成，由后续独立 QA 记录。本文件只记录选型结论与边界，不把自动化测试当作 GUI 验收。
 
 ## 选型结论
 
@@ -19,6 +19,7 @@
 
 ## 后续与未验证项
 
-- 下一批才迁移 `MainWindow` 到 `ui:FluentWindow`、官方标题栏/图标与主操作绿色品牌按钮；本轮未改 `MainWindow.xaml` / `MainWindow.xaml.cs`。
-- 自动化测试用独立 STA 线程加载真实 WPF UI 资源字典并验证映射、切换、回退与 NST 样式优先级；它不启动真实应用窗口、数据库或托盘。
+- UI-2 已将 `MainWindow.xaml` 根改为 `ui:FluentWindow`（`ExtendsContentIntoTitleBar="True"`、`WindowBackdropType="None"` + 实色 `BackgroundBrush`），用横跨全窗的 `ui:TitleBar` 承担标题与官方三键；旧 `WindowStyle="None"`、手写 `WindowChrome`、自绘三键和旧的 `WindowHelper.ApplyWindowChrome` 订阅均已删除。原配置标签/ComboBox/状态文字移到标题栏下方的原生 NST 工具行，绑定不变。
+- 侧栏 8 项改为显式 `ui:Button` + `ui:SymbolIcon`，顺序、原命令、`IsEnabled={Binding IsTesting, Converter={StaticResource BoolInverter}}` 与蓝色选中项观感保留；空闲态三个主测速按钮改为显式 `ui:Button`，使用 `Themes/*.xaml` 新增的绿色语义画刷（深色 `#238636/#2EA043/#1E7A33`，浅色 `#1F883D/#166B2E/#145F27`），WPF UI accent 仍是品牌蓝。空闲态网卡选择与最近结果容器改为 `ui:Card`，保留 NST 底色/描边/圆角/内边距与全部子元素绑定；最近结果导出按钮保留原生 NST `Button`。测速态指标、双 LiveCharts 图表、拖拽分割线、动画、网卡速率/详情与取消按钮未迁移，仍用现有 NST 样式/绑定。
+- 自动化测试中，`ThemeIntegrationTests` 的独立 STA 用例加载真实 WPF UI 资源字典并验证映射、切换、回退与 NST 样式优先级；新增 `MainWindowUiStructureTests` 只读源码，锁定主窗口结构、迁移控件、命令/绑定、绿色画刷与旧样式未被删除。它们不启动真实应用窗口、数据库或托盘。
 - 真实窗口截图、交互与重启恢复需在后续由独立测试人员按计划验收；受环境限制无法启动真实成品时应如实记为 BLOCKED，而不是由构建成功推断界面已验收。

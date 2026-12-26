@@ -26,4 +26,9 @@
     <SolidColorBrush x:Key="GlassSidebarBrush" Color="#FCFCFE" />
     <SolidColorBrush x:Key="GlassChartBrush" Color="#FCFCFE" />
 
+    <!-- 主操作按钮（绿色语义）：浅色正常 #1F883D、悬停 #166B2E；按下取更深的 #145F27。 -->
+    <SolidColorBrush x:Key="PrimaryActionBrush" Color="#1F883D" />
+    <SolidColorBrush x:Key="PrimaryActionHoverBrush" Color="#166B2E" />
+    <SolidColorBrush x:Key="PrimaryActionPressedBrush" Color="#145F27" />
+
 </ResourceDictionary>

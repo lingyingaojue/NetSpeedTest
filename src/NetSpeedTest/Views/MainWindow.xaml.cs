@@ -11,7 +11,7 @@ using NetSpeedTest.ViewModels;
 
 namespace NetSpeedTest.Views;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
     private bool _isReallyClosing;
 
@@ -19,11 +19,6 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         SetupTray();
-
-        ThemeService.ThemeChanged += () =>
-        {
-            Dispatcher.Invoke(() => WindowHelper.ApplyWindowChrome(this));
-        };
 
         DataContextChanged += (_, _) =>
         {
@@ -41,18 +36,6 @@ public partial class MainWindow : Window
             Left = (area.Width - Width) / 2 + area.Left;
             Top = (area.Height - Height) / 2 + area.Top;
         };
-
-        StateChanged += OnStateChanged;
-    }
-
-    private void OnStateChanged(object? sender, EventArgs e)
-    {
-        if (WindowState == WindowState.Maximized)
-        {
-            var area = SystemParameters.WorkArea;
-            MaxHeight = area.Height + 8;
-            MaxWidth = area.Width + 8;
-        }
     }
 
     private void SetupTray()
@@ -171,12 +154,4 @@ public partial class MainWindow : Window
         });
     }
 
-    // ===== 标题栏按钮 =====
-
-    private void MinimizeBtn_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-
-    private void MaximizeBtn_Click(object sender, RoutedEventArgs e) =>
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-
-    private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();
 }
