@@ -1,11 +1,13 @@
 # 第三方组件声明 · Third-Party Notices
 
-本仓库的运行时第三方组件只有一项：官网顶栏使用的液态玻璃引擎 **hyalite**。
-程序本体（WPF 应用）与内置 Web 控制台的依赖见 `src/NetSpeedTest/NetSpeedTest.csproj` 与 NuGet 包清单，不在此文件重复。
+本文件登记需要单独声明许可的第三方组件：官网顶栏使用的液态玻璃引擎 **hyalite**，以及 WPF 应用界面库 **WPF UI 4.3.0** 及其传递依赖 **WPF-UI.Abstractions 4.3.0**。
+WPF 应用的其他 NuGet 依赖与内置 Web 控制台的依赖见 `src/NetSpeedTest/NetSpeedTest.csproj` 与 NuGet 包清单，不在此文件重复。
 
-The only third-party runtime component in this repository is **hyalite**, the liquid-glass engine
-used by the website navigation bar. Dependencies of the WPF app and the embedded web console are
-declared in `src/NetSpeedTest/NetSpeedTest.csproj` and are not repeated here.
+This file lists the third-party components with dedicated license notices: **hyalite**, the liquid-glass
+engine used by the website navigation bar, and the WPF app's UI library **WPF UI 4.3.0** together with
+its transitive dependency **WPF-UI.Abstractions 4.3.0**. Other NuGet dependencies of the WPF app and the
+dependencies of the embedded web console are declared in `src/NetSpeedTest/NetSpeedTest.csproj` and the
+NuGet package manifest, and are not repeated here.
 
 ---
 
@@ -35,6 +37,60 @@ declared in `src/NetSpeedTest/NetSpeedTest.csproj` and are not repeated here.
 ## MIT License（hyalite）
 
 Copyright (c) 2026 VII-Cae (VII)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+## WPF UI
+
+| 项 | 值 |
+|:--|:--|
+| 上游仓库 | <https://github.com/lepoco/wpfui> |
+| 版本 | 4.3.0（本仓库固定为 `[4.3.0]`） |
+| NuGet 包 | `WPF-UI` 4.3.0（本应用使用 `lib/net8.0-windows7.0`） |
+| 固定 commit | `153baadeaf475875a81a4605881ca5c2dbe53972`（NuGet nuspec 的 repository commit） |
+| 本仓库引用 | `src/NetSpeedTest/NetSpeedTest.csproj` 的 `<PackageReference Include="WPF-UI" Version="[4.3.0]" />` |
+| 用途 | WPF 主界面 Fluent 试点：官方主题字典与控件资源字典（`ThemesDictionary` / `ControlsDictionary`），深/浅色由 `ThemeService` 驱动 |
+| 许可 | MIT © 2021-2025 Leszek Pomianowski and WPF UI Contributors. <https://lepo.co/> |
+
+## WPF-UI.Abstractions
+
+| 项 | 值 |
+|:--|:--|
+| 上游仓库 | <https://github.com/lepoco/wpfui> |
+| 版本 | 4.3.0（`WPF-UI 4.3.0` 的传递依赖，随主包同版本还原） |
+| NuGet 包 | `WPF-UI.Abstractions` 4.3.0（本应用使用 `lib/net8.0`） |
+| 固定 commit | `153baadeaf475875a81a4605881ca5c2dbe53972`（与 `WPF-UI` 4.3.0 同源） |
+| 本仓库引用 | 无直接 `PackageReference`；由 `WPF-UI` 4.3.0 传递引入 |
+| 用途 | WPF UI 的抽象接口程序集，随主包一同分发 |
+| 许可 | MIT © 2021-2025 Leszek Pomianowski and WPF UI Contributors. <https://lepo.co/> |
+
+> 上游 `WPF-UI 4.3.0` 包内另附 `ThirdPartyNotices.txt`，列出其包含的第三方组件（VirtualizingWrapPanel、Fluent UI System Icons、.NET WPF、Microsoft UI XAML、Segoe Fluent Icons 字体）的版权与许可；这些组件不直接出现在本仓库源码中，再分发二进制时应保留上游声明。
+
+## MIT License（WPF UI 与 WPF-UI.Abstractions）
+
+以下为 `WPF-UI 4.3.0` 与 `WPF-UI.Abstractions 4.3.0` NuGet 包内 `LICENSE.md` 的许可全文（两包相同）。
+
+MIT License
+
+Copyright (c) 2021-2025 Leszek Pomianowski and WPF UI Contributors. https://lepo.co/
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
