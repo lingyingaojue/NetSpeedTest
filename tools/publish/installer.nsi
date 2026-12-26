@@ -170,6 +170,7 @@ Section "Uninstall"
   ; then remove only empty directories. data\, .portable-data and every other
   ; user-owned file are not in the whitelist and therefore remain untouched.
   !insertmacro NST_DELETE_FILES
+  Delete "$INSTDIR\${UNINSTALL_EXE}"
   Delete "$DESKTOP\NetSpeedTest.lnk"
   Delete "$SMPROGRAMS\NetSpeedTest\NetSpeedTest.lnk"
   Delete "$SMPROGRAMS\NetSpeedTest\卸载 NetSpeedTest.lnk"
