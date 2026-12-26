@@ -217,6 +217,8 @@ All user data lives under `%LOCALAPPDATA%\NetSpeedTest\`:
 > A default `appsettings.json` is embedded in the executable and merged with the user override, so deleting the user folder restores factory settings.<br>
 > Launch with the `--debug` argument to write `debug.log` next to the executable.
 
+> **Installer and portable fallback:** Normally the app uses `%LOCALAPPDATA%\NetSpeedTest\` above. If that directory cannot be read and written safely at startup, the app leaves it untouched, copies the data to `data\` beside the exe and writes a `.portable-data` marker, then sticks to that copy. For the installer, this location is `%ProgramFiles%\NetSpeedTest\data\`. Back up the folder the app actually reports or uses. Installing, upgrading over an existing copy and uninstalling never delete `data\` or `.portable-data`.
+
 ## 🏗️ Tech Stack
 
 | Layer | Technology |
@@ -268,6 +270,16 @@ dotnet run --project src\NetSpeedTest\NetSpeedTest.csproj
 dotnet test tests\NetSpeedTest.Tests\NetSpeedTest.Tests.csproj
 ```
 
+### Build the Installer (Recommended)
+
+On Windows 10/11 x64 with the .NET 8 SDK and [NSIS 3](https://nsis.sourceforge.io/) installed, run from the repository root:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\build-installer.ps1
+```
+
+The script first publishes a completely fresh self-contained folder, verifies it contains no personal data or logs, then builds `dist\NetSpeedTest-1.4.6-Setup.exe` and its SHA-256 file from the build-time runtime whitelist. The installer requests administrator rights and installs under the protected `%ProgramFiles%\NetSpeedTest`, with a Chinese wizard, Start Menu and desktop shortcuts and an uninstall entry. The installer is not code-signed, so Windows may show an unknown publisher; verify the SHA-256 first. See the [installation, backup and uninstall guide](docs/安装与使用说明.md) (Simplified Chinese).
+
 ### Publish a Single-File Build
 
 ```powershell
@@ -292,7 +304,7 @@ The result is one self-contained executable (about 170 MB); the target machine n
 
 ## 📥 Download
 
-Get the compiled single-file build from [Releases](https://github.com/lingyingaojue/NetSpeedTest/releases) (.NET 8 self-contained, about 170 MB) and run it right away.
+Use the installer for the original WPF app, built by `tools\publish\build-installer.ps1` above. Historical single-file packages in [Releases](https://github.com/lingyingaojue/NetSpeedTest/releases) can fail before any window appears in restricted environments because temporary extraction fails, so they are no longer the recommended delivery. For a no-install copy, use the complete folder produced by `tools\publish\publish-folder.ps1`.
 
 Website and live tour: <https://lingyingaojue.github.io/NetSpeedTest/>
 
@@ -316,11 +328,11 @@ Check that you are opening the local LAN IP and the port shown in the UI (8080 b
 
 ### Where is the measurement history stored, and how do I back it up?
 
-History and configuration live under `%LOCALAPPDATA%\NetSpeedTest\`, where `NetSpeedTest.db` is the SQLite database; copy the whole folder to back it up, or export CSV from the history page.
+History and configuration normally live under `%LOCALAPPDATA%\NetSpeedTest\`, where `NetSpeedTest.db` is the SQLite database; copy the whole folder to back it up, or export CSV from the history page. If startup reports that the default directory is unavailable and activates the adjacent `data\` copy, back up that `data\` folder instead (for the installer: `%ProgramFiles%\NetSpeedTest\data\`). Fully exit the app from the tray before backing up.
 
 ### Which Windows versions are supported, and is .NET required?
 
-Windows 10 / 11 x64. The released build is a self-contained .NET 8 single file, so the target machine needs no .NET runtime; building from source requires the .NET 8 SDK.
+Windows 10 / 11 x64. Both the installer and the folder build are self-contained .NET 8 releases, so the target machine needs no .NET runtime; building from source requires the .NET 8 SDK.
 
 ## 🤝 Contributing
 

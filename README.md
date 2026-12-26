@@ -217,6 +217,8 @@
 > 程序内嵌一份默认 `appsettings.json`，与用户覆盖层合并生效，删除用户目录即恢复出厂设置。<br>
 > 以 `--debug` 启动参数运行，可在 exe 同级目录生成 `debug.log` 日志。
 
+> **安装版与便携回退：** 正常情况使用上面的 `%LOCALAPPDATA%\NetSpeedTest\`。如果启动时默认数据目录不可读写，程序会保持原目录不动，把数据复制到 exe 旁边的 `data\`，并写入 `.portable-data` 标记；此后固定使用该副本。安装版的这个位置是 `%ProgramFiles%\NetSpeedTest\data\`。备份前请以程序提示/实际使用的数据目录为准。安装、覆盖升级和卸载都不会删除 `data\` 或 `.portable-data`。
+
 ## 🏗️ 技术架构
 
 | 层级 | 技术 |
@@ -268,6 +270,16 @@ dotnet run --project src\NetSpeedTest\NetSpeedTest.csproj
 dotnet test tests\NetSpeedTest.Tests\NetSpeedTest.Tests.csproj
 ```
 
+### 制作安装版（推荐）
+
+在 Windows 10/11 x64 上准备 .NET 8 SDK 与 [NSIS 3](https://nsis.sourceforge.io/)，然后从仓库根目录运行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\build-installer.ps1
+```
+
+脚本会先发布一份全新的自包含运行目录，核对其中没有个人数据或日志，再按构建时的运行文件清单生成 `dist\NetSpeedTest-1.4.6-Setup.exe` 与 SHA-256 清单。安装版申请管理员权限，安装到受保护的 `%ProgramFiles%\NetSpeedTest`，提供中文向导、公共开始菜单和桌面快捷方式、卸载登记。安装包本身没有购买代码签名证书，Windows 可能显示“未知发布者”，请先核对 SHA-256。详细使用、备份与卸载说明见 [安装与使用说明](docs/安装与使用说明.md)。
+
 ### 发布单文件版
 
 ```powershell
@@ -292,7 +304,7 @@ dotnet publish src\NetSpeedTest\NetSpeedTest.csproj -c Release -r win-x64 --self
 
 ## 📥 下载
 
-从 [Releases](https://github.com/lingyingaojue/NetSpeedTest/releases) 下载已编译的单文件版本（.NET 8 自包含发布，约 170 MB），开箱即用。
+推荐使用原版 WPF 程序的安装版（由上面的 `tools\publish\build-installer.ps1` 制作）。历史上 [Releases](https://github.com/lingyingaojue/NetSpeedTest/releases) 里的单文件包在部分受限环境下会因临时解压失败而无法启动，不再作为推荐交付；需要免安装时请使用 `tools\publish\publish-folder.ps1` 生成的完整文件夹版。
 
 官网与在线体验：<https://lingyingaojue.github.io/NetSpeedTest/>
 
@@ -316,11 +328,11 @@ dotnet publish src\NetSpeedTest\NetSpeedTest.csproj -c Release -r win-x64 --self
 
 ### 测速历史保存在哪里，如何备份？
 
-历史与配置保存在 `%LOCALAPPDATA%\NetSpeedTest\`，其中 `NetSpeedTest.db` 为 SQLite 数据库；可直接复制整个目录备份，或在历史页导出 CSV。
+历史与配置通常保存在 `%LOCALAPPDATA%\NetSpeedTest\`，其中 `NetSpeedTest.db` 为 SQLite 数据库；可直接复制整个目录备份，或在历史页导出 CSV。若程序启动时提示默认目录不可用并启用了程序旁 `data\` 副本，请备份那个 `data\` 文件夹（安装版位于 `%ProgramFiles%\NetSpeedTest\data\`）。备份前请从托盘菜单完全退出程序。
 
 ### 支持哪些 Windows 版本，需要预装 .NET 吗？
 
-支持 Windows 10 / 11 x64。下载的 Release 为 .NET 8 自包含单文件发布，目标机器无需安装 .NET 运行时；自行构建则需要 .NET 8 SDK。
+支持 Windows 10 / 11 x64。安装版和文件夹版都是 .NET 8 自包含发布，目标机器无需安装 .NET 运行时；自行构建则需要 .NET 8 SDK。
 
 ## 🤝 参与贡献
 
