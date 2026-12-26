@@ -52,44 +52,56 @@
                 </Grid.RowDefinitions>
                 <StackPanel Grid.Row="0">
                     <!-- 品牌文字由上方横跨全窗的官方标题栏承担，侧栏不再重复。 -->
-                    <ui:Button Content="{DynamicResource Nav_SpeedTest}" Style="{StaticResource NstSidebarButtonStyle}"
+                    <ui:Button Style="{StaticResource NstSidebarButtonStyle}"
                                Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"
                                Command="{Binding ClosePageCommand}">
+                        <TextBlock Text="{DynamicResource Nav_SpeedTest}"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}" />
                         <ui:Button.Icon>
                             <ui:SymbolIcon Symbol="TopSpeed24" />
                         </ui:Button.Icon>
                     </ui:Button>
-                    <ui:Button Content="{DynamicResource Nav_History}" Style="{StaticResource NstSidebarButtonStyle}" Margin="0,4,0,0"
+                    <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Margin="0,4,0,0"
                                Command="{Binding OpenHistoryCommand}"
                                IsEnabled="{Binding IsTesting, Converter={StaticResource BoolInverter}}">
+                        <TextBlock Text="{DynamicResource Nav_History}"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}" />
                         <ui:Button.Icon>
                             <ui:SymbolIcon Symbol="History24" />
                         </ui:Button.Icon>
                     </ui:Button>
-                    <ui:Button Content="{DynamicResource Nav_Profiles}" Style="{StaticResource NstSidebarButtonStyle}" Margin="0,4,0,0"
+                    <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Margin="0,4,0,0"
                                Command="{Binding OpenProfileConfigCommand}"
                                IsEnabled="{Binding IsTesting, Converter={StaticResource BoolInverter}}">
+                        <TextBlock Text="{DynamicResource Nav_Profiles}"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}" />
                         <ui:Button.Icon>
                             <ui:SymbolIcon Symbol="Folder24" />
                         </ui:Button.Icon>
                     </ui:Button>
-                    <ui:Button Content="{DynamicResource Nav_Settings}" Style="{StaticResource NstSidebarButtonStyle}" Margin="0,4,0,0"
+                    <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Margin="0,4,0,0"
                                Command="{Binding OpenSettingsCommand}"
                                IsEnabled="{Binding IsTesting, Converter={StaticResource BoolInverter}}">
+                        <TextBlock Text="{DynamicResource Nav_Settings}"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}" />
                         <ui:Button.Icon>
                             <ui:SymbolIcon Symbol="Settings24" />
                         </ui:Button.Icon>
                     </ui:Button>
-                    <ui:Button Content="{DynamicResource Nav_WebServer}" ToolTip="{DynamicResource Nav_WebServer}" Style="{StaticResource NstSidebarButtonStyle}" Margin="0,4,0,0"
+                    <ui:Button ToolTip="{DynamicResource Nav_WebServer}" Style="{StaticResource NstSidebarButtonStyle}" Margin="0,4,0,0"
                                Command="{Binding OpenWebServerCommand}"
                                IsEnabled="{Binding IsTesting, Converter={StaticResource BoolInverter}}">
+                        <TextBlock Text="{DynamicResource Nav_WebServer}"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}" />
                         <ui:Button.Icon>
                             <ui:SymbolIcon Symbol="Server24" />
                         </ui:Button.Icon>
                     </ui:Button>
-                    <ui:Button Content="{DynamicResource Nav_More}" Style="{StaticResource NstSidebarButtonStyle}" Margin="0,4,0,0"
+                    <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Margin="0,4,0,0"
                                Command="{Binding OpenMoreCommand}"
                                IsEnabled="{Binding IsTesting, Converter={StaticResource BoolInverter}}">
+                        <TextBlock Text="{DynamicResource Nav_More}"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}" />
                         <ui:Button.Icon>
                             <ui:SymbolIcon Symbol="MoreHorizontal24" />
                         </ui:Button.Icon>
@@ -97,16 +109,20 @@
                 </StackPanel>
                 <StackPanel Grid.Row="1" Margin="0,8,0,12">
                     <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="16,0,16,10" />
-                    <ui:Button Content="{DynamicResource Nav_Eula}" Style="{StaticResource NstSidebarButtonStyle}"
+                    <ui:Button Style="{StaticResource NstSidebarButtonStyle}"
                                Command="{Binding OpenEulaCommand}"
                                IsEnabled="{Binding IsTesting, Converter={StaticResource BoolInverter}}">
+                        <TextBlock Text="{DynamicResource Nav_Eula}"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}" />
                         <ui:Button.Icon>
                             <ui:SymbolIcon Symbol="DocumentText24" />
                         </ui:Button.Icon>
                     </ui:Button>
-                    <ui:Button Content="{DynamicResource Nav_About}" Style="{StaticResource NstSidebarButtonStyle}" Margin="0,4,0,0"
+                    <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Margin="0,4,0,0"
                                Command="{Binding OpenAboutCommand}"
                                IsEnabled="{Binding IsTesting, Converter={StaticResource BoolInverter}}">
+                        <TextBlock Text="{DynamicResource Nav_About}"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}" />
                         <ui:Button.Icon>
                             <ui:SymbolIcon Symbol="Info24" />
                         </ui:Button.Icon>
@@ -188,15 +204,24 @@
                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                    HorizontalAlignment="Center" Margin="0,0,0,28" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <ui:Button Content="{DynamicResource Btn_Download}" Style="{StaticResource NstHeroButtonStyle}"
+                            <ui:Button Style="{StaticResource NstHeroButtonStyle}"
                                        Command="{Binding StartDownloadTestCommand}"
-                                       IsEnabled="{Binding IsTesting, Converter={StaticResource BoolInverter}}" />
-                            <ui:Button Content="{DynamicResource Btn_Upload}" Style="{StaticResource NstHeroButtonStyle}" Margin="16,0,0,0"
+                                       IsEnabled="{Binding IsTesting, Converter={StaticResource BoolInverter}}">
+                                <TextBlock Text="{DynamicResource Btn_Download}"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}" />
+                            </ui:Button>
+                            <ui:Button Style="{StaticResource NstHeroButtonStyle}" Margin="16,0,0,0"
                                        Command="{Binding StartUploadTestCommand}"
-                                       IsEnabled="{Binding IsTesting, Converter={StaticResource BoolInverter}}" />
-                            <ui:Button Content="{DynamicResource Btn_Both}" Style="{StaticResource NstHeroButtonStyle}" Margin="16,0,0,0"
+                                       IsEnabled="{Binding IsTesting, Converter={StaticResource BoolInverter}}">
+                                <TextBlock Text="{DynamicResource Btn_Upload}"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}" />
+                            </ui:Button>
+                            <ui:Button Style="{StaticResource NstHeroButtonStyle}" Margin="16,0,0,0"
                                        Command="{Binding StartFullTestCommand}"
-                                       IsEnabled="{Binding IsTesting, Converter={StaticResource BoolInverter}}" />
+                                       IsEnabled="{Binding IsTesting, Converter={StaticResource BoolInverter}}">
+                                <TextBlock Text="{DynamicResource Btn_Both}"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}" />
+                            </ui:Button>
 
                         </StackPanel>
                         <ui:Card Background="{DynamicResource GlassFillBrush}"

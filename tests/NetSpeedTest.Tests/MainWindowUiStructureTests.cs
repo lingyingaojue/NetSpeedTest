@@ -19,6 +19,7 @@ public class MainWindowUiStructureTests
     private const string SidebarStyleRef = "{StaticResource NstSidebarButtonStyle}";
     private const string HeroStyleRef = "{StaticResource NstHeroButtonStyle}";
     private const string BoolInverterRef = "{Binding IsTesting, Converter={StaticResource BoolInverter}}";
+    private const string ButtonTextForegroundBinding = "{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}";
 
     private static string MainWindowSource() => ReadmeAssertions.ReadSourceFile(Path.Combine("Views", "MainWindow.xaml"));
 
@@ -214,7 +215,7 @@ public class MainWindowUiStructureTests
             var button = sidebarButtons[index];
 
             Assert.Equal(Ui + "Button", button.Name);
-            Assert.Equal($"{{DynamicResource {item.Content}}}", (string?)button.Attribute("Content"));
+            AssertExplicitButtonText(button, item.Content);
             Assert.Equal($"{{Binding {item.Command}}}", (string?)button.Attribute("Command"));
             Assert.Equal(item.DisabledRule, (string?)button.Attribute("IsEnabled"));
             Assert.Equal(item.Margin, (string?)button.Attribute("Margin"));
@@ -267,12 +268,12 @@ public class MainWindowUiStructureTests
             var item = expected[index];
             var button = heroButtons[index];
             Assert.Equal(Ui + "Button", button.Name);
-            Assert.Equal($"{{DynamicResource {item.Content}}}", (string?)button.Attribute("Content"));
+            AssertExplicitButtonText(button, item.Content);
             Assert.Equal($"{{Binding {item.Command}}}", (string?)button.Attribute("Command"));
             Assert.Equal(BoolInverterRef, (string?)button.Attribute("IsEnabled"));
             Assert.Equal(item.Margin, (string?)button.Attribute("Margin"));
             Assert.Null(button.Attribute("Click"));
-            // 尺寸/白字/绿色三态全部集中在 NstHeroButtonStyle，不在单个按钮上各自覆盖颜色。
+            // 尺寸/绿色三态集中在 NstHeroButtonStyle；按钮自身不覆盖颜色，白字由样式 Foreground=White 经显式 TextBlock 绑定到按钮实际 Foreground。
             Assert.Null(button.Attribute("Background"));
             Assert.Null(button.Attribute("Foreground"));
             Assert.Null(button.Attribute("Width"));
@@ -672,6 +673,22 @@ public class MainWindowUiStructureTests
         Assert.Contains("mainWindow.Show();", appCode, StringComparison.Ordinal);
         Assert.Contains("Application.Current.MainWindow = mainWindow;", appCode, StringComparison.Ordinal);
         Assert.DoesNotMatch(new Regex(@"SourceInitialized\s*\+="), appCode);
+    }
+
+    /// <summary>
+    /// F1 回归守卫：11 个迁移按钮不得再用字符串 Content（会被 NST 隐式 TextBlock 样式改写前景），
+    /// 必须用显式 TextBlock 承载原 DynamicResource 文案，并把本地 Foreground 绑定到所属 ui:Button 的实际 Foreground。
+    /// </summary>
+    private static XElement AssertExplicitButtonText(XElement button, string resourceKey)
+    {
+        Assert.Null(button.Attribute("Content"));
+        var label = Assert.Single(button.Elements(Wpf + "TextBlock"));
+        Assert.Equal(Wpf + "TextBlock", label.Name);
+        Assert.Equal($"{{DynamicResource {resourceKey}}}", (string?)label.Attribute("Text"));
+        Assert.Equal(ButtonTextForegroundBinding, (string?)label.Attribute("Foreground"));
+        Assert.Null(label.Attribute("Style"));
+        Assert.Empty(label.Elements());
+        return label;
     }
 
     private static Dictionary<string, string> SetterMap(XElement style)

@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Xml.Linq;
@@ -241,6 +242,301 @@ public class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
             ThemeService.ThemeChanged -= handler;
             _wpf.Run(() => ThemeService.Apply(ThemeMode.Dark));
         }
+    }
+
+    // ===== F1 回归守卫：实际 WPF UI 模板/视觉子级的前景色（复用本类唯一 STA Application，不新建第二套宿主） =====
+
+    [Fact]
+    public void Hero_button_template_text_renders_pure_white_on_brand_green_in_dark_and_light()
+    {
+        _wpf.Run(() =>
+        {
+            var app = _wpf.Application;
+            using var language = new PreviewLanguageScope(app);
+            foreach (var (mode, green, foreground) in new[]
+                     {
+                         (ThemeMode.Dark, Color.FromRgb(0x23, 0x86, 0x36), Colors.White),
+                         (ThemeMode.Light, Color.FromRgb(0x1F, 0x88, 0x3D), Colors.White),
+                     })
+            {
+                ThemeService.Apply(mode);
+                foreach (var (resourceKey, expectedText) in new[]
+                         {
+                             ("Btn_Download", "下载测速"),
+                             ("Btn_Upload", "上传测速"),
+                             ("Btn_Both", "双向测速"),
+                         })
+                {
+                    var (button, label) = CreateLabelButton(app, "NstHeroButtonStyle", resourceKey);
+                    Realize(button, 150, 64);
+
+                    Assert.Contains(label, FindVisualChildren<TextBlock>(button));
+                    Assert.Equal(expectedText, label.Text);
+                    Assert.True(label.ActualWidth > 0 && label.ActualHeight > 0, "文字应完成真实布局，而不是仅存在于逻辑树");
+                    Assert.Equal(150, button.ActualWidth, 3);
+                    Assert.Equal(64, button.ActualHeight, 3);
+                    Assert.Equal(green, ColorOf(button.Background));
+                    Assert.Equal(foreground, ColorOf(button.Foreground));
+                    Assert.Equal(foreground, ColorOf(label.Foreground));
+                    Assert.Equal(16, label.FontSize);
+                    Assert.Equal(FontWeights.SemiBold, label.FontWeight);
+                }
+            }
+        });
+    }
+
+    [Fact]
+    public void Selected_speed_label_renders_brand_accent_while_other_sidebar_labels_render_primary_text()
+    {
+        _wpf.Run(() =>
+        {
+            var app = _wpf.Application;
+            using var language = new PreviewLanguageScope(app);
+            foreach (var (mode, accent, primary) in new[]
+                     {
+                         (ThemeMode.Dark, Color.FromRgb(0x4C, 0xC2, 0xFF), Color.FromRgb(0xF5, 0xF5, 0xF7)),
+                         (ThemeMode.Light, Color.FromRgb(0x00, 0x67, 0xB8), Color.FromRgb(0x1A, 0x1A, 0x1E)),
+                     })
+            {
+                ThemeService.Apply(mode);
+
+                // 与 MainWindow 选中“测速”项一致：本地 Foreground 动态资源 AccentBrush + SemiBold。
+                var (speedButton, speedLabel) = CreateLabelButton(app, "NstSidebarButtonStyle", "Nav_SpeedTest",
+                    useAccentBrush: true, semiBold: true);
+                Realize(speedButton, 190, 42);
+                Assert.Contains(speedLabel, FindVisualChildren<TextBlock>(speedButton));
+                Assert.Equal("测速", speedLabel.Text);
+                Assert.Equal(accent, ColorOf(speedButton.Foreground));
+                Assert.Equal(accent, ColorOf(speedLabel.Foreground));
+                Assert.Equal(FontWeights.SemiBold, speedLabel.FontWeight);
+
+                // 其余 7 项不写局部 Foreground/FontWeight，由 NstSidebarButtonStyle 的 TextPrimaryBrush 驱动文字。
+                foreach (var (resourceKey, expectedText) in new[]
+                         {
+                             ("Nav_History", "历史记录"), ("Nav_Profiles", "配置管理"), ("Nav_Settings", "设置"),
+                             ("Nav_WebServer", "Web服务器（测试版）"), ("Nav_More", "更多功能"),
+                             ("Nav_Eula", "用户协议"), ("Nav_About", "关于"),
+                         })
+                {
+                    var (button, label) = CreateLabelButton(app, "NstSidebarButtonStyle", resourceKey);
+                    Realize(button, 190, 42);
+                    Assert.Contains(label, FindVisualChildren<TextBlock>(button));
+                    Assert.Equal(expectedText, label.Text);
+                    Assert.Equal(primary, ColorOf(button.Foreground));
+                    Assert.Equal(primary, ColorOf(label.Foreground));
+                    Assert.Equal(FontWeights.Normal, label.FontWeight);
+                }
+            }
+        });
+    }
+
+    [Fact]
+    public void Disabled_sidebar_labels_follow_actual_disabled_foreground_and_lose_contrast_in_both_themes()
+    {
+        _wpf.Run(() =>
+        {
+            var app = _wpf.Application;
+            using var language = new PreviewLanguageScope(app);
+            foreach (var (mode, normalForeground, disabledSemantic, sidebarBackground) in new[]
+                     {
+                         (ThemeMode.Dark, Color.FromRgb(0xF5, 0xF5, 0xF7), Color.FromArgb(0x5D, 0xFF, 0xFF, 0xFF), Color.FromRgb(0x25, 0x25, 0x28)),
+                         (ThemeMode.Light, Color.FromRgb(0x1A, 0x1A, 0x1E), Color.FromArgb(0x5C, 0x00, 0x00, 0x00), Color.FromRgb(0xFC, 0xFC, 0xFE)),
+                     })
+            {
+                ThemeService.Apply(mode);
+
+                // 7 个测速中会被 IsEnabled={Binding IsTesting, Converter=BoolInverter} 禁用的侧栏项，取两个代表逐一验证。
+                foreach (var resourceKey in new[] { "Nav_History", "Nav_WebServer" })
+                {
+                    var (button, label) = CreateLabelButton(app, "NstSidebarButtonStyle", resourceKey);
+                    Realize(button, 190, 42);
+                    Assert.Contains(label, FindVisualChildren<TextBlock>(button));
+                    Assert.True(button.IsEnabled);
+                    Assert.Equal(normalForeground, ColorOf(label.Foreground));
+
+                    button.IsEnabled = false;
+                    FlushLayout(button);
+                    Assert.False(button.IsEnabled);
+                    Assert.Contains(label, FindVisualChildren<TextBlock>(button));
+
+                    // WPF UI 官方模板的 IsEnabled=False 触发器把 Button.Foreground 改为 ButtonForegroundDisabled；
+                    // 显式 TextBlock 的本地绑定必须跟随这个实际值，而不是继续被 NST 隐式样式固定在主文字色。
+                    Assert.Equal(disabledSemantic, ColorOf(button.Foreground));
+                    var disabledActual = ColorOf(label.Foreground);
+                    Assert.Equal(disabledSemantic, disabledActual);
+                    Assert.NotEqual(normalForeground, disabledActual);
+                    Assert.True(disabledActual.A < normalForeground.A, "禁用文字 alpha 必须低于不透明的启用态");
+
+                    // 以真实侧栏底色合成后的对比度必须低于启用态，证明文字实际灰化而非满强度。
+                    var enabledContrast = ContrastRatio(Composite(normalForeground, sidebarBackground), sidebarBackground);
+                    var disabledContrast = ContrastRatio(Composite(disabledSemantic, sidebarBackground), sidebarBackground);
+                    Assert.True(disabledContrast < enabledContrast - 1.0,
+                        $"{mode} 禁用文字对比度应明显低于启用态：enabled={enabledContrast:F2}, disabled={disabledContrast:F2}");
+                }
+            }
+        });
+    }
+
+    [Fact]
+    public void Legacy_implicit_TextBlock_style_is_still_active_and_still_hijacks_bare_string_ui_button_content()
+    {
+        _wpf.Run(() =>
+        {
+            var app = _wpf.Application;
+            using var language = new PreviewLanguageScope(app);
+
+            // 旧的全局 NST 隐式 TextBlock 样式仍在且仍是最后合并的 Styles.xaml 自己的那个实例，没有为修复 F1 删除/放宽它。
+            var stylesDictionary = app.Resources.MergedDictionaries.Last(dictionary =>
+                dictionary.Source?.OriginalString.Contains("/Resources/Styles.xaml", StringComparison.OrdinalIgnoreCase) == true);
+            var nstImplicit = Assert.IsType<Style>(stylesDictionary[typeof(TextBlock)]);
+            var appImplicit = Assert.IsType<Style>(app.TryFindResource(typeof(TextBlock)));
+            Assert.Same(nstImplicit, appImplicit);
+            Assert.Equal(typeof(TextBlock), nstImplicit.TargetType);
+            Assert.Contains(nstImplicit.Setters.OfType<Setter>(), setter => setter.Property == TextBlock.ForegroundProperty);
+            Assert.Contains(nstImplicit.Setters.OfType<Setter>(), setter => setter.Property == TextBlock.FontFamilyProperty);
+
+            foreach (var (mode, primary) in new[]
+                     {
+                         (ThemeMode.Dark, Color.FromRgb(0xF5, 0xF5, 0xF7)),
+                         (ThemeMode.Light, Color.FromRgb(0x1A, 0x1A, 0x1E)),
+                     })
+            {
+                ThemeService.Apply(mode);
+                var style = Assert.IsType<Style>(app.TryFindResource("NstHeroButtonStyle"));
+
+                // 阴性对照：仍用字符串 Content 的 ui:Button 生成的原生 TextBlock 依旧被 NST 隐式样式写成主文字色。
+                // 这既证明旧样式没有退化，也证明本测试真的在看模板生成文字子级的实际 Foreground。
+                var bare = new WpfButton { Style = style, Content = "下载测速" };
+                Realize(bare, 150, 64);
+                var generated = Assert.Single(FindVisualChildren<TextBlock>(bare));
+                Assert.Equal(primary, ColorOf((Brush)app.TryFindResource("TextPrimaryBrush")));
+                Assert.Equal(primary, ColorOf(generated.Foreground));
+                Assert.NotEqual(Colors.White, ColorOf(generated.Foreground));
+
+                // 阳性：MainWindow 现在使用的显式 TextBlock + 本地 Foreground 绑定不再被上述隐式样式劫持。
+                var (button, label) = CreateLabelButton(app, "NstHeroButtonStyle", "Btn_Download");
+                Realize(button, 150, 64);
+                Assert.Contains(label, FindVisualChildren<TextBlock>(button));
+                Assert.Equal(Colors.White, ColorOf(label.Foreground));
+                Assert.NotEqual(ColorOf(generated.Foreground), ColorOf(label.Foreground));
+            }
+        });
+    }
+
+    /// <summary>
+    /// 仅在本测试期间把生产简体中文语言字典挂到既有 fixture 的唯一 Application 上（让 DynamicResource Text 文案真实可见），
+    /// Dispose 时精确移除该实例并恢复 Dark，使旧主题测试看到的顶层字典数/顺序/主题状态保持原样。
+    /// </summary>
+    private sealed class PreviewLanguageScope : IDisposable
+    {
+        private readonly Application _app;
+        private readonly ResourceDictionary _language = new()
+        {
+            Source = new Uri("pack://application:,,,/NetSpeedTest;component/Languages/Strings.zh-CN.xaml", UriKind.Absolute)
+        };
+
+        public PreviewLanguageScope(Application app)
+        {
+            _app = app;
+            app.Resources.MergedDictionaries.Add(_language);
+            ThemeService.Apply(ThemeMode.Dark);
+        }
+
+        public void Dispose()
+        {
+            _app.Resources.MergedDictionaries.Remove(_language);
+            ThemeService.Apply(ThemeMode.Dark);
+        }
+    }
+
+    /// <summary>
+    /// 按 MainWindow.xaml 的写法构造按钮内容：Text 用 DynamicResource 资源引用，Foreground 用本地绑定到
+    /// 视觉祖先 ui:Button 的实际 Foreground（包括样式的 White/TextPrimaryBrush、本地的 AccentBrush 以及禁用触发器写入的值）。
+    /// </summary>
+    private static (WpfButton Button, TextBlock Label) CreateLabelButton(
+        Application app, string styleKey, string textResourceKey, bool useAccentBrush = false, bool semiBold = false)
+    {
+        var style = Assert.IsType<Style>(app.TryFindResource(styleKey));
+        var button = new WpfButton { Style = style };
+        if (useAccentBrush)
+        {
+            button.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
+        }
+        if (semiBold)
+        {
+            button.FontWeight = FontWeights.SemiBold;
+        }
+
+        var label = new TextBlock();
+        label.SetResourceReference(TextBlock.TextProperty, textResourceKey);
+        label.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Control.Foreground))
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(WpfButton), 1),
+        });
+        button.Content = label;
+        return (button, label);
+    }
+
+    private static void Realize(WpfButton button, double width, double height)
+    {
+        button.ApplyTemplate();
+        button.Measure(new Size(width, height));
+        button.Arrange(new Rect(0, 0, width, height));
+        button.UpdateLayout();
+        FlushLayout(button);
+    }
+
+    private static void FlushLayout(WpfButton button)
+    {
+        // 让 IsEnabled 等属性变化触发的模板触发器/绑定在无窗口的同一 STA 调度器上同步传播。
+        var frame = new DispatcherFrame();
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            button.ApplyTemplate();
+            button.UpdateLayout();
+            frame.Continue = false;
+        }));
+        Dispatcher.PushFrame(frame);
+    }
+
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var index = 0; index < count; index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T typed) yield return typed;
+            foreach (var descendant in FindVisualChildren<T>(child)) yield return descendant;
+        }
+    }
+
+    private static Color ColorOf(Brush? brush)
+        => Assert.IsType<SolidColorBrush>(brush).Color;
+
+    /// <summary>半透明前景画刷按 WPF source-over 规则叠到不透明背景后的实际呈现色。</summary>
+    private static Color Composite(Color foreground, Color background)
+    {
+        var alpha = foreground.A / 255.0;
+        byte Blend(byte fg, byte bg) => (byte)Math.Round(fg * alpha + bg * (1 - alpha));
+        return Color.FromRgb(Blend(foreground.R, background.R), Blend(foreground.G, background.G), Blend(foreground.B, background.B));
+    }
+
+    /// <summary>WCAG 2.x 对比度（sRGB 相对亮度）。</summary>
+    private static double ContrastRatio(Color first, Color second)
+    {
+        var lighter = Math.Max(RelativeLuminance(first), RelativeLuminance(second));
+        var darker = Math.Min(RelativeLuminance(first), RelativeLuminance(second));
+        return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    private static double RelativeLuminance(Color color)
+    {
+        static double Channel(byte value)
+        {
+            var s = value / 255.0;
+            return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Channel(color.R) + 0.7152 * Channel(color.G) + 0.0722 * Channel(color.B);
     }
 
     private static ThemeExpectation Expected(ThemeMode mode) => mode == ThemeMode.Dark
