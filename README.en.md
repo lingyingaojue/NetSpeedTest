@@ -23,7 +23,7 @@
 
 ![Main window](docs/assets/screenshot.png)
 
-> The complete main window in dark theme: embedded sidebar pages, custom title bar and live rate curves.
+> Preview (v1.4.6 official release screenshot): embedded sidebar pages, the legacy custom title bar and live rate curves. The WPF UI main-window refresh is still a pilot and has not replaced this image yet.
 
 ## 📖 Table of Contents
 
@@ -79,7 +79,7 @@
 
 ### Professional Interaction
 
-- **Custom title bar with embedded sidebar pages**; switching is locked while testing
+- **WPF UI Fluent title bar with embedded sidebar pages**; switching is locked while testing (main-window pilot)
 - **Dark/light themes and Chinese/English switch instantly and persist**
 - **System-tray residency with state sync and balloon notifications**
 - **GitHub OTA updates checked automatically at startup**
@@ -222,7 +222,7 @@ All user data lives under `%LOCALAPPDATA%\NetSpeedTest\`:
 | Layer | Technology |
 |:--|:--|
 | Runtime | .NET 8.0-windows |
-| UI framework | WPF (custom-drawn title bar + embedded sidebar pages) |
+| UI framework | WPF + WPF UI 4.3.0 (Fluent title bar and controls, dark/light themes; main-window pilot) |
 | Architecture | MVVM (CommunityToolkit.Mvvm source generators + Microsoft.Extensions.DependencyInjection) |
 | Real-time charts | LiveChartsCore.SkiaSharpView.WPF |
 | Data persistence | Microsoft.Data.Sqlite |

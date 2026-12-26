@@ -23,7 +23,7 @@
 
 ![主界面](docs/assets/screenshot.png)
 
-> 暗色主题下的完整主界面：左侧内嵌页导航、自绘标题栏与实时速率曲线。
+> 界面预览（v1.4.6 正式版截图）：左侧内嵌页导航、旧版自绘标题栏与实时速率曲线。WPF UI 主界面焕新仍是试点，尚未替换此图。
 
 ## 📖 目录
 
@@ -79,7 +79,7 @@
 
 ### 专业交互体验
 
-- **自绘标题栏 + 侧边栏内嵌页**，测速中禁用页面切换
+- **WPF UI Fluent 标题栏 + 侧边栏内嵌页**，测速中禁用页面切换（主界面为试点）
 - **深 / 浅主题与中英双语即时切换并持久化**
 - **系统托盘驻留**、状态联动与气泡通知
 - **GitHub OTA 在线升级**，启动自动检查
@@ -222,7 +222,7 @@
 | 层级 | 技术 |
 |:--|:--|
 | 运行时 | .NET 8.0-windows |
-| UI 框架 | WPF（自绘标题栏 + 侧边栏内嵌页） |
+| UI 框架 | WPF + WPF UI 4.3.0（Fluent 标题栏与控件、深/浅主题；主窗口为试点） |
 | 架构模式 | MVVM（CommunityToolkit.Mvvm 源生成器 + Microsoft.Extensions.DependencyInjection） |
 | 实时图表 | LiveChartsCore.SkiaSharpView.WPF |
 | 数据持久化 | Microsoft.Data.Sqlite |
