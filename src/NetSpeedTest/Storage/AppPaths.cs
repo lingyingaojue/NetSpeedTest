@@ -13,14 +13,52 @@ public sealed class AppPaths
     /// <summary>用户数据目录名，位于 %LOCALAPPDATA% 下。</summary>
     public const string AppDirectoryName = "NetSpeedTest";
 
-    private static readonly Lazy<AppPaths> DefaultInstance = new(() => new AppPaths(DefaultRootDirectory));
+    private static readonly object DefaultLock = new();
+    private static AppPaths? _defaultInstance;
 
     /// <summary>本机默认用户数据目录：<c>%LOCALAPPDATA%\NetSpeedTest</c>。</summary>
     public static string DefaultRootDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppDirectoryName);
 
-    /// <summary>进程级默认路径集合。</summary>
-    public static AppPaths Default => DefaultInstance.Value;
+    /// <summary>
+    /// 进程级默认路径集合。启动时由 <see cref="StartupDataDirectory"/> 选定系统数据目录或程序旁便携目录后，
+    /// 通过 <see cref="UseRuntimeRoot"/> 统一接管；未接管时仍为 <c>%LOCALAPPDATA%\NetSpeedTest</c>。
+    /// </summary>
+    public static AppPaths Default
+    {
+        get
+        {
+            lock (DefaultLock)
+            {
+                return _defaultInstance ??= new AppPaths(DefaultRootDirectory);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 把进程级 <see cref="Default"/> 指向启动阶段选定的数据根目录。必须在任何使用者首次读取 Default 之前调用；
+    /// <see cref="new AppPaths(string)"/> 创建的独立路径集合不受影响。
+    /// </summary>
+    internal static void UseRuntimeRoot(string rootDirectory)
+    {
+        var paths = new AppPaths(rootDirectory);
+        lock (DefaultLock)
+        {
+            _defaultInstance = paths;
+        }
+    }
+
+    /// <summary>测试清理：撤销运行时接管，下一次读取 Default 恢复为系统默认根（不会删除任何目录/文件）。</summary>
+    internal static void ResetRuntimeRootForTests()
+    {
+        lock (DefaultLock)
+        {
+            _defaultInstance = null;
+        }
+    }
+
+    /// <summary>当前进程的 Default 是否已被启动数据目录接管（测试观察用，不触发 Default 初始化）。</summary>
+    internal static bool HasRuntimeRoot => _defaultInstance is not null;
 
     /// <summary>以自定义根目录创建路径集合（测试用临时目录走这里）。</summary>
     public AppPaths(string rootDirectory)

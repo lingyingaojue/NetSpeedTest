@@ -21,11 +21,34 @@ namespace NetSpeedTest;
 {
     private readonly ServiceProvider _serviceProvider;
     private readonly IConfiguration _configuration;
+    private readonly StartupDataDirectoryResult? _startupDataDirectory;
+    private bool _startupNoticeShown;
 
     public App()
     {
+        _serviceProvider = null!;
+        _configuration = null!;
+        _startupDataDirectory = null;
+
         if (Environment.GetCommandLineArgs().Contains("--debug"))
             Logger.Enabled = true;
+
+        // 启动数据目录容错：必须在任何 AppPaths.Default / 配置 / SQLite 服务使用之前完成决策并统一接管。
+        // 默认目录真实可写 → 原地使用；默认不可写且原库健康 → 校验复制到程序旁便携副本后才切换；任何失败都不写标记、不切换。
+        try
+        {
+            _startupDataDirectory = StartupDataDirectory.PrepareAndActivate();
+            Logger.Log($"Startup data directory selected: {_startupDataDirectory.Kind} -> {_startupDataDirectory.RootDirectory}");
+        }
+        catch (Exception ex)
+        {
+            Logger.Log($"Startup data directory preparation failed: {ex}");
+            var message = ex is StartupDataDirectoryException
+                ? ex.Message
+                : $"启动数据目录准备失败：{ex.Message}";
+            System.Windows.MessageBox.Show(message, "启动错误", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            Environment.Exit(1);
+        }
 
         var services = new ServiceCollection();
 
@@ -159,6 +182,14 @@ namespace NetSpeedTest;
 
         // F-22：注册全局异常处理，避免后台任务/UI 异常无声终止进程。
         RegisterGlobalExceptionHandlers();
+
+        // 仅本次新建便携副本（首次回退）提示一次；已有便携标记的后续启动不再提示，也不重复探测/复制。
+        if (!_startupNoticeShown && _startupDataDirectory is { ShouldNotifyUser: true, UserNotice: not null })
+        {
+            _startupNoticeShown = true;
+            System.Windows.MessageBox.Show(_startupDataDirectory.UserNotice, "NetSpeedTest 数据目录提示",
+                System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+        }
 
         // 应用上次保存的主题
         ThemeService.ApplySavedTheme();
