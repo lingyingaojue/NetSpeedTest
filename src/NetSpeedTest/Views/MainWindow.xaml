@@ -309,95 +309,116 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- 大号实时指标 -->
-                    <UniformGrid Grid.Row="0" Rows="1" Margin="0,0,0,12">
-                        <StackPanel HorizontalAlignment="Center"
-                                    Visibility="{Binding ShowDownloadMetrics, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="{DynamicResource Metric_Download}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" />
-                            <TextBlock FontSize="20" FontWeight="Bold"
-                                       Foreground="{DynamicResource DownloadChartStroke}" HorizontalAlignment="Center">
-                                <Run Text="▼ " /><Run Text="{Binding DownloadMbps, Converter={StaticResource RateDisplayConverter}}" />
-                            </TextBlock>
-                        </StackPanel>
-                        <StackPanel HorizontalAlignment="Center"
-                                    Visibility="{Binding ShowUploadMetrics, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="{DynamicResource Metric_Upload}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" />
-                            <TextBlock FontSize="20" FontWeight="Bold"
-                                       Foreground="{DynamicResource UploadChartStroke}" HorizontalAlignment="Center">
-                                <Run Text="▲ " /><Run Text="{Binding UploadMbps, Converter={StaticResource RateDisplayConverter}}" />
-                            </TextBlock>
-                        </StackPanel>
-                        <StackPanel HorizontalAlignment="Center"
-                                    Visibility="{Binding ShowTotalMetrics, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="{DynamicResource Metric_Total}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" />
-                            <TextBlock FontSize="20" FontWeight="Bold"
-                                       Foreground="{DynamicResource SuccessBrush}" HorizontalAlignment="Center">
-                                <Run Text="⇅ " /><Run Text="{Binding TotalRateMbps, Mode=OneWay, Converter={StaticResource RateDisplayConverter}}" />
-                            </TextBlock>
-                        </StackPanel>
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="{DynamicResource Metric_Duration}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding ElapsedSeconds, Converter={StaticResource DurationDisplayConverter}}"
-                                       FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"
-                                       HorizontalAlignment="Center" />
-                        </StackPanel>
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="{DynamicResource Metric_Lan}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding LatencyMs, Converter={StaticResource LatencyDisplayConverter}}"
-                                       FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}"
-                                       HorizontalAlignment="Center" />
-                        </StackPanel>
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="{DynamicResource Metric_Jitter}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" />
-                            <TextBlock x:Name="JitterText" Text="--" FontSize="20" FontWeight="Bold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
-                        </StackPanel>
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="{DynamicResource Metric_Wan}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding WanLatencyMs, Converter={StaticResource LatencyDisplayConverter}}"
-                                       FontSize="20" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}"
-                                       HorizontalAlignment="Center" />
-                        </StackPanel>
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="{DynamicResource Metric_PacketLoss}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding PacketLossDisplay, Mode=OneWay}" FontSize="20" FontWeight="Bold"
-                                       HorizontalAlignment="Center">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding PacketLossPercent}" Value="{x:Null}">
-                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding PacketLossLevel}" Value="1">
-                                                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding PacketLossLevel}" Value="2">
-                                                <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <TextBlock Text="{Binding PacketLossDetail}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" Margin="0,2,0,0" />
-                        </StackPanel>
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="{DynamicResource Metric_Traffic}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding TotalBytes, Converter={StaticResource BytesDisplayConverter}}"
-                                       FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"
-                                       HorizontalAlignment="Center" />
-                        </StackPanel>
-                    </UniformGrid>
+                    <!-- 大号实时指标：两层自适应，避免九项均分一列时大号数字伸入邻格。
+                         上层主速率按自身内容取宽并整体居中，放不下整项时由 WrapPanel 换行；
+                         下层六项各占独立等宽一列，超长文字仅在本项内居中换行，不省略、不裁切。 -->
+                    <StackPanel x:Name="MetricsPanel" Grid.Row="0" Margin="0,0,0,8">
+                        <WrapPanel x:Name="PrimaryMetricsPanel" Orientation="Horizontal" HorizontalAlignment="Center">
+                            <StackPanel x:Name="MetricDownload" Margin="14,0,14,2"
+                                        HorizontalAlignment="Center"
+                                        Visibility="{Binding ShowDownloadMetrics, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="{DynamicResource Metric_Download}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock FontSize="20" FontWeight="Bold"
+                                           Foreground="{DynamicResource DownloadChartStroke}" HorizontalAlignment="Center"
+                                           TextAlignment="Center" TextWrapping="Wrap">
+                                    <Run Text="▼ " /><Run Text="{Binding DownloadMbps, Converter={StaticResource RateDisplayConverter}}" />
+                                </TextBlock>
+                            </StackPanel>
+                            <StackPanel x:Name="MetricUpload" Margin="14,0,14,2"
+                                        HorizontalAlignment="Center"
+                                        Visibility="{Binding ShowUploadMetrics, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="{DynamicResource Metric_Upload}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock FontSize="20" FontWeight="Bold"
+                                           Foreground="{DynamicResource UploadChartStroke}" HorizontalAlignment="Center"
+                                           TextAlignment="Center" TextWrapping="Wrap">
+                                    <Run Text="▲ " /><Run Text="{Binding UploadMbps, Converter={StaticResource RateDisplayConverter}}" />
+                                </TextBlock>
+                            </StackPanel>
+                            <StackPanel x:Name="MetricTotal" Margin="14,0,14,2"
+                                        HorizontalAlignment="Center"
+                                        Visibility="{Binding ShowTotalMetrics, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="{DynamicResource Metric_Total}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock FontSize="20" FontWeight="Bold"
+                                           Foreground="{DynamicResource SuccessBrush}" HorizontalAlignment="Center"
+                                           TextAlignment="Center" TextWrapping="Wrap">
+                                    <Run Text="⇅ " /><Run Text="{Binding TotalRateMbps, Mode=OneWay, Converter={StaticResource RateDisplayConverter}}" />
+                                </TextBlock>
+                            </StackPanel>
+                        </WrapPanel>
+                        <Grid x:Name="SecondaryMetricsPanel" Margin="0,2,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel x:Name="MetricDuration" Grid.Column="0" HorizontalAlignment="Stretch" Margin="4,0">
+                                <TextBlock Text="{DynamicResource Metric_Duration}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding ElapsedSeconds, Converter={StaticResource DurationDisplayConverter}}"
+                                           FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel x:Name="MetricLan" Grid.Column="1" HorizontalAlignment="Stretch" Margin="4,0">
+                                <TextBlock Text="{DynamicResource Metric_Lan}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding LatencyMs, Converter={StaticResource LatencyDisplayConverter}}"
+                                           FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel x:Name="MetricJitter" Grid.Column="2" HorizontalAlignment="Stretch" Margin="4,0">
+                                <TextBlock Text="{DynamicResource Metric_Jitter}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock x:Name="JitterText" Text="--" FontSize="20" FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"
+                                           TextAlignment="Center" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel x:Name="MetricWan" Grid.Column="3" HorizontalAlignment="Stretch" Margin="4,0">
+                                <TextBlock Text="{DynamicResource Metric_Wan}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding WanLatencyMs, Converter={StaticResource LatencyDisplayConverter}}"
+                                           FontSize="20" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel x:Name="MetricPacketLoss" Grid.Column="4" HorizontalAlignment="Stretch" Margin="4,0">
+                                <TextBlock Text="{DynamicResource Metric_PacketLoss}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding PacketLossDisplay, Mode=OneWay}" FontSize="20" FontWeight="Bold"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding PacketLossPercent}" Value="{x:Null}">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding PacketLossLevel}" Value="1">
+                                                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding PacketLossLevel}" Value="2">
+                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="{Binding PacketLossDetail}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel x:Name="MetricTraffic" Grid.Column="5" HorizontalAlignment="Stretch" Margin="4,0">
+                                <TextBlock Text="{DynamicResource Metric_Traffic}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding TotalBytes, Converter={StaticResource BytesDisplayConverter}}"
+                                           FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
 
                     <!-- 双图表 -->
                     <Grid Grid.Row="1" x:Name="ChartGrid">

@@ -23,7 +23,7 @@ namespace NetSpeedTest.Tests;
 /// - 运行时测试在独立 STA 线程上创建一个真实 WPF Application，并按 App.xaml 的结构合并
 ///   WPF UI 官方主题/控件字典与 NST Styles.xaml，实际加载资源并反复切换主题。
 /// </summary>
-public class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
+public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
 {
     private readonly WpfThemeStaFixture _wpf;
 
@@ -713,6 +713,7 @@ public sealed class WpfThemeStaFixture : IDisposable
     private readonly ManualResetEventSlim _ready = new(false);
     private Dispatcher? _dispatcher;
     private Application? _application;
+    private Assembly? _previousResourceAssembly;
     private Exception? _startupFailure;
     private bool _disposed;
 
@@ -743,6 +744,14 @@ public sealed class WpfThemeStaFixture : IDisposable
     {
         try
         {
+            // WPF 默认用入口程序集（xUnit 下是 testhost）解析无程序集限定的 pack 资源，例如 MainWindow 的 Icon="/Resources/app.png"。
+            // 同一进程里首次创建 Application 前把资源程序集指向真实生产程序集；这只是测试宿主隔离配置，不修改产品 XAML/资源。
+            // WPF 的公开 setter 在 testhost 已把入口程序集写入后不可再改；沿用本 fixture 既有的私有静态复位方式，
+            // 在释放时恢复原值。只影响测试进程内 WPF 资源查找，不修改产品 XAML/资源或任何文件。
+            var resourceAssemblyField = typeof(Application).GetField("_resourceAssembly", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.True(resourceAssemblyField is not null, "未找到 WPF Application._resourceAssembly；需要更新测试宿主的隔离配置。");
+            _previousResourceAssembly = (Assembly?)resourceAssemblyField!.GetValue(null);
+            resourceAssemblyField.SetValue(null, typeof(NetSpeedTest.Views.MainWindow).Assembly);
             var app = new System.Windows.Application
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown
@@ -811,5 +820,7 @@ public sealed class WpfThemeStaFixture : IDisposable
             "_appInstance", BindingFlags.NonPublic | BindingFlags.Static);
         Assert.True(appInstanceField is not null, "未找到 WPF Application._appInstance；需要更新测试宿主的隔离清理。");
         appInstanceField!.SetValue(null, null);
+        var resourceAssemblyField = typeof(Application).GetField("_resourceAssembly", BindingFlags.NonPublic | BindingFlags.Static);
+        resourceAssemblyField?.SetValue(null, _previousResourceAssembly);
     }
 }

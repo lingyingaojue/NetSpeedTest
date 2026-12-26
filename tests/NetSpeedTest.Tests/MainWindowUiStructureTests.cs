@@ -538,13 +538,31 @@ public class MainWindowUiStructureTests
 
         var named = root.Descendants().Where(element => element.Attribute(Xaml + "Name") is not null)
             .ToDictionary(element => (string)element.Attribute(Xaml + "Name")!, element => element);
-        Assert.Equal(new[] { "AdapterScrollViewer", "AppTitleBar", "ChartGrid", "DlCol", "JitterText", "UlCol" }, named.Keys.OrderBy(key => key, StringComparer.Ordinal));
+        var expectedNames = new[]
+        {
+            "AdapterScrollViewer", "AppTitleBar", "ChartGrid", "DlCol", "JitterText",
+            "MetricDownload", "MetricDuration", "MetricJitter", "MetricLan", "MetricPacketLoss",
+            "MetricTotal", "MetricTraffic", "MetricUpload", "MetricWan",
+            "MetricsPanel", "PrimaryMetricsPanel", "SecondaryMetricsPanel", "UlCol"
+        }.OrderBy(key => key, StringComparer.Ordinal).ToArray();
+        Assert.Equal(expectedNames, named.Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray());
         Assert.Equal(Ui + "TitleBar", named["AppTitleBar"].Name);
         Assert.Equal(Wpf + "Grid", named["ChartGrid"].Name);
         Assert.Equal(Wpf + "ColumnDefinition", named["DlCol"].Name);
         Assert.Equal(Wpf + "ColumnDefinition", named["UlCol"].Name);
         Assert.Equal(Wpf + "TextBlock", named["JitterText"].Name);
         Assert.Equal(Wpf + "ScrollViewer", named["AdapterScrollViewer"].Name);
+        Assert.Equal(Wpf + "StackPanel", named["MetricsPanel"].Name);
+        Assert.Equal(Wpf + "WrapPanel", named["PrimaryMetricsPanel"].Name);
+        Assert.Equal(Wpf + "Grid", named["SecondaryMetricsPanel"].Name);
+        foreach (var metricName in new[]
+                 {
+                     "MetricDownload", "MetricUpload", "MetricTotal", "MetricDuration", "MetricLan", "MetricJitter",
+                     "MetricWan", "MetricPacketLoss", "MetricTraffic"
+                 })
+        {
+            Assert.Equal(Wpf + "StackPanel", named[metricName].Name);
+        }
 
         var chartGrid = named["ChartGrid"];
         var columns = chartGrid.Element(Wpf + "Grid.ColumnDefinitions")!.Elements(Wpf + "ColumnDefinition").ToList();
@@ -580,13 +598,17 @@ public class MainWindowUiStructureTests
             && (string?)combo.Attribute("SelectedItem") == "{Binding SelectedChartAdapter}"));
         Assert.Equal(2, chartCards.SelectMany(card => card.Descendants(Wpf + "ComboBox")).Count());
 
-        // 实时指标：JitterText 仍是原生 TextBlock，供 MainViewModel 直接赋值；同一 UniformGrid 内其他实时指标保留。
+        // 实时指标：JitterText 仍是原生 TextBlock，供 MainViewModel 直接赋值；它属于下层自适应指标容器，
+        // 不再处于单行九等分 UniformGrid 中（两层结构与逐项绑定另见下方专门用例）。
         var jitter = named["JitterText"];
         Assert.Equal("--", (string?)jitter.Attribute("Text"));
         Assert.Equal("20", (string?)jitter.Attribute("FontSize"));
         Assert.Equal("{DynamicResource TextPrimaryBrush}", (string?)jitter.Attribute("Foreground"));
-        var metrics = jitter.Ancestors(Wpf + "UniformGrid").First();
-        Assert.Equal("1", (string?)metrics.Attribute("Rows"));
+        var metrics = named["MetricsPanel"];
+        Assert.Same(named["MetricJitter"], jitter.Parent);
+        Assert.Equal("2", (string?)named["MetricJitter"].Attribute("Grid.Column"));
+        Assert.Contains(metrics, jitter.Ancestors());
+        Assert.Empty(jitter.Ancestors(Wpf + "UniformGrid"));
         var metricTextValues = metrics.Descendants().SelectMany(element => element.Attributes("Text"))
             .Select(attribute => attribute.Value).ToHashSet(StringComparer.Ordinal);
         foreach (var binding in new[]
@@ -622,6 +644,150 @@ public class MainWindowUiStructureTests
         Assert.Equal(2, root.Descendants(Ui + "Card").Count());
         Assert.Contains(root.Descendants(Wpf + "Border"), border => (string?)border.Attribute("Background") == "{DynamicResource SurfaceBrush}"
             && border.Element(Wpf + "TextBlock") is not null);
+    }
+
+    [Fact]
+    public void Test_state_metrics_use_two_centered_adaptive_tiers_and_preserve_each_metric_contract()
+    {
+        var root = MainWindowXaml().Root!;
+        var named = root.Descendants().Where(element => element.Attribute(Xaml + "Name") is not null)
+            .ToDictionary(element => (string)element.Attribute(Xaml + "Name")!, element => element);
+        var metrics = named["MetricsPanel"];
+        Assert.Equal(Wpf + "StackPanel", metrics.Name);
+        Assert.Equal("0", (string?)metrics.Attribute("Grid.Row"));
+        Assert.Equal("0,0,0,8", (string?)metrics.Attribute("Margin"));
+        Assert.Null(metrics.Attribute("Visibility"));
+        var layers = metrics.Elements().ToList();
+        Assert.Equal(2, layers.Count);
+
+        // 上层：仅下载/上传/总速率，按内容取宽并居中的 WrapPanel；不再使用九等分 UniformGrid。
+        var primary = Assert.IsType<XElement>(layers[0]);
+        Assert.Same(named["PrimaryMetricsPanel"], primary);
+        Assert.Equal(Wpf + "WrapPanel", primary.Name);
+        Assert.Equal("Horizontal", (string?)primary.Attribute("Orientation"));
+        Assert.Equal("Center", (string?)primary.Attribute("HorizontalAlignment"));
+        Assert.DoesNotContain(root.Descendants(Wpf + "UniformGrid"), grid => grid.Ancestors().Contains(metrics));
+        var upper = primary.Elements(Wpf + "StackPanel").ToList();
+        Assert.Equal(new[] { "MetricDownload", "MetricUpload", "MetricTotal" }, upper.Select(item => (string?)item.Attribute(Xaml + "Name")).ToArray());
+        foreach (var (name, showBinding) in new[]
+                 {
+                     ("MetricDownload", "ShowDownloadMetrics"),
+                     ("MetricUpload", "ShowUploadMetrics"),
+                     ("MetricTotal", "ShowTotalMetrics"),
+                 })
+        {
+            var item = named[name];
+            Assert.Same(item, Assert.Single(upper, candidate => ReferenceEquals(candidate, item)));
+            Assert.Equal(Wpf + "StackPanel", item.Name);
+            Assert.Equal("Center", (string?)item.Attribute("HorizontalAlignment"));
+            Assert.Equal("14,0,14,2", (string?)item.Attribute("Margin"));
+            Assert.Equal($"{{Binding {showBinding}, Converter={{StaticResource BoolToVisibility}}}}", (string?)item.Attribute("Visibility"));
+        }
+
+        AssertUpperMetric(named["MetricDownload"], "Metric_Download", "{DynamicResource DownloadChartStroke}", "▼ ",
+            "{Binding DownloadMbps, Converter={StaticResource RateDisplayConverter}}");
+        AssertUpperMetric(named["MetricUpload"], "Metric_Upload", "{DynamicResource UploadChartStroke}", "▲ ",
+            "{Binding UploadMbps, Converter={StaticResource RateDisplayConverter}}");
+        AssertUpperMetric(named["MetricTotal"], "Metric_Total", "{DynamicResource SuccessBrush}", "⇅ ",
+            "{Binding TotalRateMbps, Mode=OneWay, Converter={StaticResource RateDisplayConverter}}");
+
+        // 下层：时长/内网延迟/抖动/外网延迟/丢包率/总流量，六个等宽星号列各有自己的容器。
+        var secondary = Assert.IsType<XElement>(layers[1]);
+        Assert.Same(named["SecondaryMetricsPanel"], secondary);
+        Assert.Equal(Wpf + "Grid", secondary.Name);
+        Assert.Equal("0,2,0,0", (string?)secondary.Attribute("Margin"));
+        var lowerColumns = secondary.Element(Wpf + "Grid.ColumnDefinitions")!.Elements(Wpf + "ColumnDefinition").ToList();
+        Assert.Equal(6, lowerColumns.Count);
+        Assert.All(lowerColumns, column => Assert.Equal("*", (string?)column.Attribute("Width")));
+        Assert.All(lowerColumns, column => Assert.Null(column.Attribute("MinWidth")));
+        Assert.All(lowerColumns, column => Assert.Null(column.Attribute("MaxWidth")));
+        var lower = secondary.Elements(Wpf + "StackPanel").ToList();
+        Assert.Equal(new[] { "MetricDuration", "MetricLan", "MetricJitter", "MetricWan", "MetricPacketLoss", "MetricTraffic" },
+            lower.Select(item => (string?)item.Attribute(Xaml + "Name")).ToArray());
+        for (var index = 0; index < lower.Count; index++)
+        {
+            var item = lower[index];
+            Assert.Same(named[(string)item.Attribute(Xaml + "Name")!], item);
+            Assert.Equal(index.ToString(), (string?)item.Attribute("Grid.Column"));
+            Assert.Equal("Stretch", (string?)item.Attribute("HorizontalAlignment"));
+            Assert.Equal("4,0", (string?)item.Attribute("Margin"));
+            Assert.Null(item.Attribute("Visibility"));
+            Assert.Null(item.Attribute("Width"));
+        }
+
+        AssertLowerLabel(named["MetricDuration"], "Metric_Duration");
+        AssertLowerLabel(named["MetricLan"], "Metric_Lan");
+        AssertLowerLabel(named["MetricJitter"], "Metric_Jitter");
+        AssertLowerLabel(named["MetricWan"], "Metric_Wan");
+        AssertLowerLabel(named["MetricPacketLoss"], "Metric_PacketLoss");
+        AssertLowerLabel(named["MetricTraffic"], "Metric_Traffic");
+
+        AssertLowerValue(named["MetricDuration"], "{Binding ElapsedSeconds, Converter={StaticResource DurationDisplayConverter}}", "{DynamicResource TextPrimaryBrush}");
+        AssertLowerValue(named["MetricLan"], "{Binding LatencyMs, Converter={StaticResource LatencyDisplayConverter}}", "{DynamicResource SuccessBrush}");
+        AssertLowerValue(named["MetricWan"], "{Binding WanLatencyMs, Converter={StaticResource LatencyDisplayConverter}}", "{DynamicResource WarningBrush}");
+        AssertLowerValue(named["MetricTraffic"], "{Binding TotalBytes, Converter={StaticResource BytesDisplayConverter}}", "{DynamicResource TextPrimaryBrush}");
+
+        // 抖动值仍由代码直接写入原生 TextBlock，不改成 Binding、Run 或其他控件。
+        var jitterItem = named["MetricJitter"];
+        var jitter = named["JitterText"];
+        Assert.Equal(Wpf + "TextBlock", jitter.Name);
+        Assert.Same(jitterItem, jitter.Parent);
+        Assert.Equal("--", (string?)jitter.Attribute("Text"));
+        Assert.Empty(jitter.Elements());
+        Assert.Equal("Wrap", (string?)jitter.Attribute("TextWrapping"));
+        Assert.Equal("Center", (string?)jitter.Attribute("TextAlignment"));
+        Assert.Equal("20", (string?)jitter.Attribute("FontSize"));
+        Assert.Equal("Bold", (string?)jitter.Attribute("FontWeight"));
+        Assert.Equal("{DynamicResource TextPrimaryBrush}", (string?)jitter.Attribute("Foreground"));
+        Assert.Equal("Center", (string?)jitter.Attribute("HorizontalAlignment"));
+
+        // 丢包率主值仍由内联 Style 按空值/等级决定前景；只增加居中换行，不改任何触发条件或颜色。
+        var packetItem = named["MetricPacketLoss"];
+        var packetChildren = packetItem.Elements(Wpf + "TextBlock").ToList();
+        Assert.Equal(3, packetChildren.Count); // 标签 + 丢包率主值 + 收/发计数附注。
+        var packetValue = packetChildren[1];
+        Assert.Equal("{Binding PacketLossDisplay, Mode=OneWay}", (string?)packetValue.Attribute("Text"));
+        Assert.Equal("20", (string?)packetValue.Attribute("FontSize"));
+        Assert.Equal("Bold", (string?)packetValue.Attribute("FontWeight"));
+        Assert.Equal("Wrap", (string?)packetValue.Attribute("TextWrapping"));
+        Assert.Null(packetValue.Attribute("Foreground"));
+        var packetStyle = Assert.IsType<XElement>(packetValue.Element(Wpf + "TextBlock.Style")?.Element(Wpf + "Style"));
+        Assert.Equal("TextBlock", (string?)packetStyle.Attribute("TargetType"));
+        var packetSetter = Assert.Single(packetStyle.Elements(Wpf + "Setter"));
+        Assert.Equal("Foreground", (string?)packetSetter.Attribute("Property"));
+        Assert.Equal("{DynamicResource SuccessBrush}", (string?)packetSetter.Attribute("Value"));
+        var packetTriggers = packetStyle.Element(Wpf + "Style.Triggers")!.Elements(Wpf + "DataTrigger").ToList();
+        Assert.Equal(3, packetTriggers.Count);
+        Assert.Equal(("PacketLossPercent", "{x:Null}", "{DynamicResource TextPrimaryBrush}"), TriggerContract(packetTriggers[0]));
+        Assert.Equal(("PacketLossLevel", "1", "{DynamicResource WarningBrush}"), TriggerContract(packetTriggers[1]));
+        Assert.Equal(("PacketLossLevel", "2", "{DynamicResource ErrorBrush}"), TriggerContract(packetTriggers[2]));
+
+        var detail = packetChildren[2];
+        Assert.Equal("{Binding PacketLossDetail}", (string?)detail.Attribute("Text"));
+        Assert.Equal("11", (string?)detail.Attribute("FontSize"));
+        Assert.Equal("{DynamicResource TextMutedBrush}", (string?)detail.Attribute("Foreground"));
+        Assert.Equal("0,2,0,0", (string?)detail.Attribute("Margin"));
+        Assert.Equal("Center", (string?)detail.Attribute("HorizontalAlignment"));
+        Assert.Equal("Center", (string?)detail.Attribute("TextAlignment"));
+        Assert.Equal("Wrap", (string?)detail.Attribute("TextWrapping"));
+
+        // 九项全部文字：显式 Wrap（绝不是默认 WrapWithOverflow）、无省略/裁切属性、标签 12 / 主值 20 粗体的层级不变。
+        var metricTexts = metrics.Descendants(Wpf + "TextBlock").ToList();
+        Assert.Equal(19, metricTexts.Count); // 9 标签 + 9 主值 + 1 条丢包明细。
+        Assert.All(metricTexts, text =>
+        {
+            Assert.Equal("Wrap", (string?)text.Attribute("TextWrapping"));
+            Assert.Null(text.Attribute("TextTrimming"));
+            Assert.Null(text.Attribute("MaxWidth"));
+            Assert.Null(text.Attribute("MaxHeight"));
+            Assert.Null(text.Attribute("Height"));
+            Assert.Null(text.Attribute("Width"));
+            Assert.Equal("Center", (string?)text.Attribute("TextAlignment"));
+            Assert.Equal("Center", (string?)text.Attribute("HorizontalAlignment"));
+        });
+        Assert.Equal(9, metricTexts.Count(text => (string?)text.Attribute("FontSize") == "20" && (string?)text.Attribute("FontWeight") == "Bold"));
+        Assert.Equal(9, metricTexts.Count(text => (string?)text.Attribute("FontSize") == "12" && (string?)text.Attribute("Foreground") == "{DynamicResource TextMutedBrush}"));
+        Assert.Equal(1, metricTexts.Count(text => (string?)text.Attribute("FontSize") == "11"));
     }
 
     [Fact]
@@ -679,6 +845,70 @@ public class MainWindowUiStructureTests
     /// F1 回归守卫：11 个迁移按钮不得再用字符串 Content（会被 NST 隐式 TextBlock 样式改写前景），
     /// 必须用显式 TextBlock 承载原 DynamicResource 文案，并把本地 Foreground 绑定到所属 ui:Button 的实际 Foreground。
     /// </summary>
+    private static void AssertMetricLabelTypography(XElement label, string resourceKey)
+    {
+        Assert.Equal("{DynamicResource " + resourceKey + "}", (string?)label.Attribute("Text"));
+        Assert.Equal("12", (string?)label.Attribute("FontSize"));
+        Assert.Equal("{DynamicResource TextMutedBrush}", (string?)label.Attribute("Foreground"));
+        Assert.Equal("Center", (string?)label.Attribute("HorizontalAlignment"));
+        Assert.Equal("Center", (string?)label.Attribute("TextAlignment"));
+        Assert.Equal("Wrap", (string?)label.Attribute("TextWrapping"));
+        Assert.Empty(label.Elements());
+    }
+
+    private static void AssertUpperMetric(XElement item, string labelResourceKey, string foreground, string symbol, string valueBinding)
+    {
+        var texts = item.Elements(Wpf + "TextBlock").ToList();
+        Assert.Equal(2, texts.Count);
+        AssertMetricLabelTypography(texts[0], labelResourceKey);
+        var value = texts[1];
+        Assert.Equal("20", (string?)value.Attribute("FontSize"));
+        Assert.Equal("Bold", (string?)value.Attribute("FontWeight"));
+        Assert.Equal(foreground, (string?)value.Attribute("Foreground"));
+        Assert.Equal("Center", (string?)value.Attribute("HorizontalAlignment"));
+        Assert.Equal("Center", (string?)value.Attribute("TextAlignment"));
+        Assert.Equal("Wrap", (string?)value.Attribute("TextWrapping"));
+        Assert.Null(value.Attribute("Text"));
+        var runs = value.Elements(Wpf + "Run").ToList();
+        Assert.Equal(2, runs.Count);
+        Assert.Equal(symbol, (string?)runs[0].Attribute("Text"));
+        Assert.Equal(valueBinding, (string?)runs[1].Attribute("Text"));
+    }
+
+    private static void AssertLowerLabel(XElement item, string labelResourceKey)
+    {
+        var label = item.Elements(Wpf + "TextBlock").First();
+        AssertMetricLabelTypography(label, labelResourceKey);
+    }
+
+    private static XElement AssertLowerValue(XElement item, string valueBinding, string foreground)
+    {
+        var texts = item.Elements(Wpf + "TextBlock").ToList();
+        Assert.Equal(2, texts.Count);
+        var value = texts[1];
+        Assert.Equal(valueBinding, (string?)value.Attribute("Text"));
+        Assert.Equal("20", (string?)value.Attribute("FontSize"));
+        Assert.Equal("Bold", (string?)value.Attribute("FontWeight"));
+        Assert.Equal(foreground, (string?)value.Attribute("Foreground"));
+        Assert.Equal("Center", (string?)value.Attribute("HorizontalAlignment"));
+        Assert.Equal("Center", (string?)value.Attribute("TextAlignment"));
+        Assert.Equal("Wrap", (string?)value.Attribute("TextWrapping"));
+        Assert.Empty(value.Elements());
+        return value;
+    }
+
+    private static (string Path, string Value, string Foreground) TriggerContract(XElement trigger)
+    {
+        var binding = (string?)trigger.Attribute("Binding");
+        Assert.NotNull(binding);
+        Assert.StartsWith("{Binding ", binding);
+        Assert.EndsWith("}", binding);
+        var path = binding!["{Binding ".Length..^1];
+        var setter = Assert.Single(trigger.Elements(Wpf + "Setter"));
+        Assert.Equal("Foreground", (string?)setter.Attribute("Property"));
+        return (path, (string?)trigger.Attribute("Value") ?? string.Empty, (string?)setter.Attribute("Value") ?? string.Empty);
+    }
+
     private static XElement AssertExplicitButtonText(XElement button, string resourceKey)
     {
         Assert.Null(button.Attribute("Content"));
