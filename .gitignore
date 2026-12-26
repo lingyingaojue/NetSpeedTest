@@ -30,6 +30,7 @@ Desktop.ini
 ## Local verification artifacts
 .dsh-dev/
 dist/
+程序/
 tools/qa/smoke-output.txt
 debug.log
 
