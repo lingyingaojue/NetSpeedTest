@@ -1,11 +1,12 @@
 # 第三方组件声明 · Third-Party Notices
 
-本文件登记需要单独声明许可的第三方组件：官网顶栏使用的液态玻璃引擎 **hyalite**，以及 WPF 应用界面库 **WPF UI 4.3.0** 及其传递依赖 **WPF-UI.Abstractions 4.3.0**。
+本文件登记需要单独声明许可的第三方组件：官网顶栏使用的液态玻璃引擎 **hyalite**、WPF 应用界面库 **WPF UI 4.3.0** 及其传递依赖 **WPF-UI.Abstractions 4.3.0**，以及主窗口布局与控件样式复用来源 **Tidewrench**。
 WPF 应用的其他 NuGet 依赖与内置 Web 控制台的依赖见 `src/NetSpeedTest/NetSpeedTest.csproj` 与 NuGet 包清单，不在此文件重复。
 
 This file lists the third-party components with dedicated license notices: **hyalite**, the liquid-glass
-engine used by the website navigation bar, and the WPF app's UI library **WPF UI 4.3.0** together with
-its transitive dependency **WPF-UI.Abstractions 4.3.0**. Other NuGet dependencies of the WPF app and the
+engine used by the website navigation bar, the WPF app's UI library **WPF UI 4.3.0** together with
+its transitive dependency **WPF-UI.Abstractions 4.3.0**, and **Tidewrench**, whose layout and control styles
+are reused by the main window. Other NuGet dependencies of the WPF app and the
 dependencies of the embedded web console are declared in `src/NetSpeedTest/NetSpeedTest.csproj` and the
 NuGet package manifest, and are not repeated here.
 
@@ -91,6 +92,40 @@ SOFTWARE.
 MIT License
 
 Copyright (c) 2021-2025 Leszek Pomianowski and WPF UI Contributors. https://lepo.co/
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+## Tidewrench
+
+| 项 | 值 |
+|:--|:--|
+| 上游仓库 | <https://github.com/OlegChe77/tidewrench> |
+| 用途 | NetSpeedTest 主窗口 68 DIP 图标栏、顶部页头、卡片/指标布局、深/浅色调色板与 NavButton / Card / Button 等控件样式的复用与适配来源 |
+| 本仓库对应文件 | `src/NetSpeedTest/Views/MainWindow.xaml`、`src/NetSpeedTest/Themes/Dark.xaml`、`src/NetSpeedTest/Themes/Light.xaml`、`src/NetSpeedTest/Resources/Styles.xaml` |
+| 应用内声明 | 「开源许可」页面（`Views/OpenSourceLicensesPage.xaml`） |
+| 许可 | MIT © 2026 OlegChe77 |
+
+## MIT License（Tidewrench）
+
+Copyright (c) 2026 OlegChe77
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

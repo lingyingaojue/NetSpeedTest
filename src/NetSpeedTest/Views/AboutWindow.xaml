@@ -72,29 +72,29 @@
                 <Border Style="{StaticResource GlassCardStyle}" Margin="0,12,0,0" Padding="16,12">
                     <StackPanel>
                         <TextBlock Text="{DynamicResource About_Contact}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                            <TextBlock FontSize="13">
+                        <WrapPanel Margin="0,6,0,0">
+                            <TextBlock FontSize="13" Margin="0,0,24,6">
                                 <Hyperlink Click="Email_Click"
                                            Foreground="{DynamicResource AccentBrush}"
                                            TextDecorations="None">
                                     mashuo2010az@163.com
                                 </Hyperlink>
                             </TextBlock>
-                            <TextBlock FontSize="13" Margin="28,0,0,0">
+                            <TextBlock FontSize="13" Margin="0,0,24,6">
                                 <Hyperlink Click="WeChat_Click"
                                            Foreground="{DynamicResource AccentBrush}"
                                            TextDecorations="None">
                                     <Run Text="{DynamicResource About_WeChat}" /><Run Text=" Smailboy2010" />
                                 </Hyperlink>
                             </TextBlock>
-                            <TextBlock FontSize="13" Margin="28,0,0,0">
+                            <TextBlock FontSize="13" Margin="0,0,24,6">
                                 <Hyperlink Click="Qq_Click"
                                            Foreground="{DynamicResource AccentBrush}"
                                            TextDecorations="None">
                                     <Run Text="{DynamicResource About_QQ}" /><Run Text=" Smailboy2010" />
                                 </Hyperlink>
                             </TextBlock>
-                        </StackPanel>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
 

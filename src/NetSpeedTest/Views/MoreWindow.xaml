@@ -13,26 +13,31 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="10">
+        <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                CornerRadius="10" Padding="8">
                 <ListBox ItemsSource="{Binding Tabs}"
                          SelectedIndex="{Binding SelectedTab}"
                          Background="Transparent" BorderThickness="0"
-                         FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}">
+                         FontSize="13.5" Foreground="{DynamicResource TextPrimaryBrush}">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
-                            <Setter Property="Padding" Value="16,10"/>
+                            <Setter Property="Foreground" Value="{DynamicResource SubTextBrush}" />
+                            <Setter Property="Margin" Value="0,2" />
+                            <Setter Property="Padding" Value="14,8"/>
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Border" Background="Transparent" Padding="{TemplateBinding Padding}">
+                                        <Border x:Name="Border" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
                                             <ContentPresenter/>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="Border" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                                <Setter TargetName="Border" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
                                             </Trigger>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Border" Property="Background" Value="{DynamicResource CardBrush}"/>
+                                                <Setter TargetName="Border" Property="Background" Value="{DynamicResource HoverBrush}"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>

@@ -29,13 +29,28 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Loaded += (_, _) =>
         {
             var area = SystemParameters.WorkArea;
-            if (Width > area.Width * 0.95) { Width = area.Width * 0.92; }
-            if (Height > area.Height * 0.95) { Height = area.Height * 0.92; }
-            Height = Width * 9.0 / 16.0;
-            if (Width != 1280) { MinWidth = Width * 0.8; MinHeight = Height * 0.8; }
-            Left = (area.Width - Width) / 2 + area.Left;
-            Top = (area.Height - Height) / 2 + area.Top;
+            var bounds = CalculateInitialBounds(area, Width, Height, MinWidth, MinHeight);
+            Width = bounds.Width;
+            Height = bounds.Height;
+            Left = bounds.Left;
+            Top = bounds.Top;
         };
+    }
+
+    /// <summary>
+    /// 初始窗口尺寸：按 Tidewrench 的 1180×800 目标尺寸开始，只在超出当前工作区 92% 时收缩，
+    /// 不再二次强制 16:9（旧实现会在小屏/高 DPI 下把高度重新放大到超出工作区）。
+    /// </summary>
+    public static (double Width, double Height, double Left, double Top) CalculateInitialBounds(
+        Rect workArea, double desiredWidth, double desiredHeight, double minWidth, double minHeight)
+    {
+        var width = Math.Min(desiredWidth, Math.Max(minWidth, workArea.Width * 0.92));
+        var height = Math.Min(desiredHeight, Math.Max(minHeight, workArea.Height * 0.92));
+        width = Math.Min(width, Math.Max(minWidth, workArea.Width));
+        height = Math.Min(height, Math.Max(minHeight, workArea.Height));
+        var left = workArea.Left + (workArea.Width - width) / 2;
+        var top = workArea.Top + (workArea.Height - height) / 2;
+        return (width, height, left, top);
     }
 
     private void SetupTray()

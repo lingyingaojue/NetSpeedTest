@@ -29,12 +29,12 @@ public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
 
     public ThemeIntegrationTests(WpfThemeStaFixture wpf) => _wpf = wpf;
 
-    private static readonly Color DarkBrandAccent = Color.FromRgb(0x4C, 0xC2, 0xFF);
-    private static readonly Color LightBrandAccent = Color.FromRgb(0x00, 0x67, 0xB8);
+    private static readonly Color DarkBrandAccent = Color.FromRgb(0x38, 0xBD, 0xF8);
+    private static readonly Color LightBrandAccent = Color.FromRgb(0x03, 0x69, 0xA1);
 
     [Theory]
-    [InlineData(ThemeMode.Dark, ApplicationTheme.Dark, 0x4C, 0xC2, 0xFF)]
-    [InlineData(ThemeMode.Light, ApplicationTheme.Light, 0x00, 0x67, 0xB8)]
+    [InlineData(ThemeMode.Dark, ApplicationTheme.Dark, 0x38, 0xBD, 0xF8)]
+    [InlineData(ThemeMode.Light, ApplicationTheme.Light, 0x03, 0x69, 0xA1)]
     public void Theme_mode_maps_to_official_wpf_ui_theme_and_brand_accent(
         ThemeMode mode, ApplicationTheme expectedTheme, int r, int g, int b)
     {
@@ -255,8 +255,8 @@ public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
             using var language = new PreviewLanguageScope(app);
             foreach (var (mode, green, foreground) in new[]
                      {
-                         (ThemeMode.Dark, Color.FromRgb(0x23, 0x86, 0x36), Colors.White),
-                         (ThemeMode.Light, Color.FromRgb(0x1F, 0x88, 0x3D), Colors.White),
+                         (ThemeMode.Dark, Color.FromRgb(0x38, 0xBD, 0xF8), Colors.White),
+                         (ThemeMode.Light, Color.FromRgb(0x03, 0x69, 0xA1), Colors.White),
                      })
             {
                 ThemeService.Apply(mode);
@@ -294,8 +294,8 @@ public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
             using var language = new PreviewLanguageScope(app);
             foreach (var (mode, accent, primary) in new[]
                      {
-                         (ThemeMode.Dark, Color.FromRgb(0x4C, 0xC2, 0xFF), Color.FromRgb(0xF5, 0xF5, 0xF7)),
-                         (ThemeMode.Light, Color.FromRgb(0x00, 0x67, 0xB8), Color.FromRgb(0x1A, 0x1A, 0x1E)),
+                         (ThemeMode.Dark, Color.FromRgb(0x38, 0xBD, 0xF8), Color.FromRgb(0xE6, 0xEE, 0xF9)),
+                         (ThemeMode.Light, Color.FromRgb(0x03, 0x69, 0xA1), Color.FromRgb(0x0F, 0x1A, 0x2B)),
                      })
             {
                 ThemeService.Apply(mode);
@@ -339,8 +339,8 @@ public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
             using var language = new PreviewLanguageScope(app);
             foreach (var (mode, normalForeground, disabledSemantic, sidebarBackground) in new[]
                      {
-                         (ThemeMode.Dark, Color.FromRgb(0xF5, 0xF5, 0xF7), Color.FromArgb(0x5D, 0xFF, 0xFF, 0xFF), Color.FromRgb(0x25, 0x25, 0x28)),
-                         (ThemeMode.Light, Color.FromRgb(0x1A, 0x1A, 0x1E), Color.FromArgb(0x5C, 0x00, 0x00, 0x00), Color.FromRgb(0xFC, 0xFC, 0xFE)),
+                         (ThemeMode.Dark, Color.FromRgb(0xE6, 0xEE, 0xF9), Color.FromArgb(0x5D, 0xFF, 0xFF, 0xFF), Color.FromRgb(0x0B, 0x11, 0x1B)),
+                         (ThemeMode.Light, Color.FromRgb(0x0F, 0x1A, 0x2B), Color.FromArgb(0x5C, 0x00, 0x00, 0x00), Color.FromRgb(0xFF, 0xFF, 0xFF)),
                      })
             {
                 ThemeService.Apply(mode);
@@ -397,8 +397,8 @@ public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
 
             foreach (var (mode, primary) in new[]
                      {
-                         (ThemeMode.Dark, Color.FromRgb(0xF5, 0xF5, 0xF7)),
-                         (ThemeMode.Light, Color.FromRgb(0x1A, 0x1A, 0x1E)),
+                         (ThemeMode.Dark, Color.FromRgb(0xE6, 0xEE, 0xF9)),
+                         (ThemeMode.Light, Color.FromRgb(0x0F, 0x1A, 0x2B)),
                      })
             {
                 ThemeService.Apply(mode);
@@ -545,15 +545,15 @@ public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
             Accent: DarkBrandAccent,
             WpfBackground: Color.FromRgb(0x20, 0x20, 0x20), // WPF UI Dark.xaml ApplicationBackgroundColor #FF202020
             WpfForeground: Color.FromRgb(0xFF, 0xFF, 0xFF), // WPF UI Dark.xaml TextFillColorPrimary #FFFFFF
-            NstBackground: Color.FromRgb(0x1C, 0x1C, 0x1E), // NST Dark.xaml BackgroundBrush #1C1C1E
-            NstTextPrimary: Color.FromRgb(0xF5, 0xF5, 0xF7)) // NST Dark.xaml TextPrimaryBrush #F5F5F7
+            NstBackground: Color.FromRgb(0x07, 0x0B, 0x12), // Tidewrench Dark.xaml BackgroundBrush #070B12
+            NstTextPrimary: Color.FromRgb(0xE6, 0xEE, 0xF9)) // Tidewrench Dark.xaml TextPrimaryBrush #E6EEF9
         : new ThemeExpectation(
             WpfTheme: ApplicationTheme.Light,
             Accent: LightBrandAccent,
             WpfBackground: Color.FromRgb(0xFA, 0xFA, 0xFA), // WPF UI Light.xaml ApplicationBackgroundColor #FFFAFAFA
             WpfForeground: Color.FromArgb(0xE4, 0x00, 0x00, 0x00), // WPF UI Light.xaml TextFillColorPrimary #E4000000
-            NstBackground: Color.FromRgb(0xF3, 0xF3, 0xF7), // NST Light.xaml BackgroundBrush #F3F3F7
-            NstTextPrimary: Color.FromRgb(0x1A, 0x1A, 0x1E)); // NST Light.xaml TextPrimaryBrush #1A1A1E
+            NstBackground: Color.FromRgb(0xEE, 0xF1, 0xF6), // Tidewrench Light.xaml BackgroundBrush #EEF1F6
+            NstTextPrimary: Color.FromRgb(0x0F, 0x1A, 0x2B)); // Tidewrench Light.xaml TextPrimaryBrush #0F1A2B
 
     private static void AssertAppliedState(Application app, ThemeMode mode)
     {
@@ -592,10 +592,18 @@ public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
         Assert.Contains(nstButtonStyle.Setters.OfType<Setter>(),
             setter => setter.Property == Control.FontSizeProperty && Equals(setter.Value, 13.0));
 
-        // NST Styles.xaml 中每个键（隐式样式按类型键）仍优先解析回 NST 自己的对象。
+        // Styles.xaml 保留原 24 个样式键，并新增从 Tidewrench 复用的命名样式（Card/FlatCard/NavButton 等）。
         var nstKeys = nstStyles.Keys.Cast<object>().ToList();
-        // 源代码共 24 个样式键：15 个隐式样式（按类型为键）+ 9 个显式 x:Key；少一个都说明旧样式被误删或未加载。
-        Assert.Equal(24, nstKeys.Count);
+        Assert.True(nstKeys.Count >= 24, $"Styles.xaml 应保留旧样式并新增复用样式，当前键数 {nstKeys.Count}");
+        foreach (var required in new object[]
+                 {
+                     typeof(Button), typeof(TextBox), typeof(ListBoxItem), typeof(DataGrid),
+                     "AccentButtonStyle", "DangerButtonStyle", "CardStyle", "GlassCardStyle", "HeroButtonStyle",
+                     "H1", "H2", "FlatCard", "Card", "PrimaryButton", "SecondaryButton", "NavButton"
+                 })
+        {
+            Assert.Contains(required, nstKeys);
+        }
         foreach (var key in nstKeys)
         {
             Assert.Same(nstStyles[key], app.TryFindResource(key));

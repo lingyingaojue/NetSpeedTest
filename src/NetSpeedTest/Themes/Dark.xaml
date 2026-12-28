@@ -1,33 +1,61 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- Windows 11 Fluent Dark -->
-    <SolidColorBrush x:Key="BackgroundBrush" Color="#1C1C1E" />
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#252528" />
-    <SolidColorBrush x:Key="CardBrush" Color="#2C2C30" />
-    <SolidColorBrush x:Key="CardHoverBrush" Color="#333338" />
-    <SolidColorBrush x:Key="BorderBrush" Color="#3A3A40" />
-    <SolidColorBrush x:Key="BorderLightBrush" Color="#2C2C30" />
-    <SolidColorBrush x:Key="AccentBrush" Color="#4CC2FF" />
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#7AD8FF" />
-    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F5F5F7" />
-    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#C7C7CC" />
-    <SolidColorBrush x:Key="TextMutedBrush" Color="#8E8E93" />
-    <SolidColorBrush x:Key="SuccessBrush" Color="#34C759" />
-    <SolidColorBrush x:Key="WarningBrush" Color="#FFD60A" />
-    <SolidColorBrush x:Key="ErrorBrush" Color="#FF453A" />
-    <SolidColorBrush x:Key="DownloadChartStroke" Color="#4CC2FF" />
-    <SolidColorBrush x:Key="UploadChartStroke" Color="#FF7AC3" />
+    <!-- Tidewrench（MIT, Copyright (c) 2026 OlegChe77）暗色调色板，映射到 NetSpeedTest 既有资源键。 -->
+    <Color x:Key="BgColor">#070B12</Color>
+    <Color x:Key="AccentColor">#38BDF8</Color>
 
-    <SolidColorBrush x:Key="GlassFillBrush" Color="#2C2C30" />
-    <SolidColorBrush x:Key="GlassBorderBrush" Color="#3A3A40" />
-    <SolidColorBrush x:Key="GlassHighlightBrush" Color="#333338" />
-    <SolidColorBrush x:Key="GlassSidebarBrush" Color="#252528" />
-    <SolidColorBrush x:Key="GlassChartBrush" Color="#252528" />
+    <!-- ===== Tidewrench 原始别名键（Styles.xaml 中直接复用的样式引用这些键） ===== -->
+    <SolidColorBrush x:Key="BgBrush" Color="#070B12" />
+    <SolidColorBrush x:Key="SidebarBrush" Color="#0B111B" />
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#1D2738" />
+    <SolidColorBrush x:Key="LineBrush" Color="#1D2738" />
+    <SolidColorBrush x:Key="TextBrush" Color="#E6EEF9" />
+    <SolidColorBrush x:Key="SubTextBrush" Color="#93A3BC" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#62728B" />
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#0E2A3D" />
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#031521" />
+    <SolidColorBrush x:Key="HoverBrush" Color="#162133" />
+    <SolidColorBrush x:Key="PressedBrush" Color="#1D2A3F" />
+    <SolidColorBrush x:Key="TrackBrush" Color="#1E2839" />
+    <SolidColorBrush x:Key="OkBrush" Color="#4ADE9B" />
+    <SolidColorBrush x:Key="WarnBrush" Color="#FFB454" />
+    <SolidColorBrush x:Key="BadBrush" Color="#FF7E7E" />
+    <SolidColorBrush x:Key="OkSoftBrush" Color="#0F2C22" />
+    <SolidColorBrush x:Key="WarnSoftBrush" Color="#33250C" />
+    <SolidColorBrush x:Key="BadSoftBrush" Color="#3A171A" />
+    <SolidColorBrush x:Key="GridBrush" Color="#18212F" />
+    <SolidColorBrush x:Key="CpuBrush" Color="#22D3EE" />
+    <SolidColorBrush x:Key="RamBrush" Color="#C084FC" />
+    <SolidColorBrush x:Key="SwitchOffBrush" Color="#34425A" />
 
-    <!-- 主操作按钮（绿色语义）：供显式 WPF UI 主测速按钮使用，独立于蓝色强调色。 -->
-    <SolidColorBrush x:Key="PrimaryActionBrush" Color="#238636" />
-    <SolidColorBrush x:Key="PrimaryActionHoverBrush" Color="#2EA043" />
-    <SolidColorBrush x:Key="PrimaryActionPressedBrush" Color="#1E7A33" />
+    <!-- ===== NetSpeedTest 既有资源键（全部保留，统一映射到新调色板） ===== -->
+    <SolidColorBrush x:Key="BackgroundBrush" Color="#070B12" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#0B111B" />
+    <SolidColorBrush x:Key="CardBrush" Color="#0F1622" />
+    <SolidColorBrush x:Key="CardHoverBrush" Color="#162133" />
+    <SolidColorBrush x:Key="BorderBrush" Color="#1D2738" />
+    <SolidColorBrush x:Key="BorderLightBrush" Color="#18212F" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#38BDF8" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#7DD3FC" />
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E6EEF9" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#93A3BC" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#62728B" />
+    <SolidColorBrush x:Key="SuccessBrush" Color="#4ADE9B" />
+    <SolidColorBrush x:Key="WarningBrush" Color="#FFB454" />
+    <SolidColorBrush x:Key="ErrorBrush" Color="#FF7E7E" />
+    <SolidColorBrush x:Key="DownloadChartStroke" Color="#38BDF8" />
+    <SolidColorBrush x:Key="UploadChartStroke" Color="#C084FC" />
+
+    <SolidColorBrush x:Key="GlassFillBrush" Color="#0F1622" />
+    <SolidColorBrush x:Key="GlassBorderBrush" Color="#1D2738" />
+    <SolidColorBrush x:Key="GlassHighlightBrush" Color="#162133" />
+    <SolidColorBrush x:Key="GlassSidebarBrush" Color="#0B111B" />
+    <SolidColorBrush x:Key="GlassChartBrush" Color="#0F1622" />
+
+    <!-- 主操作强调色改为 Tidewrench 蓝色系，不再使用高饱和绿色。 -->
+    <SolidColorBrush x:Key="PrimaryActionBrush" Color="#38BDF8" />
+    <SolidColorBrush x:Key="PrimaryActionHoverBrush" Color="#7DD3FC" />
+    <SolidColorBrush x:Key="PrimaryActionPressedBrush" Color="#0EA5E9" />
 
 </ResourceDictionary>

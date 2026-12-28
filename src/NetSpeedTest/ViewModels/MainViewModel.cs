@@ -1567,6 +1567,12 @@ public partial class MainViewModel : ObservableObject, IAppHost
     }
 
     [RelayCommand]
+    private void OpenLicenses()
+    {
+        CurrentPage = new Views.OpenSourceLicensesPage();
+    }
+
+    [RelayCommand]
     private void ExportResult()
     {
         if (_lastResult == null)
