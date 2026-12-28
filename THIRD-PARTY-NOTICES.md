@@ -111,36 +111,3 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
----
-
-## Tidewrench
-
-| 项 | 值 |
-|:--|:--|
-| 上游仓库 | <https://github.com/OlegChe77/tidewrench> |
-| 用途 | NetSpeedTest 主窗口 68 DIP 图标栏、顶部页头、卡片/指标布局、深/浅色调色板与 NavButton / Card / Button 等控件样式的复用与适配来源 |
-| 本仓库对应文件 | `src/NetSpeedTest/Views/MainWindow.xaml`、`src/NetSpeedTest/Themes/Dark.xaml`、`src/NetSpeedTest/Themes/Light.xaml`、`src/NetSpeedTest/Resources/Styles.xaml` |
-| 应用内声明 | 「开源许可」页面（`Views/OpenSourceLicensesPage.xaml`） |
-| 许可 | MIT © 2026 OlegChe77 |
-
-## MIT License（Tidewrench）
-
-Copyright (c) 2026 OlegChe77
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.

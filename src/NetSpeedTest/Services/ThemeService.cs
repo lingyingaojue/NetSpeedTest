@@ -23,8 +23,8 @@ public static class ThemeService
 {
     private static ThemeMode _current = ThemeMode.Dark;
 
-    private static readonly Color DarkBrandAccent = Color.FromRgb(0x38, 0xBD, 0xF8);
-    private static readonly Color LightBrandAccent = Color.FromRgb(0x03, 0x69, 0xA1);
+    private static readonly Color DarkBrandAccent = Color.FromRgb(0x4C, 0xC2, 0xFF);
+    private static readonly Color LightBrandAccent = Color.FromRgb(0x00, 0x67, 0xB8);
 
     public static ThemeMode Current => _current;
 
@@ -86,7 +86,7 @@ public static class ThemeService
     internal static ApplicationTheme MapToWpfUiTheme(ThemeMode mode)
         => mode == ThemeMode.Dark ? ApplicationTheme.Dark : ApplicationTheme.Light;
 
-    /// <summary>NST 品牌强调色（蓝）：深色 #38BDF8，浅色 #0369A1（Tidewrench 调色板）。</summary>
+    /// <summary>NST 品牌强调色（蓝）：深色 #4CC2FF，浅色 #0067B8。</summary>
     internal static Color MapToBrandAccent(ThemeMode mode)
         => mode == ThemeMode.Dark ? DarkBrandAccent : LightBrandAccent;
 

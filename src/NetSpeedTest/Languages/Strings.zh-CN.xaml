@@ -10,11 +10,7 @@
     <sys:String x:Key="Nav_Eula">用户协议</sys:String>
     <sys:String x:Key="Nav_Licenses">开源许可</sys:String>
     <sys:String x:Key="Licenses_Title">开源许可</sys:String>
-    <sys:String x:Key="Recent_Empty_Desc">暂无测速结果，完成一次测速后将在此显示最近一次下载、上传、延迟与丢包数据。</sys:String>
     <sys:String x:Key="Licenses_Desc">本项目使用的第三方开源组件与许可声明</sys:String>
-    <sys:String x:Key="Licenses_Reused">复用的开源界面代码</sys:String>
-    <sys:String x:Key="Licenses_ReusedDesc">主窗口布局、配色与部分控件样式直接复用或适配自以下项目，已保留原作者版权与许可文本。</sys:String>
-    <sys:String x:Key="Licenses_TidewrenchNote">主窗口 68px 图标导航栏、顶部页头、卡片/指标布局、配色以及 NavButton / Card / Button 等样式</sys:String>
     <sys:String x:Key="Licenses_Deps">第三方依赖</sys:String>
     <sys:String x:Key="Licenses_WpfUiNote">窗口、标题栏与基础控件样式</sys:String>
     <sys:String x:Key="Licenses_LiveChartsNote">实时测速曲线图表控件</sys:String>

@@ -10,11 +10,7 @@
     <sys:String x:Key="Nav_Eula">User Agreement</sys:String>
     <sys:String x:Key="Nav_Licenses">Open Source Licenses</sys:String>
     <sys:String x:Key="Licenses_Title">Open Source Licenses</sys:String>
-    <sys:String x:Key="Recent_Empty_Desc">No speed test results yet. Once a test finishes, the latest download, upload, latency, and packet loss results will appear here.</sys:String>
     <sys:String x:Key="Licenses_Desc">Third-party open source components and license notices used by this project</sys:String>
-    <sys:String x:Key="Licenses_Reused">Reused Open Source UI Code</sys:String>
-    <sys:String x:Key="Licenses_ReusedDesc">The main window layout, palette, and several control styles are directly reused or adapted from the following project. Original copyright and license text are preserved.</sys:String>
-    <sys:String x:Key="Licenses_TidewrenchNote">68px icon rail, top header, card/metric layout, palette, and NavButton / Card / Button styles</sys:String>
     <sys:String x:Key="Licenses_Deps">Third-party Dependencies</sys:String>
     <sys:String x:Key="Licenses_WpfUiNote">Window, title bar, and base control styles</sys:String>
     <sys:String x:Key="Licenses_LiveChartsNote">Real-time speed chart control</sys:String>

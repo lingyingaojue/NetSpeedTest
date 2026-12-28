@@ -1,12 +1,15 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
+using LiveChartsCore.SkiaSharpView.WPF;
 using NetSpeedTest.Services;
 using NetSpeedTest.Views;
 using SkiaSharp;
@@ -14,14 +17,16 @@ using Xunit;
 
 namespace NetSpeedTest.Tests;
 
-// 真实 MainWindow XAML/绑定/主题资源布局回归，复用 ThemeIntegrationTests 的唯一 WPF STA fixture。
-// 只做内存 Measure/Arrange：不调用 MainWindow.Show、不创建 HWND、不注册托盘、不访问生产数据目录。
+// 真实的 MainWindow XAML/绑定/转换器/主题资源布局回归，复用 ThemeIntegrationTests 的唯一 WPF STA fixture。
+// 隔离方式：不调用 MainWindow.Show / 不创建 HWND；构造真实 MainWindow 后把其生产根 Grid 脱离 Window，
+// 放入内存 Border 按目标窗口客户区大小 Measure/Arrange。SourceInitialized 不触发，因此不注册托盘图标；
+// DataContext 是只读内存桩，不构造生产 App/ViewModel/服务，不读写 %LOCALAPPDATA%、不联网、不启动测速。
 public partial class ThemeIntegrationTests
 {
     private static readonly (string Name, double Width, double Height)[] MetricsSizes =
     {
-        ("1180x800", 1180, 800),
-        ("1000x640", 1000, 640),
+        ("1280x720", 1280, 720),
+        ("1000x563", 1000, 563),
     };
 
     private static readonly (string Name, ThemeMode Theme)[] MetricsThemes =
@@ -31,7 +36,7 @@ public partial class ThemeIntegrationTests
     };
 
     private static readonly string[] MetricsLanguages = { "zh-CN", "en-US" };
-    private static readonly string[] MetricsProfiles = { "normal", "gbps", "long" };
+    private static readonly string[] MetricsProfiles = { "normal", "threshold", "gbps", "long" };
     private static readonly string[] MetricsModes = { "full", "download", "upload" };
 
     private static readonly string[] MetricNames =
@@ -44,10 +49,42 @@ public partial class ThemeIntegrationTests
         "MetricDuration", "MetricLan", "MetricJitter", "MetricWan", "MetricPacketLoss", "MetricTraffic"
     };
 
+    private static readonly IReadOnlyDictionary<string, string> ZhMetricLabels = new Dictionary<string, string>
+    {
+        ["MetricDownload"] = "下载速率",
+        ["MetricUpload"] = "上传速率",
+        ["MetricTotal"] = "总速度",
+        ["MetricDuration"] = "测速时长",
+        ["MetricLan"] = "内网延迟",
+        ["MetricJitter"] = "抖动延迟",
+        ["MetricWan"] = "外网延迟",
+        ["MetricPacketLoss"] = "丢包率",
+        ["MetricTraffic"] = "总流量",
+    };
+
+    private static readonly IReadOnlyDictionary<string, string> EnMetricLabels = new Dictionary<string, string>
+    {
+        ["MetricDownload"] = "Download",
+        ["MetricUpload"] = "Upload",
+        ["MetricTotal"] = "Total",
+        ["MetricDuration"] = "Duration",
+        ["MetricLan"] = "LAN Latency",
+        ["MetricJitter"] = "Jitter",
+        ["MetricWan"] = "WAN Latency",
+        ["MetricPacketLoss"] = "Packet Loss",
+        ["MetricTraffic"] = "Total Traffic",
+    };
+
     private static readonly MetricsPreviewProfile[] MetricsPreviewProfiles =
     {
+        // 普通 Mbps 值：与 QA F2 的合成桩一致（下载 286.40 / 上传 42.70 / 总计 329.10）。
         new("normal", 286.40, 42.70, 12.3, 23.0, 31.5, "2 ms", "0.0%", 0, 0.0, 18_874_368, "20", "20"),
+        // 999.95 恰好转入 Gbps（1.00 Gbps）；999.94 仍为 Mbps，用于锁住阈值两侧。
+        new("threshold", 999.95, 999.94, 12.3, 23.0, 31.5, "2 ms", "0.0%", 0, 0.0, 18_874_368, "21", "21"),
+        // 三位整数 100.00 Gbps、四位整数 1000.00 Gbps，以及四位整数总速率 1100.00 Gbps。
         new("gbps", 100_000.0, 1_000_000.0, 12.3, 23.0, 31.5, "2 ms", "0.0%", 0, 0.0, 18_874_368, "30", "30"),
+        // 有限的长值上限：约 100 小时显示为长 min s、大流量显示为四位整数 TB、丢包收发计数仍为普通六位计数、
+        // 延迟/抖动为七位毫秒整数。它们都是转换器正常有限输入，用于触发次要项（时长）换行，不使用 NaN/Infinity/MaxValue 或超长收包计数。
         new("long", 286.40, 42.70, 359_999.9, 1_234_567.0, 9_876_543.0, "7654321 ms", "12.3%", 1, 12.3, 9_876_543_210_987_654, "123456", "123457"),
     };
 
@@ -63,7 +100,7 @@ public partial class ThemeIntegrationTests
 
     [Theory]
     [MemberData(nameof(MetricsLayoutCases))]
-    public void Live_metrics_use_real_WPF_layout_without_overlap_or_intrusion(
+    public void Live_metrics_use_real_WPF_layout_without_overlap_clipping_or_intrusion(
         string sizeName, double width, double height, string themeName, string languageName, string profileName, string modeName)
     {
         var theme = MetricsThemes.Single(pair => pair.Name == themeName).Theme;
@@ -80,198 +117,350 @@ public partial class ThemeIntegrationTests
             Assert.True(Math.Abs(root.ActualHeight - height) < 0.05, $"{caseName}: 客户区高度应为 {height}，实际 {root.ActualHeight:F3}");
 
             var metrics = host.Find<StackPanel>("MetricsPanel");
-            var primary = host.Find<Grid>("PrimaryMetricsPanel");
+            var primary = host.Find<WrapPanel>("PrimaryMetricsPanel");
             var secondary = host.Find<Grid>("SecondaryMetricsPanel");
-            var chart = host.Find<Grid>("ChartGrid");
             var metricsRect = BoundsInRoot(metrics, root);
             var primaryRect = BoundsInRoot(primary, root);
             var secondaryRect = BoundsInRoot(secondary, root);
-            var chartRect = BoundsInRoot(chart, root);
-
-            Assert.True(ContainsWidth(rootRect, metricsRect), $"{caseName}: 指标容器超出客户区水平范围 {Fmt(metricsRect)}");
-            Assert.True(Contains(metricsRect, primaryRect), $"{caseName}: 主指标组 {Fmt(primaryRect)} 应在指标容器 {Fmt(metricsRect)} 内");
-            Assert.True(Contains(metricsRect, secondaryRect), $"{caseName}: 次要指标组 {Fmt(secondaryRect)} 应在指标容器 {Fmt(metricsRect)} 内");
-            Assert.True(primaryRect.Bottom <= secondaryRect.Top + 0.05, $"{caseName}: 主指标应在次要指标之上且不重叠");
-            Assert.True(secondaryRect.Top - primaryRect.Bottom <= 14.05, $"{caseName}: 两层间距应保持 12 DIP 左右（实测 {secondaryRect.Top - primaryRect.Bottom:F2}）");
-            Assert.True(ContainsWidth(rootRect, chartRect), $"{caseName}: 图表区超出客户区水平范围 {Fmt(chartRect)}");
-            Assert.True(chartRect.Top >= metricsRect.Bottom - 0.05, $"{caseName}: 图表不应与指标区重叠");
-
-            // 主指标 3 等宽列（星号 + 12 DIP 间隔）
-            Assert.Equal(5, primary.ColumnDefinitions.Count);
-            Assert.Equal(3, primary.Children.OfType<Border>().Count());
-            var primaryWidths = new[] { 0, 2, 4 }.Select(index => primary.ColumnDefinitions[index].ActualWidth).ToArray();
-            Assert.True(primaryWidths.Max() - primaryWidths.Min() < 0.25, $"{caseName}: 主指标三列应等宽，实际 {string.Join(",", primaryWidths.Select(v => v.ToString("F2")))}");
-
-            // 次要指标 3 列 × 2 行，共 6 个网格单元
-            Assert.Equal(5, secondary.ColumnDefinitions.Count);
-            Assert.Equal(3, secondary.RowDefinitions.Count);
-            Assert.Equal(6, secondary.Children.OfType<Border>().Count());
+            Assert.True(Contains(rootRect, metricsRect), $"{caseName}: 指标容器 {Fmt(metricsRect)} 应在客户区 {Fmt(rootRect)} 内");
+            Assert.True(Contains(metricsRect, primaryRect), $"{caseName}: 上层指标组 {Fmt(primaryRect)} 应在指标容器 {Fmt(metricsRect)} 内");
+            Assert.True(Contains(metricsRect, secondaryRect), $"{caseName}: 下层指标组 {Fmt(secondaryRect)} 应在指标容器 {Fmt(metricsRect)} 内");
+            Assert.True(primaryRect.Bottom <= secondaryRect.Top + 0.05, $"{caseName}: 上层应在下层之上且不重叠");
+            Assert.True(secondaryRect.Top - primaryRect.Bottom <= 3.05, $"{caseName}: 两层间距应保持紧凑（实测 {secondaryRect.Top - primaryRect.Bottom:F2} DIP）");
 
             var expectedVisible = ExpectedVisibleMetricNames(modeName);
             var actualVisible = MetricNames.Where(name => IsEffectivelyVisible(host.Find<FrameworkElement>(name), root)).ToArray();
             Assert.Equal(expectedVisible, actualVisible);
-            Assert.Equal(modeName == "full" ? 3 : 1, primary.Children.OfType<Border>().Count(b => IsEffectivelyVisible(b, root)));
-            Assert.Equal(6, secondary.Children.OfType<Border>().Count(b => IsEffectivelyVisible(b, root)));
+            Assert.Equal(modeName == "full" ? 9 : 7, actualVisible.Length);
+            Assert.Equal(modeName == "full" ? 3 : 1, primary.Children.OfType<FrameworkElement>().Count(child => IsEffectivelyVisible(child, root)));
+            Assert.Equal(6, secondary.Children.OfType<StackPanel>().Count(child => IsEffectivelyVisible(child, root)));
             foreach (var hiddenName in MetricNames.Except(actualVisible))
             {
                 var hidden = host.Find<FrameworkElement>(hiddenName);
-                Assert.False(IsEffectivelyVisible(hidden, root), $"{caseName}: 不可见项 {hiddenName} 不应显示");
-                var hiddenCard = FindAncestor<Border>(hidden);
-                Assert.NotNull(hiddenCard);
-                Assert.Equal(Visibility.Collapsed, hiddenCard!.Visibility);
-                Assert.True(hiddenCard.ActualWidth <= 0.01 && hiddenCard.ActualHeight <= 0.01, $"{caseName}: 不可见项 {hiddenName} 的卡片不应占布局空间");
+                Assert.Equal(Visibility.Collapsed, hidden.Visibility);
+                Assert.True(hidden.ActualWidth <= 0.01 && hidden.ActualHeight <= 0.01, $"{caseName}: 不可见项 {hiddenName} 不应占布局空间，实际 {hidden.ActualWidth:F2}x{hidden.ActualHeight:F2}");
             }
 
+            var palette = ExpectedPalette(theme);
+            var geometry = new List<(string Owner, Rect Layout, Rect Ink)>();
             var itemRects = new Dictionary<string, Rect>();
             foreach (var name in actualVisible)
             {
                 var item = host.Find<StackPanel>(name);
                 var rect = BoundsInRoot(item, root);
                 itemRects[name] = rect;
-                Assert.True(item.ActualWidth > 0 && item.ActualHeight > 0, $"{caseName}: {name} 应有正尺寸");
-                Assert.True(ContainsWidth(rootRect, rect), $"{caseName}: {name} 水平超出客户区 {Fmt(rect)}");
+                Assert.True(item.Visibility == Visibility.Visible, $"{caseName}: {name} 应为 Visible");
+                Assert.True(item.ActualWidth > 0 && item.ActualHeight > 0, $"{caseName}: {name} 应有正的实际尺寸");
+                Assert.True(Contains(rootRect, rect), $"{caseName}: {name} 在客户区外：{Fmt(rect)}");
+                Assert.True(Contains(metricsRect, rect), $"{caseName}: {name} 在指标容器外：{Fmt(rect)}");
                 var ownPanel = name is "MetricDownload" or "MetricUpload" or "MetricTotal" ? primaryRect : secondaryRect;
-                Assert.True(Contains(ownPanel, rect), $"{caseName}: {name} 超出自己的层容器：{Fmt(rect)} / {Fmt(ownPanel)}");
+                Assert.True(Contains(ownPanel, rect), $"{caseName}: {name} 在自己的层容器外：{Fmt(rect)} / {Fmt(ownPanel)}");
 
-                var texts = item.Children.OfType<TextBlock>().ToList();
-                Assert.InRange(texts.Count, 2, 3);
-                foreach (var tb in texts)
+                // 上层整体按内容取宽；下层每项在自己的等宽星号列内（ActualWidth 不含左右各 4 DIP 的 Margin）。
+                if (name is "MetricDownload" or "MetricUpload" or "MetricTotal")
                 {
-                    Assert.True(IsEffectivelyVisible(tb, root), $"{caseName}: {name} 文字应实际可见");
-                    Assert.True(tb.ActualWidth > 0 && tb.ActualHeight > 0, $"{caseName}: {name} 文字应有正尺寸");
+                    var contentDesiredWidth = item.DesiredSize.Width - item.Margin.Left - item.Margin.Right;
+                    Assert.True(Math.Abs(item.ActualWidth - contentDesiredWidth) < 0.05,
+                        $"{caseName}: 上层 {name} 应按内容取宽，ActualWidth={item.ActualWidth:F2}, DesiredContentWidth={contentDesiredWidth:F2}");
+                }
+                else
+                {
+                    var column = (int)item.GetValue(Grid.ColumnProperty);
+                    var columnWidth = secondary.ColumnDefinitions[column].ActualWidth;
+                    Assert.True(Math.Abs(columnWidth - secondary.ActualWidth / 6) < 0.05, $"{caseName}: 第 {column} 列应与其他列等宽，实际 {columnWidth:F2}");
+                    var columnLeft = secondaryRect.Left + secondary.ColumnDefinitions.Take(column).Sum(definition => definition.ActualWidth);
+                    var columnRect = new Rect(columnLeft, secondaryRect.Top, columnWidth, secondaryRect.Height);
+                    Assert.True(Contains(columnRect, rect), $"{caseName}: {name} 应位于自己的第 {column} 列 {Fmt(columnRect)} 内，实际 {Fmt(rect)}");
+                    Assert.True(Math.Abs(item.ActualWidth - (columnWidth - 8.0)) < 0.05, $"{caseName}: {name} 应占满本列扣除左右 4 DIP 边距后的宽度");
+                }
+
+                var expectedTexts = ExpectedMetricTexts(profileName, languageName, modeName, name);
+                var texts = item.Children.OfType<TextBlock>().ToList();
+                Assert.Equal(expectedTexts.Length, texts.Count);
+                for (var index = 0; index < texts.Count; index++)
+                {
+                    var tb = texts[index];
+                    var role = index == 0 ? "label" : index == 1 ? "value" : "detail";
+                    var actualText = ActualText(tb);
+                    Assert.Equal(expectedTexts[index], actualText);
+                    Assert.True(IsEffectivelyVisible(tb, root), $"{caseName}: {name}/{role} 应实际可见");
+                    Assert.True(tb.ActualWidth > 0 && tb.ActualHeight > 0, $"{caseName}: {name}/{role} 应有正的实际文字尺寸");
                     var textRect = BoundsInRoot(tb, root);
-                    Assert.True(Contains(rect, textRect), $"{caseName}: {name} 文字 {Fmt(textRect)} 超出本项 {Fmt(rect)}（'{ActualText(tb)}'）");
+                    Assert.True(Contains(rect, textRect), $"{caseName}: {name}/{role} 文字 {Fmt(textRect)} 超出本项容器 {Fmt(rect)}（'{actualText}'）");
                     Assert.Equal(TextWrapping.Wrap, tb.TextWrapping);
                     Assert.Equal(TextTrimming.None, tb.TextTrimming);
-                    var formatted = FormatText(tb, ActualText(tb));
+                    var expectedFontSize = role == "label" ? 12.0 : role == "detail" ? 11.0 : 20.0;
+                    Assert.Equal(expectedFontSize, tb.FontSize);
+                    Assert.Equal(role == "value" ? FontWeights.Bold : FontWeights.Normal, tb.FontWeight);
+                    var expectedForeground = role == "label" || role == "detail" ? palette.Muted : name switch
+                    {
+                        "MetricDownload" => palette.Download,
+                        "MetricUpload" => palette.Upload,
+                        "MetricTotal" => palette.Success,
+                        "MetricLan" => palette.Success,
+                        "MetricWan" => palette.Warning,
+                        "MetricPacketLoss" => profile.PacketLossLevel == 2 ? palette.Error : profile.PacketLossLevel == 1 ? palette.Warning : palette.Success,
+                        _ => palette.Primary, // Duration / Jitter / Traffic。
+                    };
+                    Assert.Equal(expectedForeground, ColorOf(tb.Foreground));
+
+                    // 真实 WPF 布局完整性：用同一字体/字号/加粗计算整段文字在 ActualWidth 下需要的行高，实际分配高度必须足够。
+                    var formatted = FormatText(tb, actualText);
+                    var naturalWidth = formatted.WidthIncludingTrailingWhitespace;
+                    var singleLineHeight = formatted.Height;
                     formatted.MaxTextWidth = Math.Max(1.0, tb.ActualWidth + 0.05);
-                    Assert.True(tb.ActualHeight + 0.75 >= formatted.Height,
-                        $"{caseName}: {name} 文本高度不足，可能被裁切：actual={tb.ActualHeight:F2}, required={formatted.Height:F2}");
+                    var requiredWrappedHeight = formatted.Height;
+                    Assert.True(tb.ActualHeight + 0.75 >= requiredWrappedHeight,
+                        $"{caseName}: {name}/{role} 文字高度不足，可能被裁切：actual={tb.ActualHeight:F2}, required={requiredWrappedHeight:F2}, '{actualText}'");
+                    var requiredLineCount = Math.Max(1, (int)Math.Round(requiredWrappedHeight / singleLineHeight));
+                    var actualLineCount = ActualLineCount(tb);
+                    // FormattedText 与 TextBlock 的断行位置可能相差一行；实际行数不得少于完整文本所需的最少行数。
+                    Assert.True(actualLineCount >= requiredLineCount,
+                        $"{caseName}: {name}/{role} 实际仅排版 {actualLineCount} 行，但完整文本至少需要 {requiredLineCount} 行（不得裁切/省略）：'{actualText}'");
+                    if (naturalWidth > tb.ActualWidth + 0.05)
+                    {
+                        Assert.True(requiredLineCount >= 2, $"{caseName}: {name}/{role} 自然宽 {naturalWidth:F2} 超过可用 {tb.ActualWidth:F2}，应换行（'{actualText}'）");
+                        Assert.True(tb.ActualHeight > singleLineHeight * 1.5,
+                            $"{caseName}: {name}/{role} 自然宽 {naturalWidth:F2} 超过可用 {tb.ActualWidth:F2}，应在本项内换行（'{actualText}'）");
+                    }
+
+                    Rect ink = InkBoundsInRoot(tb, root);
+                    geometry.Add(($"{name}/{role}", textRect, ink));
                 }
             }
 
-            AssertNoPairwiseOverlap(itemRects, $"{caseName}: 指标项");
+            // 九项（或单模式七项）容器两两不相交；所有实际文字布局矩形、字形墨迹边界也两两不相交。
+            AssertNoPairwiseOverlap(itemRects.Select(pair => (pair.Key, pair.Value, pair.Value)).ToList(), $"{caseName}: 指标项");
+            var nonEmptyInk = geometry.Where(entry => !entry.Ink.IsEmpty && entry.Ink.Width > 0 && entry.Ink.Height > 0).ToList();
+            Assert.True(nonEmptyInk.Count >= geometry.Count - 0, $"{caseName}: 应能取得真实字形边界，实际仅 {nonEmptyInk.Count}/{geometry.Count} 个非空");
+            AssertNoPairwiseOverlap(geometry, $"{caseName}: 实际文字/字形");
+            foreach (var entry in geometry)
+            {
+                Assert.True(Contains(rootRect, entry.Layout), $"{caseName}: 文字布局矩形 {entry.Owner} 超出客户区");
+                Assert.True(Contains(Inflate(rootRect, 1.0), entry.Ink), $"{caseName}: 字形墨迹 {entry.Owner} 超出客户区：{Fmt(entry.Ink)}");
+            }
+
+            // 上层：三/单可见项按内容宽排布并整体居中。普通、阈值、Gbps、长值在 1000 宽下都放得下三项整项；
+            // 整项溢出换行由下方专门的真实布局用例覆盖。
+            var upper = primary.Children.OfType<StackPanel>().Where(child => IsEffectivelyVisible(child, root)).ToList();
+            var upperRects = upper.Select(item => itemRects[(string)item.Name]).ToList();
+            var metricsCenter = metricsRect.Left + metricsRect.Width / 2;
+            var primaryCenter = primaryRect.Left + primaryRect.Width / 2;
+            Assert.True(Math.Abs(primaryCenter - metricsCenter) <= 0.51,
+                $"{caseName}: 上层整体应居中，primaryCenter={primaryCenter:F2}, metricsCenter={metricsCenter:F2}");
+            if (upper.Count == 3)
+            {
+                Assert.True(upperRects.Max(rect => rect.Top) - upperRects.Min(rect => rect.Top) <= 0.05,
+                    $"{caseName}: normal/threshold/Gbps/long 的三项上层速率在支持的最小宽度下应同一行完整显示");
+                for (var index = 1; index < upperRects.Count; index++)
+                {
+                    Assert.True(upperRects[index].Left > upperRects[index - 1].Right, $"{caseName}: 上层速率顺序应为下载、上传、总速率，从左到右且不相交");
+                }
+            }
+            else
+            {
+                Assert.Single(upper);
+                Assert.True(Math.Abs(upperRects[0].Left + upperRects[0].Width / 2 - metricsCenter) <= 0.51,
+                    $"{caseName}: 单下载/单上传时唯一保留的速率项应居中，项中心={(upperRects[0].Left + upperRects[0].Right) / 2:F2}, metricsCenter={metricsCenter:F2}");
+            }
+
+            // 图表：两张图表卡与两个真实 CartesianChart 控件都必须有可用高度。最低窗口的硬门槛不因场景/主题/语言放宽。
+            var chartGrid = host.Find<Grid>("ChartGrid");
+            var chartRect = BoundsInRoot(chartGrid, root);
+            Assert.True(Contains(rootRect, chartRect), $"{caseName}: ChartGrid 应在客户区内");
+            Assert.True(chartGrid.ActualHeight >= 150.0, $"{caseName}: ChartGrid 高度应 ≥150 DIP，实际 {chartGrid.ActualHeight:F2}");
+            var chartCards = chartGrid.Children.OfType<Border>().ToList();
+            Assert.Equal(2, chartCards.Count);
+            for (var index = 0; index < chartCards.Count; index++)
+            {
+                var card = chartCards[index];
+                var chart = Assert.Single(FindVisualChildren<CartesianChart>(card));
+                Assert.True(card.ActualHeight > 0 && Math.Abs(card.ActualHeight - chartGrid.ActualHeight) < 0.05, $"{caseName}: 图表卡 {index} 高度应等于 ChartGrid，实际 {card.ActualHeight:F2}");
+                Assert.True(chart.ActualHeight >= 100.0, $"{caseName}: 图表控件 {index} 实际高度应 ≥100 DIP，实际 {chart.ActualHeight:F2}");
+                Assert.True(chart.ActualWidth > 0, $"{caseName}: 图表控件 {index} 应有正宽度");
+                Assert.True(Contains(rootRect, BoundsInRoot(chart, root)), $"{caseName}: 图表控件 {index} 应在客户区内");
+            }
+
+            // 取消按钮与活跃线程徽标必须完整位于客户区（不只是可命中点/剪裁后的一角）。
+            var cancel = Assert.Single(FindVisualChildren<Button>(root), button => ReferenceEquals(button.Command, host.Stub.CancelTestCommand));
+            var cancelRect = BoundsInRoot(cancel, root);
+            Assert.True(cancel.IsEnabled && cancel.ActualWidth > 0 && cancel.ActualHeight > 0);
+            Assert.True(Contains(rootRect, cancelRect), $"{caseName}: 取消按钮 {Fmt(cancelRect)} 应完整在客户区 {Fmt(rootRect)} 内");
+            var actionRow = Assert.IsType<StackPanel>(cancel.Parent);
+            var badge = Assert.Single(actionRow.Children.OfType<Border>());
+            var badgeRect = BoundsInRoot(badge, root);
+            Assert.True(badge.ActualWidth > 0 && badge.ActualHeight > 0);
+            Assert.True(Contains(rootRect, badgeRect), $"{caseName}: 线程徽标 {Fmt(badgeRect)} 应完整在客户区 {Fmt(rootRect)} 内");
+            var badgeLabel = Assert.Single(FindVisualChildren<TextBlock>(badge));
+            Assert.Contains(languageName == "zh-CN" ? "活跃线程" : "Active Threads", ActualText(badgeLabel));
+            Assert.Contains("8", ActualText(badgeLabel));
+            Assert.True(Contains(rootRect, BoundsInRoot(badgeLabel, root)), $"{caseName}: 线程徽标文字应在客户区内");
         });
     }
 
-    [Theory]
-    [InlineData(1180, 800, "dark")]
-    [InlineData(1000, 640, "dark")]
-    [InlineData(1000, 640, "light")]
-    public void Idle_dashboard_hero_cards_fit_without_overlap(double width, double height, string themeName)
+    [Fact]
+    public void Overflowing_primary_rates_wrap_as_whole_content_sized_items_with_the_block_still_centered()
     {
-        var theme = MetricsThemes.Single(pair => pair.Name == themeName).Theme;
+        // 辅助压力：真实窗口最小支持宽度是 1000；这里把同一份生产根布局放进更窄的 720 DIP 内存宿主，
+        // 仅用于验证 WrapPanel 在“整项放不下”时的换行行为，不声称是受支持的窗口尺寸。
+        const double forcedWidth = 720, height = 720;
         _wpf.Run(() =>
         {
-            using var host = new MetricsPreviewHost(_wpf.Application, width, height, theme, "zh-CN", MetricsPreviewProfiles[0], "full", idle: true);
+            var profile = MetricsPreviewProfiles.Single(candidate => candidate.Name == "normal");
+            using var host = new MetricsPreviewHost(_wpf.Application, forcedWidth, height, ThemeMode.Dark, "zh-CN", profile, "full");
             var root = host.Root;
-            var rootRect = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
-            var heroStyle = Assert.IsType<Style>(_wpf.Application.TryFindResource("HeroTileButtonStyle"));
-            var heroButtons = FindVisualDescendants<Button>(root).Where(button => ReferenceEquals(button.Style, heroStyle) && IsEffectivelyVisible(button, root)).ToList();
-            Assert.Equal(3, heroButtons.Count);
-            var heroRects = heroButtons.Select(button => BoundsInRoot(button, root)).ToList();
-            Assert.True(heroRects.Max(r => r.Width) - heroRects.Min(r => r.Width) < 0.25, $"主操作按钮应等宽：{string.Join(",", heroRects.Select(r => r.Width.ToString("F2")))}");
-            Assert.True(Contains(rootRect, heroRects[0]), $"第 1 个主操作按钮超出客户区：{Fmt(heroRects[0])}");
-            Assert.True(heroRects[0].Right <= heroRects[1].Left + 0.05 && heroRects[1].Right <= heroRects[2].Left + 0.05, "三个主操作按钮不应重叠");
-            foreach (var rect in heroRects.Skip(1))
-                Assert.True(Contains(rootRect, rect), $"主操作按钮超出客户区：{Fmt(rect)}");
+            var metrics = host.Find<StackPanel>("MetricsPanel");
+            var primary = host.Find<WrapPanel>("PrimaryMetricsPanel");
+            var metricsRect = BoundsInRoot(metrics, root);
+            var primaryRect = BoundsInRoot(primary, root);
+            Assert.True(Contains(metricsRect, primaryRect), "换行后的上层指标组仍应在指标容器内");
+            Assert.True(Math.Abs(primaryRect.Left + primaryRect.Width / 2 - (metricsRect.Left + metricsRect.Width / 2)) <= 0.51,
+                "上层指标组整体应保持水平居中");
 
-            var checkBoxes = FindVisualDescendants<CheckBox>(root).Where(box => IsEffectivelyVisible(box, root)).ToList();
-            Assert.NotEmpty(checkBoxes);
-            foreach (var box in checkBoxes)
-                Assert.True(ContainsWidth(rootRect, BoundsInRoot(box, root)), "网卡复选框不应超出窗口水平范围");
+            var items = primary.Children.OfType<StackPanel>().Where(item => IsEffectivelyVisible(item, root)).ToList();
+            Assert.Equal(new[] { "MetricDownload", "MetricUpload", "MetricTotal" }, items.Select(item => item.Name).ToArray());
+            var rects = items.Select(item => BoundsInRoot(item, root)).ToList();
+            var rowTops = rects.Select(rect => Math.Round(rect.Top, 1)).Distinct().ToList();
+            Assert.True(rowTops.Count >= 2, $"720 DIP 宿主中三项正常速率应至少换成两行，实际行顶部：{string.Join(", ", rowTops)}");
+            for (var index = 0; index < items.Count; index++)
+            {
+                var item = items[index];
+                var rect = rects[index];
+                Assert.True(Contains(primaryRect, rect), $"{item.Name} 换行后仍应完整在上层容器内");
+                var contentDesiredWidth = item.DesiredSize.Width - item.Margin.Left - item.Margin.Right;
+                Assert.True(Math.Abs(item.ActualWidth - contentDesiredWidth) < 0.05,
+                    $"{item.Name} 应按整项内容取宽，不因换行被拉伸/截断：Actual={item.ActualWidth:F2}, DesiredContent={contentDesiredWidth:F2}");
+                Assert.True(item.ActualHeight < 50.0, $"{item.Name} 应作为整项换行，项内数值不应被拆开换行（ActualHeight={item.ActualHeight:F2}）");
+                var value = item.Children.OfType<TextBlock>().ElementAt(1);
+                var singleLine = FormatText(value, ActualText(value));
+                Assert.True(value.ActualHeight <= singleLine.Height * 1.05 + 0.05, $"{item.Name} 的完整速率数值应保持单行，实际高度 {value.ActualHeight:F2}");
+                Assert.True(Math.Abs(value.ActualWidth - value.DesiredSize.Width) < 0.05, $"{item.Name} 的数值应按自身内容取宽");
+            }
+            AssertNoPairwiseOverlap(items.Select((item, index) => ((string)item.Name, rects[index], rects[index])).ToList(), "强制窄宿主上层整项");
+            // 同一行的项应自左向右且不相交；下一行必须从更靠下的 Top 开始（整项换行）。
+            Assert.True(rects[1].Top > rects[0].Bottom || rects[1].Top > rects[0].Top + 0.1 || rects[1].Left > rects[0].Right,
+                "前两项应同行相邻或已整项换到下一行，而不是互相覆盖");
+            Assert.True(rects.Max(rect => rect.Bottom) > rects.Min(rect => rect.Top) + rects.Min(rect => rect.Height) * 1.5,
+                "至少有一个整项应换到下一行");
         });
     }
 
-    private static string[] ExpectedVisibleMetricNames(string mode) => mode switch
-    {
-        "download" => new[] { "MetricDownload", "MetricDuration", "MetricLan", "MetricJitter", "MetricWan", "MetricPacketLoss", "MetricTraffic" },
-        "upload" => new[] { "MetricUpload", "MetricDuration", "MetricLan", "MetricJitter", "MetricWan", "MetricPacketLoss", "MetricTraffic" },
-        _ => MetricNames,
-    };
-
-    private static T? FindAncestor<T>(DependencyObject element) where T : DependencyObject
-    {
-        var current = VisualTreeHelper.GetParent(element) ?? LogicalTreeHelper.GetParent(element);
-        while (current is not null)
+    private static string[] ExpectedVisibleMetricNames(string mode)
+        => MetricNames.Where(name => mode switch
         {
-            if (current is T typed) return typed;
-            current = VisualTreeHelper.GetParent(current) ?? LogicalTreeHelper.GetParent(current);
-        }
-        return null;
+            "download" => name != "MetricUpload" && name != "MetricTotal",
+            "upload" => name != "MetricDownload" && name != "MetricTotal",
+            _ => true,
+        }).ToArray();
+
+    private static string[] ExpectedMetricTexts(string profile, string language, string mode, string name)
+    {
+        var isEn = language == "en-US";
+        var labels = isEn ? EnMetricLabels : ZhMetricLabels;
+        var (down, up, total, duration, lan, jitter, wan, loss, traffic) = profile switch
+        {
+            "normal" => ("▼ 286.40 Mbps", "▲ 42.70 Mbps", "⇅ 329.10 Mbps", "12.3 s", "23 ms", "2 ms", "32 ms", "0.0%", "18.0 MB"),
+            "threshold" => ("▼ 1.00 Gbps", "▲ 999.94 Mbps", "⇅ 2.00 Gbps", "12.3 s", "23 ms", "2 ms", "32 ms", "0.0%", "18.0 MB"),
+            "gbps" => ("▼ 100.00 Gbps", "▲ 1000.00 Gbps", "⇅ 1100.00 Gbps", "12.3 s", "23 ms", "2 ms", "32 ms", "0.0%", "18.0 MB"),
+            "long" => ("▼ 286.40 Mbps", "▲ 42.70 Mbps", "⇅ 329.10 Mbps", "5999 min 59 s", "1234567 ms", "7654321 ms", "9876543 ms", "12.3%", "8982.66 TB"),
+            _ => throw new ArgumentOutOfRangeException(nameof(profile)),
+        };
+        var lossProfile = MetricsPreviewProfiles.Single(candidate => candidate.Name == profile);
+        var detail = (isEn ? "Recv " : "收 ") + lossProfile.LossReceived + "/" + lossProfile.LossSent;
+        return name switch
+        {
+            "MetricDownload" => new[] { labels[name], down },
+            "MetricUpload" => new[] { labels[name], up },
+            "MetricTotal" => new[] { labels[name], total },
+            "MetricDuration" => new[] { labels[name], duration },
+            "MetricLan" => new[] { labels[name], lan },
+            "MetricJitter" => new[] { labels[name], jitter },
+            "MetricWan" => new[] { labels[name], wan },
+            "MetricPacketLoss" => new[] { labels[name], loss, detail },
+            "MetricTraffic" => new[] { labels[name], traffic },
+            _ => throw new ArgumentOutOfRangeException(nameof(name)),
+        };
+    }
+
+    private static (Color Primary, Color Muted, Color Success, Color Warning, Color Error, Color Download, Color Upload) ExpectedPalette(ThemeMode theme)
+        => theme == ThemeMode.Dark
+            ? (Color.FromRgb(0xF5, 0xF5, 0xF7), Color.FromRgb(0x8E, 0x8E, 0x93), Color.FromRgb(0x34, 0xC7, 0x59),
+               Color.FromRgb(0xFF, 0xD6, 0x0A), Color.FromRgb(0xFF, 0x45, 0x3A), Color.FromRgb(0x4C, 0xC2, 0xFF), Color.FromRgb(0xFF, 0x7A, 0xC3))
+            : (Color.FromRgb(0x1A, 0x1A, 0x1E), Color.FromRgb(0x8E, 0x8E, 0x93), Color.FromRgb(0x24, 0x8A, 0x3D),
+               Color.FromRgb(0xB5, 0x89, 0x00), Color.FromRgb(0xD7, 0x00, 0x15), Color.FromRgb(0x00, 0x78, 0xD4), Color.FromRgb(0xD6, 0x33, 0x84));
+
+    private static string ActualText(TextBlock tb) => new TextRange(tb.ContentStart, tb.ContentEnd).Text;
+
+    /// <summary>
+    /// WPF TextBlock 没有公开的 IsTextTrimmed；这里读取其真实排版结果 LineCount（TextLine.IsTruncated 的上层计数），
+    /// 并与 TextTrimming=None、FormattedText 所需完整行数/高度交叉验证，检测裁切或省略。
+    /// </summary>
+    private static int ActualLineCount(TextBlock tb)
+    {
+        var property = typeof(TextBlock).GetProperty("LineCount", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(property);
+        return Assert.IsType<int>(property!.GetValue(tb));
+    }
+
+    private static FormattedText FormatText(TextBlock tb, string text)
+    {
+        var typeface = new Typeface(tb.FontFamily, tb.FontStyle, tb.FontWeight, tb.FontStretch);
+        return new FormattedText(text, CultureInfo.GetCultureInfo("en-US"), FlowDirection.LeftToRight, typeface, tb.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(tb).PixelsPerDip);
     }
 
     private static bool IsEffectivelyVisible(FrameworkElement element, FrameworkElement root)
     {
-        DependencyObject? current = element;
-        while (current is not null)
+        for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current) ?? (current as FrameworkElement)?.Parent)
         {
             if (current is UIElement ui && ui.Visibility != Visibility.Visible) return false;
             if (ReferenceEquals(current, root)) return true;
-            current = VisualTreeHelper.GetParent(current) ?? LogicalTreeHelper.GetParent(current);
         }
-        return element.IsVisible;
+        return false;
     }
 
     private static Rect BoundsInRoot(FrameworkElement element, FrameworkElement root)
     {
         if (element.ActualWidth <= 0 || element.ActualHeight <= 0) return Rect.Empty;
-        return element.TransformToAncestor(root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+        GeneralTransform transform = element.TransformToAncestor(root);
+        return transform.TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
     }
 
-    private static FormattedText FormatText(TextBlock text, string actualText)
+    private static Rect InkBoundsInRoot(TextBlock text, FrameworkElement root)
     {
-        var dpi = VisualTreeHelper.GetDpi(text);
-        return new FormattedText(
-            actualText,
-            System.Globalization.CultureInfo.GetCultureInfo("zh-CN"),
-            text.FlowDirection,
-            new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch),
-            text.FontSize,
-            Brushes.Black,
-            dpi.PixelsPerDip);
-    }
-
-    private static string ActualText(TextBlock text)
-    {
-        if (!string.IsNullOrEmpty(text.Text)) return text.Text;
-        return text.Inlines.OfType<System.Windows.Documents.Run>().Aggregate(string.Empty, (current, run) => current + run.Text);
+        Rect ink = VisualTreeHelper.GetDescendantBounds(text);
+        if (ink.IsEmpty || ink.Width <= 0 || ink.Height <= 0) return Rect.Empty;
+        return text.TransformToAncestor(root).TransformBounds(ink);
     }
 
     private static bool Contains(Rect outer, Rect inner)
         => !inner.IsEmpty && inner.Left >= outer.Left - 0.05 && inner.Top >= outer.Top - 0.05 && inner.Right <= outer.Right + 0.05 && inner.Bottom <= outer.Bottom + 0.05;
 
-    private static bool ContainsWidth(Rect outer, Rect inner)
-        => !inner.IsEmpty && inner.Left >= outer.Left - 0.05 && inner.Right <= outer.Right + 0.05;
+    private static Rect Inflate(Rect rect, double amount) => new(rect.Left - amount, rect.Top - amount, rect.Width + amount * 2, rect.Height + amount * 2);
 
-    private static void AssertNoPairwiseOverlap(IReadOnlyDictionary<string, Rect> geometry, string context)
+    private static void AssertNoPairwiseOverlap(List<(string Owner, Rect Layout, Rect Ink)> geometry, string context)
     {
-        var entries = geometry.ToList();
-        for (var first = 0; first < entries.Count; first++)
-            for (var second = first + 1; second < entries.Count; second++)
+        for (var first = 0; first < geometry.Count; first++)
+            for (var second = first + 1; second < geometry.Count; second++)
             {
-                var a = entries[first].Value;
-                var b = entries[second].Value;
-                if (a.IsEmpty || b.IsEmpty) continue;
-                var overlapWidth = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
-                var overlapHeight = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top);
-                Assert.False(overlapWidth > 0.05 && overlapHeight > 0.05,
-                    $"{context}: {entries[first].Key} 与 {entries[second].Key} 重叠 {overlapWidth:F2}x{overlapHeight:F2}");
+                foreach (var (kind, selector) in new (string Kind, Func<(string Owner, Rect Layout, Rect Ink), Rect> Select)[]
+                         {
+                             ("布局矩形", entry => entry.Layout),
+                             ("字形墨迹", entry => entry.Ink),
+                         })
+                {
+                    var a = selector(geometry[first]);
+                    var b = selector(geometry[second]);
+                    if (a.IsEmpty || b.IsEmpty) continue;
+                    var overlapWidth = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
+                    var overlapHeight = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top);
+                    Assert.False(overlapWidth > 0.05 && overlapHeight > 0.05,
+                        $"{context}: {geometry[first].Owner} 与 {geometry[second].Owner} 的{kind}相交 {overlapWidth:F2}x{overlapHeight:F2}：{Fmt(a)} vs {Fmt(b)}");
+                }
             }
     }
 
     private static string Fmt(Rect rect) => rect.IsEmpty ? "<empty>" : $"({rect.Left:F2},{rect.Top:F2}) {rect.Width:F2}x{rect.Height:F2}";
 
-    private static IEnumerable<T> FindVisualDescendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        var count = VisualTreeHelper.GetChildrenCount(root);
-        for (var index = 0; index < count; index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            if (child is T typed) yield return typed;
-            foreach (var descendant in FindVisualDescendants<T>(child)) yield return descendant;
-        }
-    }
 }
 
 internal sealed record MetricsPreviewProfile(
@@ -280,7 +469,7 @@ internal sealed record MetricsPreviewProfile(
 
 /// <summary>
 /// 仅布局用的生产 MainWindow 宿主：真实构造 MainWindow 后立即脱离 Window，不 Show、无 HWND、无托盘注册；
-/// 关闭时仅清除构造函数注册的本地订阅，并移除临时语言字典、恢复 Dark。
+/// 关闭时仅清理由 MainWindow 构造函数注册的本地订阅/临时图标句柄，并按引用移除临时语言字典、恢复 Dark。
 /// </summary>
 internal sealed class MetricsPreviewHost : IDisposable
 {
@@ -293,7 +482,7 @@ internal sealed class MetricsPreviewHost : IDisposable
     public Border Host { get; }
     public MetricsPreviewStub Stub { get; }
 
-    public MetricsPreviewHost(Application application, double width, double height, ThemeMode theme, string language, MetricsPreviewProfile profile, string mode, bool idle = false)
+    public MetricsPreviewHost(Application application, double width, double height, ThemeMode theme, string language, MetricsPreviewProfile profile, string mode)
     {
         _application = application;
         ThemeService.Apply(theme);
@@ -303,7 +492,9 @@ internal sealed class MetricsPreviewHost : IDisposable
         };
         application.Resources.MergedDictionaries.Insert(0, _languageDictionary);
 
-        Stub = new MetricsPreviewStub(profile, mode, language) { IsTesting = !idle };
+        Stub = new MetricsPreviewStub(profile, mode, language);
+        // MainWindow.xaml 的 Icon="/Resources/app.png" 按 WPF 入口程序集解析。真实产品入口是 NetSpeedTest.exe（资源在 NetSpeedTest 程序集），
+        // 这里测试入口是 testhost；仅把 WPF 的资源程序集指向已加载的生产程序集，不触碰产品 XAML/资源。
         Assert.Same(typeof(MainWindow).Assembly, Application.ResourceAssembly);
         Window = new MainWindow { DataContext = Stub };
         Root = Assert.IsAssignableFrom<FrameworkElement>(Window.Content);
@@ -335,6 +526,7 @@ internal sealed class MetricsPreviewHost : IDisposable
         _disposed = true;
         try
         {
+            // MainWindow.OnClosing 正常会 e.Cancel=true 并 Hide() 驻留托盘；测试窗口从未显示，只把私有标志置真以触发正常 Closed 清理。
             var flag = typeof(MainWindow).GetField("_isReallyClosing", BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.NotNull(flag);
             flag!.SetValue(Window, true);
@@ -349,14 +541,6 @@ internal sealed class MetricsPreviewHost : IDisposable
     }
 }
 
-internal sealed class AdapterPreviewItem
-{
-    public string Name { get; set; } = "以太网";
-    public string KindText { get; set; } = "Ethernet";
-    public string IPAddress { get; set; } = "192.168.1.2";
-    public bool IsSelected { get; set; } = true;
-}
-
 internal sealed class MetricsPreviewCommand : System.Windows.Input.ICommand
 {
     public event EventHandler? CanExecuteChanged { add { } remove { } }
@@ -364,7 +548,7 @@ internal sealed class MetricsPreviewCommand : System.Windows.Input.ICommand
     public void Execute(object? parameter) { }
 }
 
-/// <summary>纯内存、只读绑定源；命令为空操作，不启动测速、不访问服务或文件。</summary>
+/// <summary>纯内存、只读绑定源；命令是空操作，不启动测速、不访问任何服务或文件。</summary>
 internal sealed class MetricsPreviewStub
 {
     public MetricsPreviewStub(MetricsPreviewProfile profile, string mode, string language)
@@ -385,11 +569,11 @@ internal sealed class MetricsPreviewStub
         SelectedChartAdapter = ChartAdapterOptions[0];
         DownloadChartSeries = new ObservableCollection<ISeries>
         {
-            new LineSeries<double> { Values = new double[] { 185, 214, 246, 272, 286.4 }, Stroke = new SolidColorPaint(new SKColor(0x38, 0xBD, 0xF8), 2), Fill = null, GeometrySize = 0 }
+            new LineSeries<double> { Values = new double[] { 185, 214, 246, 272, 286.4 }, Stroke = new SolidColorPaint(new SKColor(0x4C, 0xC2, 0xFF), 2), Fill = null, GeometrySize = 0 }
         };
         UploadChartSeries = new ObservableCollection<ISeries>
         {
-            new LineSeries<double> { Values = new double[] { 22, 29, 34, 39, 42.7 }, Stroke = new SolidColorPaint(new SKColor(0xC0, 0x84, 0xFC), 2), Fill = null, GeometrySize = 0 }
+            new LineSeries<double> { Values = new double[] { 22, 29, 34, 39, 42.7 }, Stroke = new SolidColorPaint(new SKColor(0xD6, 0x33, 0x84), 2), Fill = null, GeometrySize = 0 }
         };
         XAxes = new[] { new Axis { TextSize = 10, LabelsPaint = new SolidColorPaint(new SKColor(160, 160, 160)) } };
         YAxes = new[] { new Axis { TextSize = 10, LabelsPaint = new SolidColorPaint(new SKColor(160, 160, 160)) } };
@@ -400,7 +584,7 @@ internal sealed class MetricsPreviewStub
     public ObservableCollection<object> Profiles { get; } = new();
     public object? SelectedProfile { get; set; }
     public object? CurrentPage => null;
-    public ObservableCollection<object> AdapterSelectionItems { get; } = new() { new AdapterPreviewItem() };
+    public ObservableCollection<object> AdapterSelectionItems { get; } = new();
     public bool HasRecentResult { get; set; } = false;
     public double? RecentDownloadMbps => null;
     public double? RecentUploadMbps => null;
@@ -441,6 +625,5 @@ internal sealed class MetricsPreviewStub
     public MetricsPreviewCommand OpenWebServerCommand { get; } = new();
     public MetricsPreviewCommand OpenMoreCommand { get; } = new();
     public MetricsPreviewCommand OpenEulaCommand { get; } = new();
-    public MetricsPreviewCommand OpenLicensesCommand { get; } = new();
     public MetricsPreviewCommand OpenAboutCommand { get; } = new();
 }
