@@ -22,6 +22,42 @@ public sealed class TrafficAccountingTests
         }
     }
 
+    private sealed class BusyCounters : NetworkInfoService
+    {
+        private long _bytes;
+        public override (long Received, long Sent)? GetCurrentBytes(string adapterId)
+        {
+            var next = Interlocked.Add(ref _bytes, 1_000_000);
+            return (next, next);
+        }
+    }
+
+    [Theory]
+    [InlineData(TestMode.Download)]
+    [InlineData(TestMode.Upload)]
+    [InlineData(TestMode.Full)]
+    public async Task Background_traffic_is_absent_from_every_live_sample_of_an_unreachable_card(TestMode mode)
+    {
+        using var client = new HttpClient(new OneResponse(false, false));
+        var service = new SpeedTestService(client, new BusyCounters(), new SpeedTestOptions
+        {
+            AdaptiveThreadsEnabled = false, ThreadRampUpMs = 0, TestTimeoutSec = 1,
+            NicPollIntervalMs = 100, AverageDelaySec = 0
+        });
+        var samples = new List<double>();
+        var result = await service.RunFullTestAsync(mode == TestMode.Upload ? [] : [Url],
+            mode == TestMode.Download ? [] : [Url], 2, [new() { Id = "failed" }], "test",
+            onDownloadProgress: (_, rate, _) => samples.Add(rate),
+            onUploadProgress: (_, rate, _) => samples.Add(rate),
+            onAdapterRates: (_, down, up) => samples.Add(down + up),
+            onAverageTotal: samples.Add, client: client).WaitAsync(TimeSpan.FromSeconds(15));
+
+        Assert.NotNull(result.ErrorMessage);
+        Assert.True(result.TotalBytes > 0);
+        Assert.True(samples.Count >= 4);
+        Assert.All(samples, rate => Assert.Equal(0, rate));
+    }
+
     // 每个方向只成功一次，之后等待测速预算耗尽。所有请求都在内存里完成。
     private sealed class OneResponse(bool validDownload = true, bool validUpload = true) : HttpMessageHandler
     {
@@ -91,7 +127,12 @@ public sealed class TrafficAccountingTests
             AdaptiveThreadsEnabled = false, ThreadRampUpMs = 0, TestTimeoutSec = 1,
             NicPollIntervalMs = 60000, AverageDelaySec = 0
         });
+        double downloadRate = -1, uploadRate = -1, liveAverage = -1, adapterDownload = -1, adapterUpload = -1;
         var result = await service.RunFullTestAsync([Url], [Url], 2, [new() { Id = "test-card" }], "test",
+            onDownloadProgress: (_, rate, _) => downloadRate = rate,
+            onUploadProgress: (_, rate, _) => uploadRate = rate,
+            onAdapterRates: (_, down, up) => (adapterDownload, adapterUpload) = (down, up),
+            onAverageTotal: average => liveAverage = average,
             onActiveThreadCount: n => { if (n == 0) counters.Drained = true; }, client: client)
             .WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal("test-card", result.NetworkAdapterId);
@@ -99,7 +140,13 @@ public sealed class TrafficAccountingTests
         Assert.Equal(ul, result.UploadMbps.HasValue);
         Assert.Equal(dl || ul, result.ErrorMessage == null);
         Assert.Collection(result.UrlDetails, d => Assert.Equal(!dl, d.IsFailed), u => Assert.Equal(!ul, u.IsFailed));
+        // 保留网卡累计字节的独立口径，但不可将未传输有效数据的网卡计入曲线和合计均速。
         Assert.Equal(150000, result.TotalBytes);
+        Assert.Equal(result.DownloadMbps ?? 0, downloadRate, 6);
+        Assert.Equal(result.UploadMbps ?? 0, uploadRate, 6);
+        Assert.Equal(downloadRate, adapterDownload, 6);
+        Assert.Equal(uploadRate, adapterUpload, 6);
+        Assert.Equal(downloadRate + uploadRate, liveAverage, 6);
         Assert.Equal((result.DownloadMbps ?? 0) + (result.UploadMbps ?? 0), result.PeakMbps, 6);
     }
 

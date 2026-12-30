@@ -47,6 +47,7 @@ public partial class SpeedTestService
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(requestCt);
                     timeout.CancelAfter(TimeSpan.FromSeconds(15));
                     await SendUploadAsync(http, url, _payload, timeout.Token);
+                    traffic.RecordAcceptedUpload();
                     _balancer.ReportSuccess(url, 0, 0);
                     return;
                 }

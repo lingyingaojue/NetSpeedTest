@@ -20,6 +20,9 @@ public partial class SpeedTestService
         private long _downloaded;
         public long Downloaded => Interlocked.Read(ref _downloaded);
         public void RecordDownload(int count) => Interlocked.Add(ref _downloaded, count);
+        private int _uploadAccepted;
+        public void RecordAcceptedUpload() => Volatile.Write(ref _uploadAccepted, 1);
+        public bool HasAcceptedUpload => Volatile.Read(ref _uploadAccepted) != 0;
         public long Received, Sent;
         public long TotalBytes => Received + Sent;
         public bool HasCounterSample { get; set; }
@@ -302,6 +305,11 @@ public partial class SpeedTestService
                     var final = stop.IsCancellationRequested;
                     var e = overall.Elapsed.TotalSeconds;
                     var interval = e - lastTime;
+                    // 同一底层线路可能同时出现在物理和虚拟网卡上。未经有效下载或服务端
+                    // 确认的上传不能贡献速率，否则握手、错误页和后台流量会抬高合计曲线。
+                    var downloaded = st.Downloaded;
+                    var hasDownload = downloaded > 0;
+                    var hasUpload = st.HasAcceptedUpload;
                     long received = 0, sent = 0;
                     foreach (var adapter in adapters)
                     {
@@ -314,22 +322,25 @@ public partial class SpeedTestService
                             var tx = Math.Max(0, current.Sent - prior.Sent);
                             received += rx;
                             sent += tx;
-                            adapterRates?.Invoke(adapter.Name, Mbps(rx, interval), Mbps(tx, interval));
+                            adapterRates?.Invoke(adapter.Name,
+                                hasDownload ? Mbps(rx, interval) : 0, hasUpload ? Mbps(tx, interval) : 0);
                         }
                         previous[adapter.Id] = current;
                     }
                     st.Received += received;
                     st.Sent += sent;
-                    var downloaded = st.Downloaded;
                     if (!final && !st.AverageStart.HasValue && e >= _options.AverageDelaySec) st.StartAverage(e);
 
-                    var (downloadRate, uploadRate) = window.Add(e, interval, received, sent);
+                    var (downloadRate, uploadRate) = window.Add(e, interval,
+                        hasDownload ? received : 0, hasUpload ? sent : 0);
                     totalBytes?.Invoke(st.TotalBytes);
                     download?.Invoke(e, downloadRate, downloaded);
                     upload?.Invoke(e, uploadRate, st.Sent);
                     if (st.HasCounterSample && (final || st.AverageStart is double start && e > start))
                     {
                         var (dl, ul) = st.AverageRates(e);
+                        if (!hasDownload) dl = 0;
+                        if (!hasUpload) ul = 0;
                         if (mode != TestMode.Upload) averageDownload?.Invoke(dl);
                         if (mode != TestMode.Download) averageUpload?.Invoke(ul);
                         var average = ModeRate(mode, dl, ul);
