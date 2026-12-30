@@ -8,6 +8,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Threading;
 
 namespace NetSpeedTest.ViewModels;
 
@@ -18,10 +19,13 @@ public partial class HistoryViewModel : ObservableObject
 {
     private readonly DataService _dataService;
     private const int PageSize = 20;
-    private int _currentPage = 1;
-    private int _totalCount;
-    private bool _totalCountLoaded;
-    private Task<int>? _totalCountTask;
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
+    private int _refreshQueued;
+    private bool _refreshAfterLoad;
+
+    [ObservableProperty]
+    private bool _hasHistory;
+
     private int _statsVersion;
 
     // ==================== 可绑定属性 ====================
@@ -89,84 +93,71 @@ public partial class HistoryViewModel : ObservableObject
     public HistoryViewModel(DataService dataService)
     {
         _dataService = dataService;
-        _ = LoadInitialAsync();
+        // DataService 是单例，离开的历史页须能被回收。
+        WeakEventManager<DataService, EventArgs>.AddHandler(dataService, nameof(DataService.HistoryChanged), OnHistoryChanged);
+        _ = LoadPageAsync(1, loadStatsAfter: true);
     }
 
     // ==================== 数据加载 ====================
 
-    private async Task LoadInitialAsync()
+    private void OnHistoryChanged(object? sender, EventArgs e)
     {
-        await LoadPageAsync(1, loadStatsAfter: true);
+        if (_dispatcher.HasShutdownStarted || Interlocked.Exchange(ref _refreshQueued, 1) != 0) return;
+        _dispatcher.InvokeAsync(() =>
+        {
+            Interlocked.Exchange(ref _refreshQueued, 0);
+            if (IsLoading) _refreshAfterLoad = true;
+            else _ = LoadPageAsync(PageNumber, loadStatsAfter: true);
+        }, DispatcherPriority.Background);
     }
 
     private async Task LoadPageAsync(int page, bool loadStatsAfter)
     {
         if (IsLoading) return;
-
         IsLoading = true;
-        CanGoPrevious = false;
-        CanGoNext = false;
-        var statsAfter = false;
-
+        CanGoPrevious = CanGoNext = false;
         try
         {
-            var recordsTask = Task.Run(() => _dataService.GetRecords(page, PageSize));
-            var countTask = EnsureTotalCountAsync();
-
-            var records = await recordsTask;
-
-            Records = new ObservableCollection<SpeedTestResult>(records);
-            _currentPage = page;
-            PageNumber = page;
-
-            try
+            do
             {
-                _totalCount = await countTask;
-                _totalCountLoaded = true;
-                UpdatePaging();
-            }
-            catch (Exception ex)
-            {
-                Logger.Log($"History count load failed: {ex.Message}");
-            }
-
-            statsAfter = loadStatsAfter;
+                // 若查询期间又发生写入，丢弃旧结果，合并为一次重新查询。
+                _refreshAfterLoad = false;
+                var current = await Task.Run(() =>
+                {
+                    var count = _dataService.GetRecordCount();
+                    var pages = Math.Max(1, (int)Math.Ceiling(count / (double)PageSize));
+                    var target = Math.Clamp(page, 1, pages);
+                    return (count, pages, target, rows: _dataService.GetRecords(target, PageSize));
+                });
+                if (_refreshAfterLoad)
+                {
+                    loadStatsAfter = true;
+                    continue;
+                }
+                var selectedId = SelectedRecord?.Id;
+                Records = new ObservableCollection<SpeedTestResult>(current.rows);
+                SelectedRecord = Records.FirstOrDefault(r => r.Id == selectedId);
+                HasHistory = current.count != 0;
+                PageNumber = current.target;
+                TotalPages = current.pages;
+            } while (_refreshAfterLoad);
         }
         catch (Exception ex)
         {
             Logger.Log($"History load failed: {ex.Message}");
-            Records = new ObservableCollection<SpeedTestResult>();
-            TotalPages = 1;
+            Records = new();
+            SelectedRecord = null;
+            HasHistory = false;
+            PageNumber = TotalPages = 1;
         }
         finally
         {
             IsLoading = false;
-            CanGoPrevious = _currentPage > 1;
-            CanGoNext = _currentPage < TotalPages;
+            CanGoPrevious = PageNumber > 1;
+            CanGoNext = PageNumber < TotalPages;
         }
 
-        if (statsAfter)
-        {
-            _ = LoadStatsAsync();
-        }
-    }
-
-    private Task<int> EnsureTotalCountAsync()
-    {
-        if (_totalCountLoaded)
-            return Task.FromResult(_totalCount);
-
-        if (_totalCountTask == null || _totalCountTask.IsFaulted || _totalCountTask.IsCanceled)
-            _totalCountTask = Task.Run(() => _dataService.GetRecordCount());
-
-        return _totalCountTask;
-    }
-
-    private void UpdatePaging()
-    {
-        TotalPages = Math.Max(1, (int)Math.Ceiling(_totalCount / (double)PageSize));
-        CanGoPrevious = !IsLoading && _currentPage > 1;
-        CanGoNext = !IsLoading && _currentPage < TotalPages;
+        if (loadStatsAfter) _ = LoadStatsAsync();
     }
 
     private async Task LoadStatsAsync()
@@ -199,8 +190,8 @@ public partial class HistoryViewModel : ObservableObject
     [RelayCommand]
     private async Task PreviousPageAsync()
     {
-        if (IsLoading || _currentPage <= 1) return;
-        await LoadPageAsync(_currentPage - 1, loadStatsAfter: false);
+        if (IsLoading || PageNumber <= 1) return;
+        await LoadPageAsync(PageNumber - 1, loadStatsAfter: false);
     }
 
     /// <summary>
@@ -209,8 +200,8 @@ public partial class HistoryViewModel : ObservableObject
     [RelayCommand]
     private async Task NextPageAsync()
     {
-        if (IsLoading || _currentPage >= TotalPages) return;
-        await LoadPageAsync(_currentPage + 1, loadStatsAfter: false);
+        if (IsLoading || PageNumber >= TotalPages) return;
+        await LoadPageAsync(PageNumber + 1, loadStatsAfter: false);
     }
 
     /// <summary>
@@ -233,15 +224,6 @@ public partial class HistoryViewModel : ObservableObject
         try
         {
             await Task.Run(() => _dataService.DeleteRecord(id));
-
-            Interlocked.Increment(ref _statsVersion);
-            _totalCount = Math.Max(0, _totalCount - 1);
-            _totalCountLoaded = true;
-
-            if (Records.Count <= 1 && _currentPage > 1)
-                _currentPage--;
-
-            await LoadPageAsync(_currentPage, loadStatsAfter: true);
         }
         catch (Exception ex)
         {
@@ -266,13 +248,6 @@ public partial class HistoryViewModel : ObservableObject
         try
         {
             await Task.Run(() => _dataService.ClearAllRecords());
-
-            Interlocked.Increment(ref _statsVersion);
-            _totalCount = 0;
-            _totalCountLoaded = true;
-            _totalCountTask = null;
-
-            await LoadPageAsync(1, loadStatsAfter: true);
         }
         catch (Exception ex)
         {

@@ -194,7 +194,7 @@
                         <Style.Triggers>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding HasItems, ElementName=HistoryGrid}" Value="True" />
+                                    <Condition Binding="{Binding HasHistory}" Value="True" />
                                     <Condition Binding="{Binding IsLoading}" Value="False" />
                                 </MultiDataTrigger.Conditions>
                                 <Setter Property="IsEnabled" Value="True" />

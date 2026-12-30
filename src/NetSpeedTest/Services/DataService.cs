@@ -10,6 +10,9 @@ namespace NetSpeedTest.Services;
 /// </summary>
 public class DataService
 {
+    // 只在数据库和统计缓存都已更新后通知，订阅方自行切换到界面线程。
+    public event EventHandler<EventArgs>? HistoryChanged;
+
     private readonly string _connectionString;
     private readonly object _cacheLock = new();
     private readonly SemaphoreSlim _countGate = new(1, 1);
@@ -276,6 +279,7 @@ public class DataService
 
         cmd.ExecuteNonQuery();
         UpdateCachesAfterInsert(result);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
@@ -371,6 +375,7 @@ public class DataService
 
             InvalidateStatisticsCacheLocked();
         }
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void ClearAllRecords()
@@ -389,6 +394,7 @@ public class DataService
             _downloadSumMbps = 0;
             _downloadSampleCount = 0;
         }
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>

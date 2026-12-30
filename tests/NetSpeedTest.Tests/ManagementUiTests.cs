@@ -232,6 +232,8 @@ public partial class ThemeIntegrationTests
         public int ThemeIndex { get; set; }
         public int LanguageIndex { get; set; }
         public ObservableCollection<SpeedTestResult> Records { get; } = [];
+        public bool HasHistory => Records.Count > 0;
+        public ManagementPreview() => Records.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasHistory));
         public SpeedTestResult? SelectedRecord { get; set; }
         private bool _isLoading;
         public bool IsLoading { get => _isLoading; set => SetProperty(ref _isLoading, value); }
