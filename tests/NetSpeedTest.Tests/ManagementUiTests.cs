@@ -9,6 +9,7 @@ using System.Xml.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services;
+using NetSpeedTest.ViewModels;
 using NetSpeedTest.Views;
 using Xunit;
 
@@ -129,12 +130,14 @@ public partial class ThemeIntegrationTests
                 Assert.False(export.IsEnabled);
                 Assert.False(Assert.Single(FindVisualChildren<Button>(history), b => Equals(b.Content, strings["Hist_Delete"])).IsEnabled);
 
-                var profiles = new ProfileConfigPage { DataContext = stub };
+                using var ctx = new WebApiTestContext();
+                var profileVm = CreateProfileEditor(ctx);
+                var profiles = new ProfileConfigPage { DataContext = profileVm };
                 ArrangeManagementPage(profiles);
-                Assert.Same(stub.SelectedProfile, Assert.Single(FindVisualChildren<ListBox>(profiles)).SelectedItem);
+                Assert.Same(profileVm.SelectedProfile, Assert.Single(FindVisualChildren<ListBox>(profiles)).SelectedItem);
                 var remove = Assert.Single(FindVisualChildren<Button>(profiles), b => Equals(b.Content, strings["Mg_Remove"]));
-                Assert.Equal(stub.Profiles[0].DownloadUrls[0], remove.CommandParameter);
-                Assert.Same(stub.RemoveDownloadUrlCommand, remove.Command);
+                Assert.Equal(profileVm.Profiles[0].DownloadUrls[0], remove.CommandParameter);
+                Assert.Same(profileVm.RemoveDownloadUrlCommand, remove.Command);
                 Assert.True(BoundsInRoot(remove, profiles).Right <= profiles.ActualWidth);
             }
             finally
@@ -153,12 +156,13 @@ public partial class ThemeIntegrationTests
         _wpf.Run(() =>
         {
             using var host = HomeHost("1000x563", theme, language);
-            var stub = new ManagementPreview();
+            using var ctx = new WebApiTestContext();
+            var vm = CreateProfileEditor(ctx);
             var urls = Enumerable.Range(0, 14).Select(i => $"https://example.org/{i}/{new string('x', 100)}").ToList();
-            stub.Profiles[0].DownloadUrls = urls;
+            vm.Profiles[0].DownloadUrls = urls;
             var other = new SpeedTestProfile { Name = "Office", UploadUrls = urls };
-            stub.Profiles.Add(other);
-            var page = new ProfileConfigPage { DataContext = stub };
+            vm.Profiles.Add(other);
+            var page = new ProfileConfigPage { DataContext = vm };
             host.Stub.CurrentPage = page;
             host.Layout();
             var list = Assert.IsType<ListBox>(page.FindName("ProfileList"));
@@ -173,14 +177,18 @@ public partial class ThemeIntegrationTests
             Assert.True(editor.VerticalOffset > 0);
             Assert.Equal(nameBounds, BoundsInRoot(nameField, host.Root));
             AssertHittable(nameField, host.Root);
+            Assert.Equal(vm.Profiles[0].Name, nameField.Text);
+            nameField.SetCurrentValue(TextBox.TextProperty, "Unsaved draft");
+            Assert.Equal("Unsaved draft", vm.ProfileName);
+            Assert.NotEqual(vm.ProfileName, vm.Profiles[0].Name);
             list.SetCurrentValue(Selector.SelectedIndexProperty, 1);
             host.Layout();
-            Assert.Same(other, stub.SelectedProfile);
+            Assert.Same(other, vm.SelectedProfile);
             Assert.Equal(other.Name, nameField.Text);
             Assert.True(editor.ScrollableHeight > 0);
             Assert.Equal(0, editor.VerticalOffset);
             var remove = Assert.Single(FindVisualChildren<Button>(editor), button => Equals(button.CommandParameter, urls[0]));
-            Assert.Same(stub.RemoveUploadUrlCommand, remove.Command);
+            Assert.Same(vm.RemoveUploadUrlCommand, remove.Command);
             AssertHittable(remove, host.Root);
             list.SetCurrentValue(Selector.SelectedIndexProperty, -1);
             host.Layout();
@@ -188,6 +196,16 @@ public partial class ThemeIntegrationTests
             Assert.Contains(FindVisualChildren<TextBlock>(page), t => t.Text == LocalizationService.Get("Mg_PickProfile")
                 && IsEffectivelyVisible(t, host.Root));
         });
+    }
+
+    private static ProfileViewModel CreateProfileEditor(WebApiTestContext ctx)
+    {
+        var first = new SpeedTestProfile
+        {
+            Name = new string('N', 90),
+            DownloadUrls = ["https://example.org/" + new string('d', 160)]
+        };
+        return new ProfileViewModel(ctx.Profiles) { Profiles = [first], SelectedProfile = first };
     }
 
     private static void ArrangeManagementPage(UserControl page)
@@ -217,13 +235,5 @@ public partial class ThemeIntegrationTests
         public SpeedTestResult? SelectedRecord { get; set; }
         private bool _isLoading;
         public bool IsLoading { get => _isLoading; set => SetProperty(ref _isLoading, value); }
-        public ObservableCollection<SpeedTestProfile> Profiles { get; } =
-            [new() { Name = new string('N', 90), DownloadUrls = ["https://example.org/" + new string('d', 160)] }];
-        private SpeedTestProfile? _selectedProfile;
-        public SpeedTestProfile? SelectedProfile { get => _selectedProfile; set => SetProperty(ref _selectedProfile, value); }
-        public string ProfileName { get; set; } = new string('N', 90);
-        public ManagementPreview() => SelectedProfile = Profiles[0];
-        public MetricsPreviewCommand RemoveDownloadUrlCommand { get; } = new();
-        public MetricsPreviewCommand RemoveUploadUrlCommand { get; } = new();
     }
 }
