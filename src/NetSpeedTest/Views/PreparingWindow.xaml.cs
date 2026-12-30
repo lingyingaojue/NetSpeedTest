@@ -5,7 +5,12 @@ namespace NetSpeedTest.Views;
 
 public partial class PreparingWindow : Window
 {
-    public PreparingWindow() => InitializeComponent();
+    public PreparingWindow()
+    {
+        InitializeComponent();
+        MaxWidth = SystemParameters.WorkArea.Width * 0.94;
+        SourceInitialized += (_, _) => Helpers.WindowHelper.ApplyWindowChrome(this);
+    }
 
     public void UpdateProgress(int percent)
     {

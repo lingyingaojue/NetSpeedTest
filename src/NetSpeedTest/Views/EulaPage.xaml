@@ -1,6 +1,8 @@
 <UserControl x:Class="NetSpeedTest.Views.EulaPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Foreground="{DynamicResource TextPrimaryBrush}">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -8,24 +10,28 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+        <DockPanel Margin="0,0,0,16">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                <ui:SymbolIcon Symbol="CheckmarkCircle24" FontSize="17" Foreground="{DynamicResource SuccessBrush}" />
+                <TextBlock Text="{DynamicResource Dlg_Accepted}" Foreground="{DynamicResource SuccessBrush}"
+                           FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,0,0" />
+            </StackPanel>
             <TextBlock Text="{DynamicResource Nav_Eula}" Style="{StaticResource NstPageTitle}" />
-            <TextBlock Text="{DynamicResource Dlg_Accepted}" Foreground="{DynamicResource SuccessBrush}"
-                       FontSize="13" VerticalAlignment="Center" Margin="16,4,0,0" />
-        </StackPanel>
+        </DockPanel>
 
-        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="16">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="24,20,12,20">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          AutomationProperties.Name="{DynamicResource Nav_Eula}">
                 <TextBlock Text="{Binding EulaText}" FontSize="14" Padding="0,0,12,0" MaxWidth="840"
-                           HorizontalAlignment="Left" TextWrapping="Wrap" LineHeight="24" />
+                           HorizontalAlignment="Center" TextWrapping="Wrap" LineHeight="26" />
             </ScrollViewer>
         </Border>
 
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button Content="{DynamicResource Dlg_Revoke}"
+        <DockPanel Grid.Row="2" LastChildFill="False" Margin="0,16,0,0">
+            <Button Content="{DynamicResource Dlg_Revoke}" DockPanel.Dock="Left"
                     Style="{StaticResource DangerButtonStyle}" Click="Revoke_Click" />
-            <Button Content="{DynamicResource Close}" MinWidth="88" Margin="8,0,0,0"
+            <Button Content="{DynamicResource Close}" MinWidth="96" DockPanel.Dock="Right"
                     Click="Close_Click" />
-        </StackPanel>
+        </DockPanel>
     </Grid>
 </UserControl>

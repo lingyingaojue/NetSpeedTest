@@ -3,6 +3,8 @@
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
     <sys:String x:Key="Util_Result">Results</sys:String>
     <sys:String x:Key="Util_NoResult">Run the tool to see results here.</sys:String>
+    <sys:String x:Key="Util_CopyResult">Copy results</sys:String>
+    <sys:String x:Key="Util_Copied">Copied</sys:String>
     <sys:String x:Key="Util_Busy">Running…</sys:String>
     <sys:String x:Key="Util_Target">Target address</sys:String>
     <sys:String x:Key="Util_Count">Count</sys:String>
@@ -26,8 +28,27 @@
     <sys:String x:Key="Util_Quantity">Quantity</sys:String>
     <sys:String x:Key="Util_Stun">Custom STUN server (optional)</sys:String>
     <sys:String x:Key="Util_Detect">Detect</sys:String>
+    <sys:String x:Key="Util_PingHint">Measure response time and packet loss for a host.</sys:String>
+    <sys:String x:Key="Util_DnsHint">See which IP addresses a domain resolves to and how long it takes.</sys:String>
+    <sys:String x:Key="Util_HttpHint">Check the HTTP status code and response time for a web page.</sys:String>
+    <sys:String x:Key="Util_TraceHint">See the network hops along the route to a host.</sys:String>
+    <sys:String x:Key="Util_PortHint">Check whether you can connect to a specific TCP port.</sys:String>
+    <sys:String x:Key="Util_MtuHint">Estimate the largest packet that can reach a host without fragmentation.</sys:String>
+    <sys:String x:Key="Util_DnsCompareHint">Compare network latency to DNS servers, not DNS lookup time.</sys:String>
+    <sys:String x:Key="Util_GeoHint">Look up the region and network provider for an IP address.</sys:String>
+    <sys:String x:Key="Util_SslHint">Check the issuer and validity dates of a website’s certificate.</sys:String>
+    <sys:String x:Key="Util_HeaderHint">View the HTTP response headers returned by a server.</sys:String>
+    <sys:String x:Key="Util_SubnetHint">Calculate the network and address range from an IPv4 address and subnet mask.</sys:String>
+    <sys:String x:Key="Util_BandwidthHint">Convert bandwidth units and estimate the transfer time for a 100 MB file.</sys:String>
+    <sys:String x:Key="Util_TimestampHint">Convert a Unix timestamp to a date and time. Leave blank for the current time.</sys:String>
+    <sys:String x:Key="Util_HashHint">Calculate MD5, SHA-1 and SHA-256 digests of UTF-8 text.</sys:String>
+    <sys:String x:Key="Util_Base64Hint">Encode text as Base64 and try decoding the input as UTF-8 text.</sys:String>
+    <sys:String x:Key="Util_UuidHint">Generate 1 to 50 UUIDs at a time.</sys:String>
+    <sys:String x:Key="Util_NatHint">Use STUN to identify the NAT type of your current network.</sys:String>
     <sys:String x:Key="Util_ServerStatus">Service status</sys:String>
+    <sys:String x:Key="Util_ServerHint">Run tests and view history in a browser. Enable LAN access only on a trusted network.</sys:String>
     <sys:String x:Key="Util_PortSettings">Port settings</sys:String>
+    <sys:String x:Key="Util_PortRange">Enter a port number from 1024 to 65535.</sys:String>
     <sys:String x:Key="Util_PortAuto">Choose an available port</sys:String>
     <sys:String x:Key="Util_PortCustom">Custom port</sys:String>
     <sys:String x:Key="Util_PortCurrent">Current port</sys:String>

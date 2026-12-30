@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
@@ -5,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Xml.Linq;
+using NetSpeedTest.Models;
 using NetSpeedTest.Services;
 using NetSpeedTest.ViewModels;
 using NetSpeedTest.Views;
@@ -80,8 +82,22 @@ public partial class ThemeIntegrationTests
                 var page = new MorePage { DataContext = vm };
                 page.Measure(new Size(744, 452));
                 page.Arrange(new Rect(0, 0, 744, 452));
+                page.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                page.UpdateLayout();
                 var tabs = Assert.Single(FindVisualChildren<TabControl>(page));
                 Assert.Equal(tools.Length, tabs.Items.Count);
+                var empty = Assert.IsType<StackPanel>(tabs.Template.FindName("EmptyOutput", tabs));
+                var copy = Assert.IsType<Button>(tabs.Template.FindName("CopyOutput", tabs));
+                var hint = Assert.IsType<TextBlock>(tabs.Template.FindName("ToolDescription", tabs));
+                Assert.Equal(Visibility.Visible, empty.Visibility);
+                Assert.Equal(Visibility.Collapsed, copy.Visibility);
+                Assert.Contains(FindVisualChildren<TextBlock>(empty), label => label.Text == (string)language["Util_NoResult"]);
+                vm.IsPinging = true;
+                page.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                var pingAction = Assert.Single(FindVisualChildren<Button>(tabs), b => b.Command == vm.StartPingCommand);
+                Assert.False(pingAction.IsEnabled);
+                Assert.Contains(FindVisualChildren<TextBlock>(pingAction), label => label.Text == (string)language["Util_Busy"]);
+                vm.IsPinging = false;
                 for (var i = 0; i < tools.Length; i++)
                 {
                     var (key, command, result) = tools[i];
@@ -95,6 +111,12 @@ public partial class ThemeIntegrationTests
 
                     var tab = Assert.IsType<TabItem>(tabs.SelectedItem);
                     Assert.Equal(language["Tool_" + key], tab.Header);
+                    Assert.False(string.IsNullOrWhiteSpace(hint.Text));
+                    Assert.Equal(tab.ToolTip, hint.Text);
+                    Assert.Equal(Visibility.Collapsed, empty.Visibility);
+                    Assert.Equal(Visibility.Visible, copy.Visibility);
+                    Assert.Equal(sample, copy.CommandParameter);
+                    Assert.Equal(language["Util_CopyResult"], copy.Content);
                     var action = Assert.Single(FindVisualChildren<Button>(tabs), b => b.GetBindingExpression(Button.CommandProperty) != null);
                     Assert.Same(typeof(MoreViewModel).GetProperty(command + "Command")!.GetValue(vm), action.Command);
                     Assert.False(string.IsNullOrWhiteSpace(action.Content as string));
@@ -107,6 +129,8 @@ public partial class ThemeIntegrationTests
                         Assert.True(box.ActualWidth > 80, key + " 输入区被挤压");
                         Assert.NotNull(box.GetBindingExpression(TextBox.TextProperty));
                     });
+                    // 模拟上一个结果的反馈；不调用剪贴板。切换工具后应恢复“复制结果”。
+                    copy.SetResourceReference(ContentControl.ContentProperty, "Util_Copied");
                 }
             }
             finally
@@ -115,5 +139,104 @@ public partial class ThemeIntegrationTests
                 ThemeService.Apply(ThemeMode.Dark);
             }
         });
+    }
+
+    [Theory]
+    [InlineData("zh-CN", "light")]
+    [InlineData("en-US", "dark")]
+    public void Server_page_validates_custom_ports_and_keeps_lan_actions_scoped_to_their_rows(string locale, string theme)
+    {
+        _wpf.Run(() =>
+        {
+            using var host = HomeHost("1000x563", theme, locale);
+            var vm = new ServerPageSample();
+            var page = new WebServerPage { DataContext = vm };
+            host.Stub.CurrentPage = page;
+            host.Layout();
+
+            Button ActionFor(MetricsPreviewCommand command) =>
+                Assert.Single(FindVisualChildren<Button>(page), b => ReferenceEquals(b.Command, command));
+            var scroll = Assert.IsType<ScrollViewer>(page.FindName("ServerScroll"));
+            var port = Assert.IsType<TextBox>(page.FindName("PortInput"));
+            var mode = Assert.Single(FindVisualChildren<ComboBox>(page));
+            var apply = ActionFor(vm.ApplyPortCommand);
+            var copyAll = ActionFor(vm.CopyLanAddressesCommand);
+            Assert.False(port.IsEnabled);
+            Assert.False(copyAll.IsEnabled);
+            Assert.False(ActionFor(vm.OpenBrowserCommand).IsEnabled);
+            AssertHittable(mode, host.Root);
+            AssertHittable(apply, host.Root);
+            Assert.Contains(FindVisualChildren<TextBlock>(page), t => t.Text == (string)page.FindResource("WebServer_NoBindings"));
+
+            mode.SelectedIndex = 1;
+            host.Layout();
+            Assert.Equal(1, vm.PortModeIndex);
+            AssertHittable(port, host.Root);
+            void EnterPort(string value)
+            {
+                port.SetCurrentValue(TextBox.TextProperty, value);
+                port.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();
+                host.Layout();
+            }
+            foreach (var invalid in new[] { "", "abc", "1023", "65536" })
+            {
+                EnterPort(invalid);
+                Assert.True(Validation.GetHasError(port));
+                Assert.False(apply.IsEnabled);
+                Assert.Equal(8080, vm.CustomPort);
+                Assert.Contains(FindVisualChildren<TextBlock>(page), t =>
+                    t.Text == (string)page.FindResource("Util_PortRange") && IsEffectivelyVisible(t, host.Root));
+            }
+            mode.SelectedIndex = 0;
+            host.Layout();
+            Assert.True(apply.IsEnabled);
+            mode.SelectedIndex = 1;
+            host.Layout();
+            EnterPort("65535");
+            Assert.True(apply.IsEnabled);
+            Assert.Equal(65535, vm.CustomPort);
+
+            var address = new AdapterAccessBinding
+            {
+                AdapterName = new string('W', 120), IPAddress = "192.0.2.24", PrefixLength = 24, Url = "http://192.0.2.24:8080"
+            };
+            var group = new AdapterSubnetGroup { Subnet = "192.0.2.0/24", Bindings = [address] };
+            vm.LanSubnetGroups.Add(group);
+            host.Layout();
+            Assert.True(copyAll.IsEnabled);
+            Assert.Same(group, ActionFor(vm.CopySubnetAddressesCommand).CommandParameter);
+            Assert.Same(address, ActionFor(vm.CopyLanAddressCommand).CommandParameter);
+            Assert.Equal(0, scroll.ScrollableWidth);
+            Assert.True(scroll.ScrollableHeight > 0);
+            scroll.ScrollToEnd();
+            host.Layout();
+            AssertHittable(ActionFor(vm.OpenWwwRootCommand), host.Root);
+        });
+    }
+
+    // 不初始化 WebServerService，不修改端口、剪贴板或本地文件。
+    private sealed class ServerPageSample : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
+    {
+        private int _portModeIndex;
+        public int PortModeIndex { get => _portModeIndex; set => SetProperty(ref _portModeIndex, value); }
+        public int CustomPort { get; set; } = 8080;
+        public int CurrentPort => 8080;
+        public string Url => "http://127.0.0.1:8080";
+        public string WwwRootPath => new string('W', 160);
+        public bool Enabled { get; set; }
+        public bool AllowLanAccess { get; set; }
+        public string StatusText => "Stopped";
+        public string LanStatusText => "Disabled";
+        public string CopyResultText => "";
+        public string[] ApiEndpoints => ["GET /api/status"];
+        public ObservableCollection<AdapterSubnetGroup> LanSubnetGroups { get; } = new();
+        public MetricsPreviewCommand ApplyPortCommand { get; } = new();
+        public MetricsPreviewCommand OpenBrowserCommand { get; } = new();
+        public MetricsPreviewCommand CopyUrlCommand { get; } = new();
+        public MetricsPreviewCommand OpenWwwRootCommand { get; } = new();
+        public MetricsPreviewCommand CopyLanAddressesCommand { get; } = new();
+        public MetricsPreviewCommand CopySubnetAddressesCommand { get; } = new();
+        public MetricsPreviewCommand CopyLanAddressCommand { get; } = new();
+        public MetricsPreviewCommand CloseCommand { get; } = new();
     }
 }

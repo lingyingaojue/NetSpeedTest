@@ -2,6 +2,10 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
     <sys:String x:Key="Launch_Ready">就绪</sys:String>
+    <sys:String x:Key="Launch_ToggleNavigation">展开或收起导航</sys:String>
+    <sys:String x:Key="Launch_Refresh">刷新网卡</sys:String>
+    <sys:String x:Key="Launch_LinkSpeed">网卡协商速率</sys:String>
+    <sys:String x:Key="Launch_EditProfiles">管理配置</sys:String>
     <sys:String x:Key="Launch_NoAdapters">未检测到可用网卡，请检查网络连接。</sys:String>
     <sys:String x:Key="Launch_SelectAdapter">请至少选择一张网卡。</sys:String>
     <sys:String x:Key="Launch_SelectProfile">请选择测速配置，或在配置管理中添加配置。</sys:String>

@@ -1,6 +1,7 @@
 <UserControl x:Class="NetSpeedTest.Views.HistoryPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:views="clr-namespace:NetSpeedTest.Views"
         xmlns:converters="clr-namespace:NetSpeedTest.Converters"
         Foreground="{DynamicResource TextPrimaryBrush}">
@@ -10,19 +11,39 @@
         <converters:DurationDisplayConverter x:Key="DurationDisplayConverter" />
         <converters:LatencyDisplayConverter x:Key="LatencyDisplayConverter" />
         <views:HistoryModeConverter x:Key="HistoryModeConverter" />
+        <converters:BoolInverterConverter x:Key="NotBusy" />
+        <converters:NotNullConverter x:Key="HasSelection" />
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <Style x:Key="StatValue" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontSize" Value="20" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="Margin" Value="0,4,0,0" />
+            <Setter Property="Margin" Value="0,3,8,0" />
         </Style>
-        <Style x:Key="HistoryCell" TargetType="TextBlock">
+        <Style x:Key="HistoryCell" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
-            <Setter Property="Margin" Value="10,0,4,0" />
+            <Setter Property="Margin" Value="8,0,4,0" />
             <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+        </Style>
+        <Style x:Key="ResultCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                </DataTrigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
     </UserControl.Resources>
 
@@ -33,69 +54,78 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <DockPanel Margin="0,0,0,16">
+        <DockPanel Margin="0,0,0,20">
             <Button DockPanel.Dock="Right" Content="{DynamicResource Hist_Export}"
-                    Command="{Binding ExportCsvCommand}" IsEnabled="{Binding ElementName=HistoryGrid, Path=HasItems}" />
+                    Style="{StaticResource AccentButtonStyle}" MinWidth="112"
+                    Command="{Binding ExportCsvCommand}" IsEnabled="{Binding ElementName=RecordActions, Path=IsEnabled}" />
             <TextBlock Style="{StaticResource NstPageTitle}" Text="{DynamicResource Nav_History}" />
         </DockPanel>
 
-        <!-- 同一摘要区中的五项使用相同基线，不以颜色代替指标名称。 -->
-        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="16" Margin="0,0,0,16">
-            <UniformGrid Columns="5" AutomationProperties.Name="{DynamicResource Hist_Stats}">
-                <StackPanel>
-                    <TextBlock Text="{DynamicResource Mg_RecordCount}" Style="{StaticResource NstCaption}" />
-                    <TextBlock Text="{Binding Stats.TotalCount}" Style="{StaticResource StatValue}" />
-                </StackPanel>
-                <StackPanel>
-                    <TextBlock Text="{DynamicResource Hist_MaxDl}" Style="{StaticResource NstCaption}" />
-                    <TextBlock Text="{Binding Stats.MaxDownloadMbps, Converter={StaticResource RateDisplayConverter}}"
-                               Foreground="{DynamicResource DownloadChartStroke}" Style="{StaticResource StatValue}" />
-                </StackPanel>
-                <StackPanel>
-                    <TextBlock Text="{DynamicResource Hist_MaxUl}" Style="{StaticResource NstCaption}" />
-                    <TextBlock Text="{Binding Stats.MaxUploadMbps, Converter={StaticResource RateDisplayConverter}}"
-                               Foreground="{DynamicResource UploadChartStroke}" Style="{StaticResource StatValue}" />
-                </StackPanel>
-                <StackPanel>
-                    <TextBlock Text="{DynamicResource Hist_AvgDl}" Style="{StaticResource NstCaption}" />
-                    <TextBlock Text="{Binding Stats.AvgDownloadMbps, Converter={StaticResource RateDisplayConverter}}" Style="{StaticResource StatValue}" />
-                </StackPanel>
-                <StackPanel>
-                    <TextBlock Text="{DynamicResource Hist_MinLat}" Style="{StaticResource NstCaption}" />
-                    <TextBlock Text="{Binding Stats.MinLatencyMs, Converter={StaticResource LatencyDisplayConverter}}" Style="{StaticResource StatValue}" />
-                </StackPanel>
-            </UniformGrid>
-        </Border>
+        <!-- 计数与延迟不占用完整的速率列宽，窄窗口也能并排阅读数值和单位。 -->
+        <Grid Grid.Row="1" Margin="0,0,0,20" AutomationProperties.Name="{DynamicResource Hist_Stats}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="0.7*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="0.75*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="{DynamicResource Mg_RecordCount}" Style="{StaticResource NstCaption}" />
+                <TextBlock Text="{Binding Stats.TotalCount}" Style="{StaticResource StatValue}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1">
+                <TextBlock Text="{DynamicResource Hist_MaxDl}" Style="{StaticResource NstCaption}" />
+                <TextBlock Text="{Binding Stats.MaxDownloadMbps, Converter={StaticResource RateDisplayConverter}}"
+                           Foreground="{DynamicResource DownloadChartStroke}" Style="{StaticResource StatValue}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="{DynamicResource Hist_MaxUl}" Style="{StaticResource NstCaption}" />
+                <TextBlock Text="{Binding Stats.MaxUploadMbps, Converter={StaticResource RateDisplayConverter}}"
+                           Foreground="{DynamicResource UploadChartStroke}" Style="{StaticResource StatValue}" />
+            </StackPanel>
+            <StackPanel Grid.Column="3">
+                <TextBlock Text="{DynamicResource Hist_AvgDl}" Style="{StaticResource NstCaption}" />
+                <TextBlock Text="{Binding Stats.AvgDownloadMbps, Converter={StaticResource RateDisplayConverter}}" Style="{StaticResource StatValue}" />
+            </StackPanel>
+            <StackPanel Grid.Column="4">
+                <TextBlock Text="{DynamicResource Hist_MinLat}" Style="{StaticResource NstCaption}" />
+                <TextBlock Text="{Binding Stats.MinLatencyMs, Converter={StaticResource LatencyDisplayConverter}}" Style="{StaticResource StatValue}" />
+            </StackPanel>
+        </Grid>
 
-        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="16">
+        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="0,0,0,6">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <DockPanel Margin="0,0,0,12">
+                <DockPanel Margin="16,12">
                     <TextBlock DockPanel.Dock="Right" Text="{DynamicResource Mg_HistoryHint}" Style="{StaticResource NstCaption}"
+                               Visibility="{Binding IsEnabled, ElementName=RecordActions, Converter={StaticResource BoolToVisibility}}"
                                VerticalAlignment="Center" />
-                    <TextBlock Text="{DynamicResource Hist_Title}" Style="{StaticResource NstSectionTitle}" />
+                    <TextBlock Text="{DynamicResource Mg_Results}" Style="{StaticResource NstSectionTitle}" />
                 </DockPanel>
                 <DataGrid x:Name="HistoryGrid" Grid.Row="1" ItemsSource="{Binding Records}" SelectedItem="{Binding SelectedRecord}"
+                          IsEnabled="{Binding IsLoading, Converter={StaticResource NotBusy}}" CellStyle="{StaticResource ResultCell}"
+                          Margin="8,0" AlternatingRowBackground="Transparent" CanUserResizeRows="False"
                           AutomationProperties.Name="{DynamicResource Hist_Title}" AutoGenerateColumns="False" IsReadOnly="True"
                           HeadersVisibility="Column" SelectionMode="Single" RowHeight="36" ColumnHeaderHeight="36" FrozenColumnCount="1"
                           ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
                           MouseDoubleClick="DataGrid_MouseDoubleClick" PreviewKeyDown="DataGrid_PreviewKeyDown">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="{DynamicResource Hist_Time}" Binding="{Binding Timestamp, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}"
-                                            Width="160" ElementStyle="{StaticResource HistoryCell}" />
+                                            Width="156" ElementStyle="{StaticResource HistoryCell}" />
                         <DataGridTextColumn Header="{DynamicResource Hist_Type}" Binding="{Binding TestType, Converter={StaticResource HistoryModeConverter}}"
-                                            Width="92" ElementStyle="{StaticResource HistoryCell}" />
+                                            Width="80" ElementStyle="{StaticResource HistoryCell}" />
                         <DataGridTextColumn Header="{DynamicResource Hist_DlAvg}" Binding="{Binding DownloadMbps, Converter={StaticResource RateDisplayConverter}}"
-                                            Width="125" ElementStyle="{StaticResource HistoryCell}" />
+                                            Width="110" ElementStyle="{StaticResource HistoryCell}" />
                         <DataGridTextColumn Header="{DynamicResource Hist_UlAvg}" Binding="{Binding UploadMbps, Converter={StaticResource RateDisplayConverter}}"
-                                            Width="125" ElementStyle="{StaticResource HistoryCell}" />
+                                            Width="106" ElementStyle="{StaticResource HistoryCell}" />
                         <DataGridTextColumn Header="{DynamicResource Hist_WanAvg}" Binding="{Binding WanLatencyMs, Converter={StaticResource LatencyDisplayConverter}}"
-                                            Width="134" ElementStyle="{StaticResource HistoryCell}" />
+                                            Width="124" ElementStyle="{StaticResource HistoryCell}" />
                         <DataGridTextColumn Header="{DynamicResource Hist_LanAvg}" Binding="{Binding LatencyMs, Converter={StaticResource LatencyDisplayConverter}}"
-                                            Width="130" ElementStyle="{StaticResource HistoryCell}" />
+                                            Width="122" ElementStyle="{StaticResource HistoryCell}" />
                         <DataGridTextColumn Header="{DynamicResource Hist_Loss}" Binding="{Binding PacketLoss, StringFormat={}{0:F1}%}"
                                             Width="84" ElementStyle="{StaticResource HistoryCell}" />
                         <DataGridTextColumn Header="{DynamicResource Hist_TotalAvg}" Binding="{Binding AverageTotalMbps, Converter={StaticResource RateDisplayConverter}}"
@@ -127,18 +157,23 @@
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource NstCaption}">
-                                <Setter Property="Text" Value="{DynamicResource Mg_HistoryEmpty}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsLoading}" Value="True">
-                                        <Setter Property="Text" Value="{DynamicResource Mg_HistoryLoading}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <ui:SymbolIcon Symbol="History24" FontSize="28" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,8" />
+                        <TextBlock HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource NstSectionTitle}">
+                                    <Setter Property="Text" Value="{DynamicResource Mg_HistoryEmpty}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsLoading}" Value="True">
+                                            <Setter Property="Text" Value="{DynamicResource Mg_HistoryLoading}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{DynamicResource Mg_HistoryEmptyHint}" Style="{StaticResource NstCaption}" Margin="0,4,0,0"
+                                   Visibility="{Binding IsEnabled, ElementName=HistoryGrid, Converter={StaticResource BoolToVisibility}}" />
+                    </StackPanel>
                 </Border>
             </Grid>
         </Border>
@@ -151,10 +186,26 @@
                 </TextBlock>
                 <Button Content="{DynamicResource Hist_Next}" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanGoNext}" />
             </StackPanel>
-            <WrapPanel Orientation="Horizontal" IsEnabled="{Binding ElementName=HistoryGrid, Path=HasItems}">
-                <Button Content="{DynamicResource Hist_Delete}" Command="{Binding DeleteRecordCommand}" />
+            <WrapPanel x:Name="RecordActions" Orientation="Horizontal">
+                <WrapPanel.Style>
+                    <Style TargetType="WrapPanel">
+                        <Setter Property="IsEnabled" Value="False" />
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding HasItems, ElementName=HistoryGrid}" Value="True" />
+                                    <Condition Binding="{Binding IsLoading}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="IsEnabled" Value="True" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </WrapPanel.Style>
+                <Button Content="{DynamicResource Mg_RecordDetails}" Click="Details_Click"
+                        IsEnabled="{Binding SelectedItem, ElementName=HistoryGrid, Converter={StaticResource HasSelection}}" />
+                <Button Content="{DynamicResource Hist_Delete}" Command="{Binding DeleteRecordCommand}" Margin="8,0,0,0" />
                 <Button Content="{DynamicResource Hist_Clear}" Command="{Binding ClearAllRecordsCommand}"
-                        Foreground="{DynamicResource ErrorBrush}" Margin="8,0,0,0" />
+                        Style="{StaticResource DangerButtonStyle}" Margin="8,0,0,0" />
             </WrapPanel>
         </DockPanel>
     </Grid>

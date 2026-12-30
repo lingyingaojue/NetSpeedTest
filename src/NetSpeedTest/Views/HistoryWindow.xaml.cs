@@ -26,14 +26,25 @@ public partial class HistoryPage : UserControl
         if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None) ShowRowDetails(e);
     }
 
+    private void Details_Click(object sender, RoutedEventArgs e)
+    {
+        if (HistoryGrid.SelectedItem is SpeedTestResult record && HistoryGrid.IsEnabled)
+            ShowDetails(record);
+    }
+
     private void ShowRowDetails(RoutedEventArgs e)
     {
         // Only the originating row can open details. A header/scrollbar click must not reuse a stale selection.
         if (e.OriginalSource is not DependencyObject origin ||
             HistoryGrid.ContainerFromElement(origin) is not DataGridRow { Item: SpeedTestResult r } ||
-            DataContext is ViewModels.HistoryViewModel { IsLoading: true }) return;
+            !HistoryGrid.IsEnabled) return;
 
         e.Handled = true;
+        ShowDetails(r);
+    }
+
+    private void ShowDetails(SpeedTestResult r)
+    {
         var details = new[]
         {
             Field("Hist_Time", r.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")),

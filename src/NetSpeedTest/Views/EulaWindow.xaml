@@ -4,7 +4,7 @@
         Title="{DynamicResource Dlg_Agreement}" Height="600" Width="840"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
         Icon="/Resources/app.png"
-        Background="{DynamicResource BackgroundBrush}">
+        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}">
     <Grid Margin="24,20,24,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -12,15 +12,20 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel Margin="0,0,0,16">
-            <TextBlock Text="{DynamicResource Dlg_Agreement}" Style="{StaticResource NstPageTitle}" TextWrapping="Wrap" />
-            <TextBlock x:Name="HeaderText" Text="{DynamicResource Dlg_ReadAgreement}" FontSize="14"
-                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
-        </StackPanel>
+        <DockPanel Margin="0,0,0,20">
+            <Image Source="/NetSpeedTest;component/Resources/app.png" Width="52" Height="52" Margin="0,0,16,0"
+                   RenderOptions.BitmapScalingMode="HighQuality" />
+            <StackPanel>
+                <TextBlock Text="{DynamicResource Dlg_Agreement}" Style="{StaticResource NstPageTitle}" TextWrapping="Wrap" />
+                <TextBlock x:Name="HeaderText" Text="{DynamicResource Dlg_ReadAgreement}" FontSize="14"
+                           Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
+        </DockPanel>
 
-        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="16">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <TextBlock Text="{Binding EulaText}" FontSize="14" Padding="0,0,12,0" TextWrapping="Wrap" LineHeight="24" />
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="24,20,12,20">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          AutomationProperties.Name="{DynamicResource Dlg_Agreement}">
+                <TextBlock Text="{Binding EulaText}" FontSize="14" Padding="0,0,12,0" TextWrapping="Wrap" LineHeight="26" />
             </ScrollViewer>
         </Border>
 
@@ -28,7 +33,7 @@
             <Button x:Name="DisagreeBtn" Content="{DynamicResource Dlg_Disagree}" MinWidth="88" Click="Disagree_Click" />
             <Button x:Name="AgreeBtn" Content="{DynamicResource Dlg_Agree}" MinWidth="88" Margin="8,0,0,0"
                     Style="{StaticResource AccentButtonStyle}" Click="Agree_Click" />
-            <Button x:Name="CloseBtn" Content="{DynamicResource Close}" MinWidth="88" Margin="8,0,0,0"
+            <Button x:Name="CloseBtn" Content="{DynamicResource Close}" MinWidth="88" Margin="8,0,0,0" IsCancel="True"
                     Click="Close_Click" Visibility="Collapsed" />
         </StackPanel>
     </Grid>

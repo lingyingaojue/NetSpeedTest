@@ -1,11 +1,11 @@
 <Window x:Class="NetSpeedTest.Views.UpdateWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="NetSpeedTest" Width="548" SizeToContent="Height"
+        Title="{DynamicResource Dlg_UpdateAvailable}" Width="548" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         ShowInTaskbar="False" Topmost="True"
         WindowStyle="ToolWindow"
-        Background="{DynamicResource BackgroundBrush}">
+        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}">
     <Grid Margin="24,20,24,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -14,12 +14,17 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock x:Name="TitleText" Style="{StaticResource NstPageTitle}" TextWrapping="Wrap" Margin="0,0,0,16" />
+        <DockPanel Margin="0,0,0,20">
+            <Image Source="/NetSpeedTest;component/Resources/app.png" Width="44" Height="44" Margin="0,0,14,0"
+                   RenderOptions.BitmapScalingMode="HighQuality" />
+            <TextBlock x:Name="TitleText" Style="{StaticResource NstPageTitle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
 
         <TextBlock Grid.Row="1" Text="{DynamicResource Update_Title}" Style="{StaticResource NstSectionTitle}" Margin="0,0,0,8" />
 
         <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="16" MaxHeight="316">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          AutomationProperties.Name="{DynamicResource Update_Title}">
                 <TextBlock x:Name="BodyText" FontSize="14" LineHeight="23" Padding="0,0,8,0"
                            Foreground="{DynamicResource TextPrimaryBrush}"
                            TextWrapping="Wrap" />
@@ -27,7 +32,7 @@
         </Border>
 
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button Content="{DynamicResource Update_Later}" MinWidth="88" Click="Later_Click" />
+            <Button Content="{DynamicResource Update_Later}" MinWidth="88" IsCancel="True" Click="Later_Click" />
             <Button Content="{DynamicResource Update_Download}" MinWidth="88" Margin="8,0,0,0"
                     Style="{StaticResource AccentButtonStyle}" Click="Download_Click" />
         </StackPanel>

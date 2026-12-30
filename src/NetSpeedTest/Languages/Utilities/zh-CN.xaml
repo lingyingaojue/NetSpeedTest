@@ -3,6 +3,8 @@
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
     <sys:String x:Key="Util_Result">结果</sys:String>
     <sys:String x:Key="Util_NoResult">运行工具后，结果会显示在这里。</sys:String>
+    <sys:String x:Key="Util_CopyResult">复制结果</sys:String>
+    <sys:String x:Key="Util_Copied">已复制</sys:String>
     <sys:String x:Key="Util_Busy">运行中…</sys:String>
     <sys:String x:Key="Util_Target">目标地址</sys:String>
     <sys:String x:Key="Util_Count">次数</sys:String>
@@ -26,8 +28,27 @@
     <sys:String x:Key="Util_Quantity">数量</sys:String>
     <sys:String x:Key="Util_Stun">自定义 STUN 服务器（可选）</sys:String>
     <sys:String x:Key="Util_Detect">开始检测</sys:String>
+    <sys:String x:Key="Util_PingHint">查看目标主机的响应时间和丢包率。</sys:String>
+    <sys:String x:Key="Util_DnsHint">查看域名解析出的 IP 地址和查询耗时。</sys:String>
+    <sys:String x:Key="Util_HttpHint">查看网页的 HTTP 状态码和响应时间。</sys:String>
+    <sys:String x:Key="Util_TraceHint">按顺序查看到达目标主机途经的网络节点。</sys:String>
+    <sys:String x:Key="Util_PortHint">检查能否连接到指定的 TCP 端口。</sys:String>
+    <sys:String x:Key="Util_MtuHint">估算到达目标主机时无需分片的数据包大小上限。</sys:String>
+    <sys:String x:Key="Util_DnsCompareHint">比较到各 DNS 服务器的网络延迟，不代表域名解析速度。</sys:String>
+    <sys:String x:Key="Util_GeoHint">查看 IP 地址对应的地区和网络运营商。</sys:String>
+    <sys:String x:Key="Util_SslHint">查看网站证书的颁发者和有效期。</sys:String>
+    <sys:String x:Key="Util_HeaderHint">查看服务器返回的 HTTP 响应头。</sys:String>
+    <sys:String x:Key="Util_SubnetHint">根据 IPv4 地址和子网掩码计算网段与地址范围。</sys:String>
+    <sys:String x:Key="Util_BandwidthHint">换算带宽单位，估算传输 100 MB 文件所需的时间。</sys:String>
+    <sys:String x:Key="Util_TimestampHint">将 Unix 时间戳转换为日期和时间，留空查看当前时间。</sys:String>
+    <sys:String x:Key="Util_HashHint">计算 UTF-8 文本的 MD5、SHA-1 和 SHA-256 摘要。</sys:String>
+    <sys:String x:Key="Util_Base64Hint">将文本编码为 Base64，同时尝试将输入解码为 UTF-8 文本。</sys:String>
+    <sys:String x:Key="Util_UuidHint">每次可生成 1 到 50 个 UUID。</sys:String>
+    <sys:String x:Key="Util_NatHint">通过 STUN 检测当前网络的 NAT 类型。</sys:String>
     <sys:String x:Key="Util_ServerStatus">运行状态</sys:String>
+    <sys:String x:Key="Util_ServerHint">在浏览器中测速、查看历史记录。请仅在可信网络中开启局域网访问。</sys:String>
     <sys:String x:Key="Util_PortSettings">端口设置</sys:String>
+    <sys:String x:Key="Util_PortRange">请输入 1024 到 65535 之间的端口号。</sys:String>
     <sys:String x:Key="Util_PortAuto">自动选择可用端口</sys:String>
     <sys:String x:Key="Util_PortCustom">自定义端口</sys:String>
     <sys:String x:Key="Util_PortCurrent">当前端口</sys:String>

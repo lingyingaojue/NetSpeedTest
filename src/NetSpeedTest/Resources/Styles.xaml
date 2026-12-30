@@ -11,6 +11,9 @@
             <Style x:Key="NstSidebarButtonStyle" TargetType="{x:Type ui:Button}"
                    BasedOn="{StaticResource {x:Type ui:Button}}">
                 <Setter Property="Appearance" Value="Transparent" />
+                <Setter Property="AutomationProperties.Name" Value="{Binding Content.Text, RelativeSource={RelativeSource Self}}" />
+                <Setter Property="ToolTip" Value="{Binding Content.Text, RelativeSource={RelativeSource Self}}" />
+                <Setter Property="ToolTipService.Placement" Value="Right" />
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                 <Setter Property="PressedForeground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -19,13 +22,14 @@
                 <Setter Property="BorderBrush" Value="Transparent" />
                 <Setter Property="MouseOverBorderBrush" Value="Transparent" />
                 <Setter Property="PressedBorderBrush" Value="Transparent" />
-                <Setter Property="BorderThickness" Value="3,0,0,0" />
-                <Setter Property="Padding" Value="11,7" />
+                <Setter Property="BorderThickness" Value="2,0,0,0" />
+                <Setter Property="Padding" Value="10,7" />
+                <Setter Property="Margin" Value="0,1" />
                 <Setter Property="MinHeight" Value="40" />
                 <Setter Property="FontSize" Value="14" />
                 <Setter Property="FontWeight" Value="Normal" />
-                <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei" />
-                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+                <Setter Property="CornerRadius" Value="6" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Left" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -33,6 +37,8 @@
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
                         <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                        <Setter Property="MouseOverBackground" Value="{DynamicResource AccentSoftBrush}" />
+                        <Setter Property="PressedForeground" Value="{DynamicResource AccentBrush}" />
                         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                         <Setter Property="MouseOverBorderBrush" Value="{DynamicResource AccentBrush}" />
                         <Setter Property="PressedBorderBrush" Value="{DynamicResource AccentBrush}" />
@@ -55,11 +61,11 @@
                 <Setter Property="MouseOverBorderBrush" Value="Transparent" />
                 <Setter Property="PressedBorderBrush" Value="Transparent" />
                 <Setter Property="BorderThickness" Value="0" />
-                <Setter Property="MinWidth" Value="168" />
+                <Setter Property="MinWidth" Value="184" />
                 <Setter Property="MinHeight" Value="48" />
-                <Setter Property="FontSize" Value="16" />
+                <Setter Property="FontSize" Value="17" />
                 <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei" />
+                <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
                 <Setter Property="Padding" Value="20,10" />
                 <Setter Property="CornerRadius" Value="8" />
                 <Setter Property="HorizontalAlignment" Value="Center" />
@@ -76,7 +82,7 @@
     <Style TargetType="Window">
         <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei" />
+        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
         <Setter Property="UseLayoutRounding" Value="True" />
     </Style>
 
@@ -104,6 +110,8 @@
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="12,7" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei" />
         <Setter Property="Cursor" Value="Hand" />
@@ -113,9 +121,10 @@
                     <Border Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="8"
+                            CornerRadius="6"
                             Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -128,7 +137,8 @@
                             <Setter Property="Opacity" Value="0.8" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.4" />
+                            <Setter Property="Opacity" Value="0.5" />
+                            <Setter Property="Cursor" Value="Arrow" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -136,16 +146,25 @@
         </Setter>
     </Style>
 
-    <!-- 强调按钮 -->
+    <!-- 蓝色页面操作与绿色测速入口分开；深色主题的亮蓝文字色不适合作为白字底色。 -->
     <Style x:Key="AccentButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="Background" Value="{DynamicResource PrimaryActionBrush}" />
+        <Setter Property="Background" Value="{DynamicResource ActionFillBrush}" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="Foreground" Value="White" />
+        <Setter Property="FontWeight" Value="SemiBold" />
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource PrimaryActionHoverBrush}" />
+                <Setter Property="Background" Value="{DynamicResource ActionHoverBrush}" />
             </Trigger>
         </Style.Triggers>
+    </Style>
+
+    <Style x:Key="NstQuietAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="MinHeight" Value="30" />
     </Style>
 
     <!-- 危险按钮 -->
@@ -260,54 +279,8 @@
         <Setter Property="Background" Value="{DynamicResource GlassChartBrush}" />
     </Style>
 
-    <!-- 侧边栏导航项（纯文字） -->
-    <Style x:Key="SidebarItemStyle" TargetType="Button">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="FontSize" Value="14" />
-        <Setter Property="Padding" Value="16,12" />
-        <Setter Property="HorizontalContentAlignment" Value="Left" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}" CornerRadius="8"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter VerticalAlignment="Center" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="#18FFFFFF" />
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.5" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- 大号测速按钮 -->
-    <Style x:Key="HeroButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
-        <Setter Property="Width" Value="150" />
-        <Setter Property="Height" Value="64" />
-        <Setter Property="FontSize" Value="16" />
-        <Setter Property="Padding" Value="0" />
-    </Style>
-
-    <!-- 数据卡片 -->
-    <Style x:Key="DataRowStyle" TargetType="Border">
-        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderLightBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="Padding" Value="10,5" />
-    </Style>
-
-    <!-- TextBox -->
-    <Style TargetType="TextBox">
+    <!-- 继承原生 Fluent 输入框的圆角、光标和焦点指示。 -->
+    <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
@@ -350,80 +323,5 @@
         </Setter>
     </Style>
 
-    <!-- ===== 滚动条美化 ===== -->
-    <Style TargetType="ScrollBar">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Width" Value="6" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ScrollBar">
-                    <Grid x:Name="Root">
-                        <Track x:Name="PART_Track" IsDirectionReversed="True">
-                            <Track.Thumb>
-                                <Thumb x:Name="Thumb" Cursor="Hand" Margin="0,0,0,0">
-                                    <Thumb.Template>
-                                        <ControlTemplate TargetType="Thumb">
-                                            <Border x:Name="ThumbBorder" CornerRadius="3"
-                                                    Background="{DynamicResource BorderBrush}"
-                                                    Width="6" Height="6" />
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="ThumbBorder" Property="Background"
-                                                            Value="{DynamicResource AccentBrush}" />
-                                                    <Setter TargetName="ThumbBorder" Property="Width" Value="6" />
-                                                </Trigger>
-                                                <Trigger Property="IsDragging" Value="True">
-                                                    <Setter TargetName="ThumbBorder" Property="Background"
-                                                            Value="{DynamicResource AccentHoverBrush}" />
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Track.Thumb>
-                        </Track>
-                    </Grid>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-        <!-- 水平滚动条 -->
-        <Style.Triggers>
-            <Trigger Property="Orientation" Value="Horizontal">
-                <Setter Property="Height" Value="6" />
-                <Setter Property="Width" Value="Auto" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="ScrollBar">
-                            <Grid x:Name="Root">
-                                <Track x:Name="PART_Track" IsDirectionReversed="False">
-                                    <Track.Thumb>
-                                        <Thumb x:Name="Thumb" Cursor="Hand" Margin="0,0,0,0">
-                                            <Thumb.Template>
-                                                <ControlTemplate TargetType="Thumb">
-                                                    <Border x:Name="ThumbBorder" CornerRadius="3"
-                                                            Background="{DynamicResource BorderBrush}"
-                                                            Height="6" Width="6" />
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="ThumbBorder" Property="Background"
-                                                                    Value="{DynamicResource AccentBrush}" />
-                                                        </Trigger>
-                                                        <Trigger Property="IsDragging" Value="True">
-                                                            <Setter TargetName="ThumbBorder" Property="Background"
-                                                                    Value="{DynamicResource AccentHoverBrush}" />
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Thumb.Template>
-                                        </Thumb>
-                                    </Track.Thumb>
-                                </Track>
-                            </Grid>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Trigger>
-        </Style.Triggers>
-    </Style>
-
+    <!-- ScrollBar 沿用 WPF UI 模板：滑块随视口等比伸缩，保留轨道翻页及横向拖动。 -->
 </ResourceDictionary>

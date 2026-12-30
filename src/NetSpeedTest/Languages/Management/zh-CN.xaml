@@ -4,13 +4,17 @@
     <sys:String x:Key="Mg_RecordCount">测速次数</sys:String>
     <sys:String x:Key="Mg_HistoryLoading">正在读取历史记录…</sys:String>
     <sys:String x:Key="Mg_HistoryEmpty">暂无测速记录</sys:String>
+    <sys:String x:Key="Mg_HistoryEmptyHint">完成测速后，结果会显示在这里。</sys:String>
+    <sys:String x:Key="Mg_Results">测速结果</sys:String>
     <sys:String x:Key="Mg_HistoryHint">双击记录或按 Enter 查看详情</sys:String>
     <sys:String x:Key="Mg_RecordDetails">测速详情</sys:String>
     <sys:String x:Key="Mg_NewProfile">新建配置</sys:String>
     <sys:String x:Key="Mg_DeleteProfile">删除此配置</sys:String>
     <sys:String x:Key="Mg_PickProfile">请从左侧选择配置，或新建一个配置。</sys:String>
     <sys:String x:Key="Mg_ProfileName">配置名称</sys:String>
-    <sys:String x:Key="Mg_UrlHint">请使用公网 HTTP 或 HTTPS 地址。添加和移除地址会自动保存。</sys:String>
+    <sys:String x:Key="Mg_UrlHint">请使用公网 HTTP 或 HTTPS 地址。地址变更会自动保存。</sys:String>
     <sys:String x:Key="Mg_Remove">移除</sys:String>
     <sys:String x:Key="Mg_Categories">设置分类</sys:String>
+    <sys:String x:Key="Mg_On">开</sys:String>
+    <sys:String x:Key="Mg_Off">关</sys:String>
 </ResourceDictionary>

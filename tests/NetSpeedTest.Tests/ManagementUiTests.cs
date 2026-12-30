@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
@@ -67,6 +68,17 @@ public partial class ThemeIntegrationTests
                 Assert.Equal(strings["Set_Concurrency"], Assert.IsType<TextBlock>(AutomationProperties.GetLabeledBy(slider)).Text);
                 slider.SetCurrentValue(RangeBase.ValueProperty, 64d);
                 Assert.Equal(64, stub.ThreadCount);
+                var adaptive = Assert.Single(FindVisualChildren<Wpf.Ui.Controls.ToggleSwitch>(content),
+                    toggle => IsEffectivelyVisible(toggle, settings));
+                Assert.Equal(strings["Mg_On"], adaptive.OnContent);
+                Assert.Equal(strings["Mg_Off"], adaptive.OffContent);
+                Assert.Equal(strings["Set_AdaptiveMode"], Assert.IsType<TextBlock>(AutomationProperties.GetLabeledBy(adaptive)).Text);
+                adaptive.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+                ArrangeManagementPage(settings);
+                Assert.True(stub.AdaptiveThreadsEnabled);
+                Assert.False(slider.IsEnabled);
+                Assert.Contains(FindVisualChildren<TextBlock>(content), t => t.Text == (string)strings["Set_AdaptiveHint"]
+                    && IsEffectivelyVisible(t, settings));
                 content.ScrollToBottom();
                 ArrangeManagementPage(settings);
                 Assert.True(content.VerticalOffset > 0);
@@ -89,13 +101,40 @@ public partial class ThemeIntegrationTests
                 Assert.Equal(strings["Hist_Time"], grid.Columns[0].Header);
                 Assert.All(grid.Columns, column => Assert.False(string.IsNullOrWhiteSpace(column.Header as string)));
                 Assert.True(grid.ActualHeight > grid.ColumnHeaderHeight + grid.RowHeight);
-                Assert.Contains(FindVisualChildren<TextBlock>(history), t => t.Text == (language == "zh-CN" ? "暂无测速记录" : "No test results yet"));
+                var status = Assert.Single(FindVisualChildren<TextBlock>(history), t => t.Text == (language == "zh-CN" ? "暂无测速记录" : "No test results yet"));
+                Assert.True(IsEffectivelyVisible(status, history));
+                var details = Assert.Single(FindVisualChildren<Button>(history), b => Equals(b.Content, strings["Mg_RecordDetails"]));
+                var export = Assert.Single(FindVisualChildren<Button>(history), b => Equals(b.Content, strings["Hist_Export"]));
+                Assert.False(details.IsEnabled);
+                Assert.False(export.IsEnabled);
+                var record = new SpeedTestResult { Id = 1, TestType = TestMode.Full.ToTestType() };
+                stub.Records.Add(record);
+                ArrangeManagementPage(history);
+                Assert.False(IsEffectivelyVisible(status, history));
+                Assert.True(export.IsEnabled);
+                Assert.False(details.IsEnabled);
+                grid.SetCurrentValue(Selector.SelectedIndexProperty, 0);
+                ArrangeManagementPage(history);
+                Assert.Same(record, stub.SelectedRecord);
+                Assert.True(details.IsEnabled);
+                Assert.Contains(FindVisualChildren<TextBlock>(grid), t => Equals(t.Text, strings["Mode_Full"]));
+                Assert.Equal(TestMode.Full.ToTestType(), record.TestType);
+                // 切页时旧数据仍在，旧选择不能触发导出、详情或删除。
+                stub.IsLoading = true;
+                ArrangeManagementPage(history);
+                Assert.True(IsEffectivelyVisible(status, history));
+                Assert.Equal(strings["Mg_HistoryLoading"], status.Text);
+                Assert.False(grid.IsEnabled);
+                Assert.False(details.IsEnabled);
+                Assert.False(export.IsEnabled);
+                Assert.False(Assert.Single(FindVisualChildren<Button>(history), b => Equals(b.Content, strings["Hist_Delete"])).IsEnabled);
 
                 var profiles = new ProfileConfigPage { DataContext = stub };
                 ArrangeManagementPage(profiles);
                 Assert.Same(stub.SelectedProfile, Assert.Single(FindVisualChildren<ListBox>(profiles)).SelectedItem);
                 var remove = Assert.Single(FindVisualChildren<Button>(profiles), b => Equals(b.Content, strings["Mg_Remove"]));
-                Assert.Equal(stub.SelectedProfile.DownloadUrls[0], remove.CommandParameter);
+                Assert.Equal(stub.Profiles[0].DownloadUrls[0], remove.CommandParameter);
+                Assert.Same(stub.RemoveDownloadUrlCommand, remove.Command);
                 Assert.True(BoundsInRoot(remove, profiles).Right <= profiles.ActualWidth);
             }
             finally
@@ -103,6 +142,51 @@ public partial class ThemeIntegrationTests
                 dictionaries.Remove(strings);
                 ThemeService.Apply(ThemeMode.Dark);
             }
+        });
+    }
+
+    [Theory]
+    [InlineData("light", "zh-CN")]
+    [InlineData("dark", "en-US")]
+    public void Profile_editor_keeps_long_lists_local_and_resets_when_switching_profile(string theme, string language)
+    {
+        _wpf.Run(() =>
+        {
+            using var host = HomeHost("1000x563", theme, language);
+            var stub = new ManagementPreview();
+            var urls = Enumerable.Range(0, 14).Select(i => $"https://example.org/{i}/{new string('x', 100)}").ToList();
+            stub.Profiles[0].DownloadUrls = urls;
+            var other = new SpeedTestProfile { Name = "Office", UploadUrls = urls };
+            stub.Profiles.Add(other);
+            var page = new ProfileConfigPage { DataContext = stub };
+            host.Stub.CurrentPage = page;
+            host.Layout();
+            var list = Assert.IsType<ListBox>(page.FindName("ProfileList"));
+            var editor = Assert.IsType<ScrollViewer>(page.FindName("UrlEditor"));
+            var nameField = Assert.Single(FindVisualChildren<TextBox>(page),
+                input => AutomationProperties.GetName(input) == LocalizationService.Get("Mg_ProfileName"));
+            var nameBounds = BoundsInRoot(nameField, host.Root);
+            Assert.True(editor.ScrollableHeight > 0);
+            Assert.Equal(0, editor.ScrollableWidth);
+            editor.ScrollToEnd();
+            host.Layout();
+            Assert.True(editor.VerticalOffset > 0);
+            Assert.Equal(nameBounds, BoundsInRoot(nameField, host.Root));
+            AssertHittable(nameField, host.Root);
+            list.SetCurrentValue(Selector.SelectedIndexProperty, 1);
+            host.Layout();
+            Assert.Same(other, stub.SelectedProfile);
+            Assert.Equal(other.Name, nameField.Text);
+            Assert.True(editor.ScrollableHeight > 0);
+            Assert.Equal(0, editor.VerticalOffset);
+            var remove = Assert.Single(FindVisualChildren<Button>(editor), button => Equals(button.CommandParameter, urls[0]));
+            Assert.Same(stub.RemoveUploadUrlCommand, remove.Command);
+            AssertHittable(remove, host.Root);
+            list.SetCurrentValue(Selector.SelectedIndexProperty, -1);
+            host.Layout();
+            Assert.False(IsEffectivelyVisible(editor, host.Root));
+            Assert.Contains(FindVisualChildren<TextBlock>(page), t => t.Text == LocalizationService.Get("Mg_PickProfile")
+                && IsEffectivelyVisible(t, host.Root));
         });
     }
 
@@ -121,19 +205,24 @@ public partial class ThemeIntegrationTests
         private int _category;
         public int SelectedCategoryIndex { get => _category; set => SetProperty(ref _category, value); }
         public int ThreadCount { get; set; } = 128;
-        public bool AdaptiveThreadsEnabled { get; set; }
+        private bool _adaptiveThreadsEnabled;
+        public bool AdaptiveThreadsEnabled { get => _adaptiveThreadsEnabled; set => SetProperty(ref _adaptiveThreadsEnabled, value); }
+        public bool IncludeVirtualAdapters { get; set; }
+        public bool CompensationEnabled { get; set; }
         public string[] ThemeOptions { get; } = ["Dark", "Light"];
         public string[] LanguageOptions { get; } = ["简体中文", "English"];
         public int ThemeIndex { get; set; }
         public int LanguageIndex { get; set; }
-        public SpeedTestResult[] Records { get; } = [];
+        public ObservableCollection<SpeedTestResult> Records { get; } = [];
         public SpeedTestResult? SelectedRecord { get; set; }
-        public bool IsLoading => false;
-        public SpeedTestProfile SelectedProfile { get; set; } = new()
-        {
-            Name = new string('N', 90),
-            DownloadUrls = ["https://example.org/" + new string('d', 160)]
-        };
-        public SpeedTestProfile[] Profiles => [SelectedProfile];
+        private bool _isLoading;
+        public bool IsLoading { get => _isLoading; set => SetProperty(ref _isLoading, value); }
+        public ObservableCollection<SpeedTestProfile> Profiles { get; } =
+            [new() { Name = new string('N', 90), DownloadUrls = ["https://example.org/" + new string('d', 160)] }];
+        private SpeedTestProfile? _selectedProfile;
+        public SpeedTestProfile? SelectedProfile { get => _selectedProfile; set => SetProperty(ref _selectedProfile, value); }
+        public ManagementPreview() => SelectedProfile = Profiles[0];
+        public MetricsPreviewCommand RemoveDownloadUrlCommand { get; } = new();
+        public MetricsPreviewCommand RemoveUploadUrlCommand { get; } = new();
     }
 }

@@ -12,6 +12,9 @@
     <SolidColorBrush x:Key="AccentBrush" Color="#0067B8" />
     <SolidColorBrush x:Key="AccentSoftBrush" Color="#180067B8" />
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#106EBE" />
+    <SolidColorBrush x:Key="ActionFillBrush" Color="#0067B8" />
+    <SolidColorBrush x:Key="ActionHoverBrush" Color="#00589E" />
+    <SolidColorBrush x:Key="LaunchPanelBrush" Color="#E8F3FD" />
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1A1A1E" />
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#55555C" />
     <SolidColorBrush x:Key="TextMutedBrush" Color="#5F6978" />

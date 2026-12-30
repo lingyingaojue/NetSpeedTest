@@ -68,6 +68,15 @@ public partial class ThemeIntegrationTests
                 Assert.Equal(adapters != null, dialog.NicResultsPanel.Visibility == Visibility.Visible);
                 Assert.Equal("100.00 Gbps", dialog.DlValue.Text);
 
+                // 验证真实的复制格式，不读写系统剪贴板。
+                var summary = dialog.BuildClipboardText();
+                Assert.StartsWith(language == "en-US" ? "NetSpeedTest results" : "NetSpeedTest 测速结果", summary);
+                Assert.Equal(mode != TestMode.Upload, summary.Contains(LocalizationService.Get("Res_Download")));
+                Assert.Equal(mode != TestMode.Download, summary.Contains(LocalizationService.Get("Res_Upload")));
+                Assert.Equal(mode == TestMode.Full, summary.Contains(LocalizationService.Get("Res_TotalAvg")));
+                foreach (var field in new[] { "Res_Duration", "Res_TotalTraffic", "Res_Lan", "Res_Jitter", "Res_Wan", "Res_PacketLoss" })
+                    Assert.Contains(LocalizationService.Get(field) + ": ", summary);
+
                 var root = Assert.IsType<Grid>(dialog.Content);
                 dialog.Content = null;
                 var host = new Border { Width = 680, Height = 372, Child = root };
@@ -87,6 +96,61 @@ public partial class ThemeIntegrationTests
                 }
             }
             finally { dialog.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(TestMode.Download)]
+    [InlineData(TestMode.Upload)]
+    [InlineData(TestMode.Full)]
+    public void Per_adapter_metrics_follow_the_test_direction_and_errors_do_not_report_fake_rates(TestMode mode)
+    {
+        WithDialogResources(ThemeMode.Dark, "en-US", () =>
+        {
+            var dialog = new TestResultWindow(mode, 10, 120, 30, 1024, 150, 4, 32, 6, 0,
+                nicResults: [new SpeedTestResult { NetworkAdapterName = "Ethernet", DownloadMbps = 120, UploadMbps = 30 },
+                             new SpeedTestResult { NetworkAdapterName = "Wi-Fi", ErrorMessage = "Disconnected" }]);
+            try
+            {
+                var root = Assert.IsType<Grid>(dialog.Content);
+                dialog.Content = null;
+                root.Measure(new Size(700, 520));
+                root.Arrange(new Rect(0, 0, 700, 520));
+                root.UpdateLayout();
+                var labels = FindVisualChildren<TextBlock>(dialog.NicResultsList)
+                    .Where(t => IsEffectivelyVisible(t, root)).Select(t => t.Text).ToArray();
+                Assert.Contains("Disconnected", labels);
+                Assert.Equal(mode == TestMode.Upload ? 0 : 1, labels.Count(t => t == LocalizationService.Get("Metric_Download")));
+                Assert.Equal(mode == TestMode.Download ? 0 : 1, labels.Count(t => t == LocalizationService.Get("Metric_Upload")));
+                Assert.Single(labels, t => t == LocalizationService.Get("Metric_Lan"));
+            }
+            finally { dialog.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData("zh-CN", ThemeMode.Dark, "此版本未提供更新说明。", "自包含")]
+    [InlineData("en-US", ThemeMode.Light, "No release notes are available for this version.", "self-contained")]
+    public void About_and_update_text_resolves_in_the_active_language_with_and_without_notes(
+        string language, ThemeMode theme, string fallback, string releaseText)
+    {
+        WithDialogResources(theme, language, () =>
+        {
+            var about = new AboutPage();
+            var latest = Assert.Single(about.Changelog);
+            Assert.Equal("V" + about.VersionBadge, latest.Version);
+            Assert.Contains(latest.Details, entry => entry.Contains(releaseText));
+            Assert.DoesNotContain(latest.Details, entry => entry.StartsWith("Dlg_"));
+            foreach (var body in new[] { "  ", "News\nDetails" })
+            {
+                var dialog = new UpdateWindow("2.0", body, "https://example.org/");
+                try
+                {
+                    Assert.Contains("2.0", dialog.TitleText.Text);
+                    Assert.Equal(string.IsNullOrWhiteSpace(body) ? fallback : body, dialog.BodyText.Text);
+                }
+                finally { dialog.Close(); }
+            }
         });
     }
 

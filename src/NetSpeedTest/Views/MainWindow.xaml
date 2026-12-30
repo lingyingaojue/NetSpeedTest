@@ -2,77 +2,23 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-        xmlns:lvc="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
         xmlns:views="clr-namespace:NetSpeedTest.Views"
-        xmlns:models="clr-namespace:NetSpeedTest.Models"
         xmlns:converters="clr-namespace:NetSpeedTest.Converters"
         Title="NetSpeedTest" Height="720" Width="1280" MinHeight="563" MinWidth="1000"
-        Icon="/Resources/app.png"
-        WindowStartupLocation="CenterScreen"
-        ExtendsContentIntoTitleBar="True"
-        WindowBackdropType="None"
-        Background="{DynamicResource BackgroundBrush}"
-        Foreground="{DynamicResource TextPrimaryBrush}" FontFamily="Segoe UI, Microsoft YaHei UI"
-        ResizeMode="CanResize">
+        Icon="/Resources/app.png" WindowStartupLocation="CenterScreen"
+        ExtendsContentIntoTitleBar="True" WindowBackdropType="None" ResizeMode="CanResize"
+        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Segoe UI, Microsoft YaHei UI" UseLayoutRounding="True">
     <ui:FluentWindow.InputBindings>
         <KeyBinding Key="Escape" Command="{Binding CancelTestCommand}" />
         <KeyBinding Key="D" Modifiers="Ctrl" Command="{Binding StartDownloadTestCommand}" />
         <KeyBinding Key="U" Modifiers="Ctrl" Command="{Binding StartUploadTestCommand}" />
         <KeyBinding Key="B" Modifiers="Ctrl" Command="{Binding StartFullTestCommand}" />
     </ui:FluentWindow.InputBindings>
-
     <ui:FluentWindow.Resources>
-        <converters:RateDisplayConverter x:Key="RateDisplayConverter" />
-        <converters:BytesDisplayConverter x:Key="BytesDisplayConverter" />
-        <converters:DurationDisplayConverter x:Key="DurationDisplayConverter" />
-        <converters:LatencyDisplayConverter x:Key="LatencyDisplayConverter" />
         <converters:BoolInverterConverter x:Key="BoolInverter" />
-        <converters:NotNullConverter x:Key="NotNullConverter" />
-        <converters:SpeedDisplayConverter x:Key="SpeedDisplayConverter" />
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <converters:CurrentPageConverter x:Key="IsCurrentPage" />
-        <Style x:Key="ModeSegment" TargetType="ListBoxItem">
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Segment" Background="Transparent" CornerRadius="6" BorderThickness="1"
-                                BorderBrush="Transparent" Padding="4,6">
-                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Segment" Property="Background" Value="{DynamicResource CardHoverBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Segment" Property="Background" Value="{DynamicResource CardBrush}" />
-                                <Setter TargetName="Segment" Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                                <Setter Property="FontWeight" Value="SemiBold" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Segment" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="HomeLabel" TargetType="TextBlock" BasedOn="{StaticResource NstSectionTitle}">
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Margin" Value="0,0,20,0" />
-        </Style>
-        <Style x:Key="SelectionWarning" TargetType="TextBlock" BasedOn="{StaticResource NstCaption}">
-            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="Margin" Value="0,6,0,0" />
-            <Style.Triggers>
-                <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger>
-            </Style.Triggers>
-        </Style>
     </ui:FluentWindow.Resources>
     <Grid>
         <Grid.RowDefinitions>
@@ -80,99 +26,132 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="208" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <ui:TitleBar x:Name="AppTitleBar" Grid.ColumnSpan="2" Title="NetSpeedTest">
+        <ui:TitleBar x:Name="AppTitleBar" Grid.ColumnSpan="2" Title="NetSpeedTest" Background="{DynamicResource SurfaceBrush}">
             <ui:TitleBar.Icon><ui:ImageIcon Source="/NetSpeedTest;component/Resources/app.png" /></ui:TitleBar.Icon>
         </ui:TitleBar>
-        <Border Grid.Row="1" Background="{DynamicResource GlassSidebarBrush}" Padding="10,14,10,12"
+        <Border x:Name="NavigationPane" Grid.Row="1" Background="{DynamicResource SurfaceBrush}" Padding="8,6,8,10"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0"
                 IsEnabled="{Binding IsBusy, Converter={StaticResource BoolInverter}}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Width" Value="208" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsChecked, ElementName=CompactNavigation}" Value="True">
+                            <Setter Property="Width" Value="64" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <Grid>
+                <Grid.Resources>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ButtonBase}}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsChecked, ElementName=CompactNavigation}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Resources>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <StackPanel>
-                    <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding ClosePageCommand}"
-                               Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}}">
-                        <ui:Button.Icon><ui:SymbolIcon Symbol="TopSpeed24" FontSize="18" /></ui:Button.Icon>
-                        <TextBlock Text="{DynamicResource Nav_SpeedTest}" TextTrimming="CharacterEllipsis"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ui:Button}}" />
-                    </ui:Button>
-                    <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding OpenHistoryCommand}"
-                               Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}, ConverterParameter={x:Type views:HistoryPage}}">
-                        <ui:Button.Icon><ui:SymbolIcon Symbol="History24" FontSize="18" /></ui:Button.Icon>
-                        <TextBlock Text="{DynamicResource Nav_History}" TextTrimming="CharacterEllipsis"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ui:Button}}" />
-                    </ui:Button>
-                    <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding OpenProfileConfigCommand}"
-                               Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}, ConverterParameter={x:Type views:ProfileConfigPage}}">
-                        <ui:Button.Icon><ui:SymbolIcon Symbol="Folder24" FontSize="18" /></ui:Button.Icon>
-                        <TextBlock Text="{DynamicResource Nav_Profiles}" TextTrimming="CharacterEllipsis"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ui:Button}}" />
-                    </ui:Button>
-                    <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding OpenSettingsCommand}"
-                               Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}, ConverterParameter={x:Type views:SettingsPage}}">
-                        <ui:Button.Icon><ui:SymbolIcon Symbol="Settings24" FontSize="18" /></ui:Button.Icon>
-                        <TextBlock Text="{DynamicResource Nav_Settings}" TextTrimming="CharacterEllipsis"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ui:Button}}" />
-                    </ui:Button>
-                    <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding OpenWebServerCommand}"
-                               Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}, ConverterParameter={x:Type views:WebServerPage}}">
-                        <ui:Button.Icon><ui:SymbolIcon Symbol="Server24" FontSize="18" /></ui:Button.Icon>
-                        <TextBlock Text="{DynamicResource Nav_WebServer}" TextTrimming="CharacterEllipsis"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ui:Button}}" />
-                    </ui:Button>
-                    <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding OpenMoreCommand}"
-                               Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}, ConverterParameter={x:Type views:MorePage}}">
-                        <ui:Button.Icon><ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="18" /></ui:Button.Icon>
-                        <TextBlock Text="{DynamicResource Nav_More}" TextTrimming="CharacterEllipsis"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ui:Button}}" />
-                    </ui:Button>
-                </StackPanel>
-                <StackPanel Grid.Row="1">
+                <ToggleButton x:Name="CompactNavigation" HorizontalAlignment="Left" Width="46" Height="36" Margin="0,0,0,6"
+                              Cursor="Hand" Foreground="{DynamicResource TextSecondaryBrush}"
+                              AutomationProperties.Name="{DynamicResource Launch_ToggleNavigation}"
+                              ToolTip="{DynamicResource Launch_ToggleNavigation}">
+                    <ToggleButton.Template>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="Plate" CornerRadius="6" Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
+                                <ui:SymbolIcon Symbol="Navigation24" FontSize="18" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Plate" Property="Background" Value="{DynamicResource CardHoverBrush}" /></Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Plate" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </ToggleButton.Template>
+                </ToggleButton>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel>
+                        <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding ClosePageCommand}"
+                                   Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}}">
+                            <ui:Button.Icon><ui:SymbolIcon Symbol="TopSpeed24" FontSize="18" /></ui:Button.Icon>
+                            <TextBlock Text="{DynamicResource Nav_SpeedTest}" />
+                        </ui:Button>
+                        <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding OpenHistoryCommand}"
+                                   Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}, ConverterParameter={x:Type views:HistoryPage}}">
+                            <ui:Button.Icon><ui:SymbolIcon Symbol="History24" FontSize="18" /></ui:Button.Icon>
+                            <TextBlock Text="{DynamicResource Nav_History}" />
+                        </ui:Button>
+                        <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding OpenProfileConfigCommand}"
+                                   Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}, ConverterParameter={x:Type views:ProfileConfigPage}}">
+                            <ui:Button.Icon><ui:SymbolIcon Symbol="Folder24" FontSize="18" /></ui:Button.Icon>
+                            <TextBlock Text="{DynamicResource Nav_Profiles}" />
+                        </ui:Button>
+                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="12,10" />
+                        <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding OpenMoreCommand}"
+                                   Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}, ConverterParameter={x:Type views:MorePage}}">
+                            <ui:Button.Icon><ui:SymbolIcon Symbol="Toolbox24" FontSize="18" /></ui:Button.Icon>
+                            <TextBlock Text="{DynamicResource Nav_More}" />
+                        </ui:Button>
+                        <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding OpenWebServerCommand}"
+                                   Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}, ConverterParameter={x:Type views:WebServerPage}}">
+                            <ui:Button.Icon><ui:SymbolIcon Symbol="Server24" FontSize="18" /></ui:Button.Icon>
+                            <TextBlock Text="{DynamicResource Nav_WebServer}" />
+                        </ui:Button>
+                        <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding OpenSettingsCommand}"
+                                   Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}, ConverterParameter={x:Type views:SettingsPage}}">
+                            <ui:Button.Icon><ui:SymbolIcon Symbol="Settings24" FontSize="18" /></ui:Button.Icon>
+                            <TextBlock Text="{DynamicResource Nav_Settings}" />
+                        </ui:Button>
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="2">
                     <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="12,8" />
                     <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding OpenEulaCommand}"
                                Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}, ConverterParameter={x:Type views:EulaPage}}">
                         <ui:Button.Icon><ui:SymbolIcon Symbol="DocumentText24" FontSize="18" /></ui:Button.Icon>
-                        <TextBlock Text="{DynamicResource Nav_Eula}" TextTrimming="CharacterEllipsis"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ui:Button}}" />
+                        <TextBlock Text="{DynamicResource Nav_Eula}" />
                     </ui:Button>
                     <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding OpenLicensesCommand}"
                                Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}, ConverterParameter={x:Type views:OpenSourceLicensesPage}}">
                         <ui:Button.Icon><ui:SymbolIcon Symbol="DocumentBulletList24" FontSize="18" /></ui:Button.Icon>
-                        <TextBlock Text="{DynamicResource Nav_Licenses}" TextTrimming="CharacterEllipsis"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ui:Button}}" />
+                        <TextBlock Text="{DynamicResource Nav_Licenses}" />
                     </ui:Button>
                     <ui:Button Style="{StaticResource NstSidebarButtonStyle}" Command="{Binding OpenAboutCommand}"
                                Tag="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}, ConverterParameter={x:Type views:AboutPage}}">
                         <ui:Button.Icon><ui:SymbolIcon Symbol="Info24" FontSize="18" /></ui:Button.Icon>
-                        <TextBlock Text="{DynamicResource Nav_About}" TextTrimming="CharacterEllipsis"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ui:Button}}" />
+                        <TextBlock Text="{DynamicResource Nav_About}" />
                     </ui:Button>
                 </StackPanel>
             </Grid>
         </Border>
-        <Grid Grid.Row="1" Grid.Column="1" Margin="24,16">
+        <Grid Grid.Row="1" Grid.Column="1" Margin="24,16" MaxWidth="1440">
+            <!-- 托盘或快捷键启动时隐藏当前表单，但保留其输入和滚动位置。 -->
             <ContentControl Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                 <ContentControl.Style>
                     <Style TargetType="ContentControl">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding CurrentPage}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                            <!-- 从托盘或快捷键开始时暂时隐藏已打开的表单，不丢失未保存内容。 -->
                             <DataTrigger Binding="{Binding IsTesting}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </ContentControl.Style>
             </ContentControl>
-
-            <Grid x:Name="HomePanel" MaxWidth="936" IsEnabled="{Binding IsBusy, Converter={StaticResource BoolInverter}}">
-                <Grid.Style>
-                    <Style TargetType="Grid">
+            <views:HomeView x:Name="LaunchView">
+                <views:HomeView.Style>
+                    <Style TargetType="views:HomeView">
                         <Setter Property="Visibility" Value="Collapsed" />
+                        <Setter Property="IsEnabled" Value="{Binding IsBusy, Converter={StaticResource BoolInverter}}" />
                         <Style.Triggers>
+                            <Trigger Property="Visibility" Value="Collapsed"><Setter Property="IsEnabled" Value="False" /></Trigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding CurrentPage}" Value="{x:Null}" />
@@ -182,517 +161,9 @@
                             </MultiDataTrigger>
                         </Style.Triggers>
                     </Style>
-                </Grid.Style>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <DockPanel Margin="0,0,0,18">
-                    <TextBlock Style="{StaticResource NstPageTitle}" Text="{DynamicResource Home_Title}" />
-                    <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"
-                               VerticalAlignment="Center" TextAlignment="Right" TextTrimming="CharacterEllipsis" Margin="16,0,0,0"
-                               ToolTip="{Binding StatusText}" AutomationProperties.LiveSetting="Polite" />
-                </DockPanel>
-
-                <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="20,18">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <TextBlock Style="{StaticResource HomeLabel}" Text="{DynamicResource Home_Mode}" />
-                        <ListBox Grid.Column="1" x:Name="ModeSelector" SelectedValuePath="Tag" Height="46"
-                                 SelectedValue="{Binding SelectedMode, Mode=TwoWay}" ItemContainerStyle="{StaticResource ModeSegment}"
-                                 AutomationProperties.Name="{DynamicResource Home_Mode}" KeyboardNavigation.DirectionalNavigation="Cycle">
-                            <ListBox.Template>
-                                <ControlTemplate TargetType="ListBox">
-                                    <Border Background="{DynamicResource BackgroundBrush}" CornerRadius="8" Padding="4">
-                                        <ItemsPresenter />
-                                    </Border>
-                                </ControlTemplate>
-                            </ListBox.Template>
-                            <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ListBox.ItemsPanel>
-                            <ListBoxItem Tag="{x:Static models:TestMode.Download}" ToolTip="Ctrl+D" AutomationProperties.Name="{DynamicResource Mode_Download}">
-                                <StackPanel Orientation="Horizontal">
-                                    <ui:SymbolIcon Symbol="ArrowDown20" FontSize="16" Margin="0,0,6,0" />
-                                    <TextBlock Text="{DynamicResource Mode_Download}" />
-                                </StackPanel>
-                            </ListBoxItem>
-                            <ListBoxItem Tag="{x:Static models:TestMode.Upload}" ToolTip="Ctrl+U" AutomationProperties.Name="{DynamicResource Mode_Upload}">
-                                <StackPanel Orientation="Horizontal">
-                                    <ui:SymbolIcon Symbol="ArrowUp20" FontSize="16" Margin="0,0,6,0" />
-                                    <TextBlock Text="{DynamicResource Mode_Upload}" />
-                                </StackPanel>
-                            </ListBoxItem>
-                            <ListBoxItem Tag="{x:Static models:TestMode.Full}" ToolTip="Ctrl+B" AutomationProperties.Name="{DynamicResource Mode_Full}">
-                                <StackPanel Orientation="Horizontal">
-                                    <ui:SymbolIcon Symbol="ArrowSwap20" FontSize="16" Margin="0,0,6,0" />
-                                    <TextBlock Text="{DynamicResource Mode_Full}" />
-                                </StackPanel>
-                            </ListBoxItem>
-                        </ListBox>
-                        <ui:Button x:Name="StartButton" Grid.Column="2" Style="{StaticResource NstHeroButtonStyle}" Margin="24,0,0,0"
-                                   Command="{Binding StartSelectedTestCommand}" AutomationProperties.Name="{DynamicResource Home_Start}"
-                                   IsDefault="{Binding CurrentPage, Converter={StaticResource IsCurrentPage}}" ToolTip="Enter">
-                            <ui:Button.Icon><ui:SymbolIcon Symbol="Play20" Filled="True" /></ui:Button.Icon>
-                            <TextBlock Text="{DynamicResource Home_Start}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ui:Button}}" />
-                        </ui:Button>
-                        <Border Grid.Row="1" Grid.ColumnSpan="3" Height="1" Background="{DynamicResource BorderBrush}" Margin="0,16" />
-                        <TextBlock Grid.Row="2" Style="{StaticResource HomeLabel}" Text="{DynamicResource Home_Profile}" />
-                        <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
-                                  AutomationProperties.Name="{DynamicResource Home_Profile}" ToolTip="{Binding SelectedProfile.Name}">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <TextBlock Grid.Row="2" Grid.Column="2" Margin="16,0,0,0" MaxWidth="176" VerticalAlignment="Center"
-                                   Text="{Binding ProfileError}" Style="{StaticResource SelectionWarning}" />
-                    </Grid>
-                </Border>
-
-                <Grid Grid.Row="2" Margin="0,22,0,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <DockPanel>
-                        <TextBlock Style="{StaticResource NstSectionTitle}" Text="{DynamicResource Home_Adapters}" />
-                        <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource NstCaption}">
-                            <Run Text="{DynamicResource Home_Selected}" /> <Run Text="{Binding SelectedAdapterCount, Mode=OneWay}" FontWeight="SemiBold" />
-                        </TextBlock>
-                    </DockPanel>
-                    <TextBlock Grid.Row="1" Text="{Binding AdapterError}" Style="{StaticResource SelectionWarning}" />
-                    <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="6,4" VerticalAlignment="Top" Margin="0,10,0,0">
-                        <Border.Visibility>
-                            <Binding ElementName="AdapterList" Path="HasItems" Converter="{StaticResource BoolToVisibility}" />
-                        </Border.Visibility>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ItemsControl x:Name="AdapterList" ItemsSource="{Binding AdapterSelectionItems}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border CornerRadius="6" Padding="12,0">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Style.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource CardHoverBrush}" /></Trigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" MinHeight="54" FontSize="14"
-                                                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
-                                                      Background="Transparent" AutomationProperties.Name="{Binding Name}">
-                                                <Grid Margin="8,0,0,0" Background="Transparent">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding KindText}" Margin="16,0" Style="{StaticResource NstCaption}" VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="2" Width="160" TextAlignment="Right" VerticalAlignment="Center" FontSize="13"
-                                                               FontFamily="Cascadia Mono, Consolas, Microsoft YaHei UI" Foreground="{DynamicResource TextSecondaryBrush}">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Text" Value="{Binding IPAddress}" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IPAddress}" Value="{x:Null}">
-                                                                        <Setter Property="Text" Value="{DynamicResource Home_NoIp}" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                </Grid>
-                                            </CheckBox>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </Border>
-                </Grid>
-
-                <Border x:Name="RecentResults" Grid.Row="3" Style="{StaticResource CardStyle}" Margin="0,16,0,0"
-                        Visibility="{Binding HasRecentResult, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
-                    <DockPanel LastChildFill="True">
-                        <TextBlock DockPanel.Dock="Left" Text="{DynamicResource Recent_Result}" Style="{StaticResource HomeLabel}" />
-                        <Button DockPanel.Dock="Right" Content="{DynamicResource Export}" VerticalAlignment="Center" Command="{Binding ExportResultCommand}" Margin="16,0,0,0" />
-                        <UniformGrid Rows="1">
-                            <StackPanel Visibility="{Binding RecentDownloadMbps, Converter={StaticResource NotNullConverter}}">
-                                <TextBlock Text="{DynamicResource Metric_Download}" Style="{StaticResource NstCaption}" />
-                                <TextBlock Text="{Binding RecentDownloadMbps, Converter={StaticResource RateDisplayConverter}}" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource DownloadChartStroke}" />
-                            </StackPanel>
-                            <StackPanel Visibility="{Binding RecentUploadMbps, Converter={StaticResource NotNullConverter}}">
-                                <TextBlock Text="{DynamicResource Metric_Upload}" Style="{StaticResource NstCaption}" />
-                                <TextBlock Text="{Binding RecentUploadMbps, Converter={StaticResource RateDisplayConverter}}" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource UploadChartStroke}" />
-                            </StackPanel>
-                            <StackPanel>
-                                <TextBlock Text="{DynamicResource Metric_Lan}" Style="{StaticResource NstCaption}" />
-                                <TextBlock Text="{Binding RecentLatencyMs, Converter={StaticResource LatencyDisplayConverter}}" TextWrapping="Wrap" Style="{StaticResource NstSectionTitle}" />
-                            </StackPanel>
-                            <StackPanel>
-                                <TextBlock Text="{DynamicResource Recent_PacketLoss}" Style="{StaticResource NstCaption}" />
-                                <TextBlock Text="{Binding RecentPacketLossDisplay}" Style="{StaticResource NstSectionTitle}" />
-                            </StackPanel>
-                        </UniformGrid>
-                    </DockPanel>
-                </Border>
-            </Grid>
-
-            <Grid Visibility="{Binding IsTesting, Converter={StaticResource BoolToVisibility}}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <DockPanel Margin="0,0,0,8">
-                    <TextBlock Text="{DynamicResource Home_Chart}" Style="{StaticResource NstSectionTitle}" VerticalAlignment="Center" />
-                    <ComboBox ItemsSource="{Binding ChartAdapterOptions}" SelectedItem="{Binding SelectedChartAdapter}"
-                              Width="156" Margin="12,0,0,0" AutomationProperties.Name="{DynamicResource Home_Adapters}" />
-                    <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="{DynamicResource Home_Stop}" ToolTip="Esc"
-                            Command="{Binding CancelTestCommand}" Style="{StaticResource DangerButtonStyle}" />
-                    <TextBlock DockPanel.Dock="Right" Margin="12,0,16,0" VerticalAlignment="Center" Style="{StaticResource NstCaption}">
-                        <Run Text="{DynamicResource Active_Threads_Prefix}" /><Run Text="{Binding ActiveThreadCount, Mode=OneWay}" />
-                    </TextBlock>
-                    <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding StatusText}" ToolTip="{Binding StatusText}"
-                               Style="{StaticResource NstCaption}" TextTrimming="CharacterEllipsis" />
-                </DockPanel>
-                <StackPanel x:Name="MetricsPanel" Grid.Row="1" Margin="0,0,0,8">
-                    <WrapPanel x:Name="PrimaryMetricsPanel" Orientation="Horizontal" HorizontalAlignment="Center">
-                        <StackPanel x:Name="MetricDownload" Margin="12,0"
-                                    HorizontalAlignment="Center"
-                                    Visibility="{Binding ShowDownloadMetrics, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="{DynamicResource Metric_Download}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                            <TextBlock FontSize="28" FontWeight="Bold"
-                                       Foreground="{DynamicResource DownloadChartStroke}" HorizontalAlignment="Center"
-                                       TextAlignment="Center" TextWrapping="Wrap">
-                                <Run Text="▼ " /><Run Text="{Binding DownloadMbps, Converter={StaticResource RateDisplayConverter}}" />
-                            </TextBlock>
-                        </StackPanel>
-                        <StackPanel x:Name="MetricUpload" Margin="12,0"
-                                    HorizontalAlignment="Center"
-                                    Visibility="{Binding ShowUploadMetrics, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="{DynamicResource Metric_Upload}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                            <TextBlock FontSize="28" FontWeight="Bold"
-                                       Foreground="{DynamicResource UploadChartStroke}" HorizontalAlignment="Center"
-                                       TextAlignment="Center" TextWrapping="Wrap">
-                                <Run Text="▲ " /><Run Text="{Binding UploadMbps, Converter={StaticResource RateDisplayConverter}}" />
-                            </TextBlock>
-                        </StackPanel>
-                        <StackPanel x:Name="MetricTotal" Margin="12,0"
-                                    HorizontalAlignment="Center"
-                                    Visibility="{Binding ShowTotalMetrics, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="{DynamicResource Metric_Total}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                            <TextBlock FontSize="28" FontWeight="Bold"
-                                       Foreground="{DynamicResource SuccessBrush}" HorizontalAlignment="Center"
-                                       TextAlignment="Center" TextWrapping="Wrap">
-                                <Run Text="⇅ " /><Run Text="{Binding TotalRateMbps, Mode=OneWay, Converter={StaticResource RateDisplayConverter}}" />
-                            </TextBlock>
-                        </StackPanel>
-                    </WrapPanel>
-                    <Grid x:Name="SecondaryMetricsPanel" Margin="0,8,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel x:Name="MetricDuration" Grid.Column="0" HorizontalAlignment="Stretch" Margin="4,0">
-                            <TextBlock Text="{DynamicResource Metric_Duration}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding ElapsedSeconds, Converter={StaticResource DurationDisplayConverter}}"
-                                       FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel x:Name="MetricLan" Grid.Column="1" HorizontalAlignment="Stretch" Margin="4,0">
-                            <TextBlock Text="{DynamicResource Metric_Lan}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding LatencyMs, Converter={StaticResource LatencyDisplayConverter}}"
-                                       FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel x:Name="MetricJitter" Grid.Column="2" HorizontalAlignment="Stretch" Margin="4,0">
-                            <TextBlock Text="{DynamicResource Metric_Jitter}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                            <TextBlock x:Name="JitterText" Text="--" FontSize="16" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"
-                                       TextAlignment="Center" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel x:Name="MetricWan" Grid.Column="3" HorizontalAlignment="Stretch" Margin="4,0">
-                            <TextBlock Text="{DynamicResource Metric_Wan}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding WanLatencyMs, Converter={StaticResource LatencyDisplayConverter}}"
-                                       FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel x:Name="MetricPacketLoss" Grid.Column="4" HorizontalAlignment="Stretch" Margin="4,0">
-                            <TextBlock Text="{DynamicResource Metric_PacketLoss}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding PacketLossDisplay, Mode=OneWay}" FontSize="16" FontWeight="SemiBold"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding PacketLossPercent}" Value="{x:Null}">
-                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding PacketLossLevel}" Value="1">
-                                                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding PacketLossLevel}" Value="2">
-                                                <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <TextBlock Text="{Binding PacketLossDetail}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0" />
-                        </StackPanel>
-                        <StackPanel x:Name="MetricTraffic" Grid.Column="5" HorizontalAlignment="Stretch" Margin="4,0">
-                            <TextBlock Text="{DynamicResource Metric_Traffic}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding TotalBytes, Converter={StaticResource BytesDisplayConverter}}"
-                                       FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
-                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Grid>
-                </StackPanel>
-                <!-- 双图表 -->
-                <Grid Grid.Row="2" x:Name="ChartGrid">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition x:Name="DlCol" Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition x:Name="UlCol" Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <Border Grid.Column="0" Style="{StaticResource GlassChartCardStyle}" Padding="12,6,12,4"
-                            Visibility="{Binding ShowDownloadMetrics, Converter={StaticResource BoolToVisibility}}">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-                            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
-                                <TextBlock Text="{DynamicResource Metric_Download}" FontSize="15" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource DownloadChartStroke}" />
-                            </StackPanel>
-                            <lvc:CartesianChart Grid.Row="1" Series="{Binding DownloadChartSeries}"
-                                                XAxes="{Binding XAxes}" YAxes="{Binding YAxes}"
-                                                TooltipPosition="Top" />
-                        </Grid>
-                    </Border>
-
-                    <GridSplitter Grid.Column="1" Width="6" Background="Transparent" Cursor="SizeWE"
-                                  Visibility="{Binding ShowTotalMetrics, Converter={StaticResource BoolToVisibility}}"
-                                  HorizontalAlignment="Center" VerticalAlignment="Stretch" />
-
-                    <Border Grid.Column="2" Style="{StaticResource GlassChartCardStyle}" Padding="12,6,12,4"
-                            Visibility="{Binding ShowUploadMetrics, Converter={StaticResource BoolToVisibility}}">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-                            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
-                                <TextBlock Text="{DynamicResource Metric_Upload}" FontSize="15" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource UploadChartStroke}" />
-                            </StackPanel>
-                            <lvc:CartesianChart Grid.Row="1" Series="{Binding UploadChartSeries}"
-                                                XAxes="{Binding XAxes}" YAxes="{Binding YAxes}"
-                                                TooltipPosition="Top" />
-                        </Grid>
-                    </Border>
-                </Grid>
-
-                <!-- 网卡实时速率条 -->
-                <ScrollViewer Grid.Row="3" x:Name="AdapterScrollViewer" Margin="0,8,0,0"
-                              HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
-                              PreviewMouseWheel="OnHorizontalMouseWheel">
-                    <ItemsControl ItemsSource="{Binding AllAdapterRates}" MinHeight="36">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="{DynamicResource GlassFillBrush}" CornerRadius="8"
-                                        BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
-                                        Padding="8,6" Margin="4,0">
-                                    <StackPanel>
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Name}" FontSize="13"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="180" ToolTip="{Binding Name}"
-                                                       VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding KindText}" FontSize="11"
-                                                       Foreground="{DynamicResource TextMutedBrush}" Margin="6,0,0,0"
-                                                       VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding IpAddress, TargetNullValue='—'}" FontSize="11"
-                                                       Foreground="{DynamicResource TextMutedBrush}" Margin="6,0,0,0"
-                                                       VerticalAlignment="Center" />
-                                            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="3"
-                                                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                                                    Padding="4,1" Margin="8,0,0,0">
-                                                <TextBlock Text="{Binding StatusText}" FontSize="11"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            </Border>
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                            <TextBlock FontSize="15" FontWeight="Bold"
-                                                       Foreground="{DynamicResource DownloadChartStroke}"
-                                                       VerticalAlignment="Center">
-                                                <Run Text="▼ " />
-                                                <Run Text="{Binding DownloadMbps, Converter={StaticResource RateDisplayConverter}}" />
-                                            </TextBlock>
-                                            <TextBlock FontSize="15" FontWeight="Bold"
-                                                       Foreground="{DynamicResource UploadChartStroke}"
-                                                       VerticalAlignment="Center" Margin="8,0,0,0">
-                                                <Run Text="▲ " />
-                                                <Run Text="{Binding UploadMbps, Converter={StaticResource RateDisplayConverter}}" />
-                                            </TextBlock>
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                            <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
-                                                       Text="{DynamicResource Metric_Lan}" />
-                                            <TextBlock FontSize="11" Foreground="{DynamicResource SuccessBrush}" Margin="2,0,8,0"
-                                                       Text="{Binding LatencyMs, Converter={StaticResource LatencyDisplayConverter}}" />
-                                            <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
-                                                       Text="{DynamicResource Metric_Wan}" />
-                                            <TextBlock FontSize="11" Foreground="{DynamicResource WarningBrush}" Margin="2,0,8,0"
-                                                       Text="{Binding WanLatencyMs, Converter={StaticResource LatencyDisplayConverter}}" />
-                                            <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
-                                                       Text="{DynamicResource Metric_Jitter}" />
-                                            <TextBlock FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" Margin="2,0,0,0"
-                                                       Text="{Binding JitterMs, Converter={StaticResource LatencyDisplayConverter}}" />
-                                        </StackPanel>
-
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
-
-                <!-- 网卡详细信息（折叠） -->
-                <Expander Grid.Row="4" Header="{DynamicResource Nic_Details}" FontSize="13"
-                          Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0">
-                    <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <ItemsControl ItemsSource="{Binding Adapters}" Margin="0,8,0,0">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="{DynamicResource GlassFillBrush}" CornerRadius="6"
-                                        BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
-                                        Padding="10,8" Margin="0,0,0,6">
-                                    <StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                            <Ellipse Width="10" Height="10" Margin="0,0,6,0">
-                                                <Ellipse.Style>
-                                                    <Style TargetType="Ellipse">
-                                                        <Setter Property="Fill" Value="{DynamicResource SuccessBrush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding StatusText}" Value="已断开">
-                                                                <Setter Property="Fill" Value="{DynamicResource ErrorBrush}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Ellipse.Style>
-                                            </Ellipse>
-                                            <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="Bold"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"
-                                                       VerticalAlignment="Center" />
-                                            <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="4"
-                                                    Padding="6,2" Margin="8,0,0,0">
-                                                <TextBlock Text="{Binding TypeName}" FontSize="12" Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis" />
-                                            </Border>
-                                            <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="4"
-                                                    Padding="6,2" Margin="4,0,0,0">
-                                                <TextBlock Text="{Binding LinkSpeedBps, Converter={StaticResource SpeedDisplayConverter}}"
-                                                           FontSize="12" Foreground="{DynamicResource AccentBrush}" />
-                                            </Border>
-                                        </StackPanel>
-                                        <UniformGrid Columns="3">
-                                            <StackPanel>
-                                                <TextBlock Text="{DynamicResource NIC_IP}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                                                <TextBlock Text="{Binding IPAddress, TargetNullValue='—'}" FontSize="14" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource DownloadChartStroke}" />
-                                            </StackPanel>
-                                            <StackPanel>
-                                                <TextBlock Text="{DynamicResource NIC_Gateway}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                                                <TextBlock Text="{Binding Gateway, TargetNullValue='—'}" FontSize="14" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource SuccessBrush}" />
-                                            </StackPanel>
-                                            <StackPanel>
-                                                <TextBlock Text="{DynamicResource NIC_Mask}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                                                <TextBlock Text="{Binding SubnetMask, TargetNullValue='—'}" FontSize="14" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            </StackPanel>
-                                            <StackPanel>
-                                                <TextBlock Text="{DynamicResource NIC_MAC}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                                                <TextBlock Text="{Binding MacAddress, TargetNullValue='—'}" FontSize="14" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource WarningBrush}" />
-                                            </StackPanel>
-                                            <StackPanel>
-                                                <TextBlock Text="{DynamicResource NIC_IPv6}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                                                <TextBlock Text="{Binding IPv6Address, TargetNullValue='—'}" FontSize="14" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                            <StackPanel>
-                                                <TextBlock Text="{DynamicResource NIC_DNS}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                                                <TextBlock Text="{Binding DnsServers, TargetNullValue='—'}" FontSize="14" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource UploadChartStroke}" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                            <StackPanel>
-                                                <TextBlock Text="{DynamicResource NIC_DHCP}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                                                <TextBlock Text="{Binding DhcpServer, TargetNullValue='—'}" FontSize="14" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource DownloadChartStroke}" />
-                                            </StackPanel>
-                                            <StackPanel>
-                                                <TextBlock Text="{DynamicResource NIC_MTU}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                                                <TextBlock Text="{Binding Mtu, TargetNullValue='—'}" FontSize="14" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            </StackPanel>
-                                            <StackPanel>
-                                                <TextBlock Text="{DynamicResource NIC_Status}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                                                <TextBlock Text="{Binding StatusText}" FontSize="14" FontWeight="SemiBold">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding StatusText}" Value="已断开">
-                                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                            </StackPanel>
-                                        </UniformGrid>
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
-                </Expander>
-            </Grid>
+                </views:HomeView.Style>
+            </views:HomeView>
+            <views:LiveTestView x:Name="LiveView" Visibility="{Binding IsTesting, Converter={StaticResource BoolToVisibility}}" />
         </Grid>
     </Grid>
 </ui:FluentWindow>

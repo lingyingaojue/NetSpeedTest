@@ -46,6 +46,8 @@ public partial class ThemeIntegrationTests
 
             var mode = host.Find<ListBox>("ModeSelector");
             Assert.Equal(TestMode.Download, mode.SelectedValue);
+            var mark = host.Find<System.Windows.Shapes.Path>("DirectionMark");
+            var directions = new HashSet<string>();
             var items = mode.Items.Cast<ListBoxItem>().ToList();
             Assert.Equal(new[] { TestMode.Download, TestMode.Upload, TestMode.Full }, items.Select(item => (TestMode)item.Tag));
             for (var index = 0; index < items.Count; index++)
@@ -54,6 +56,9 @@ public partial class ThemeIntegrationTests
                 mode.SelectedIndex = index;
                 host.Layout();
                 Assert.Equal(items[index].Tag, host.Stub.SelectedMode);
+                Assert.True(directions.Add(mark.Data.ToString()), "三种模式的方向标记应各不相同");
+                var stroke = host.Stub.SelectedMode == TestMode.Upload ? "UploadChartStroke" : "DownloadChartStroke";
+                Assert.Equal(ColorOf((Brush)root.FindResource(stroke)), ColorOf(mark.Stroke));
                 Assert.Equal(0, host.Stub.StartSelectedTestCommand.Calls);
             }
             var profile = Assert.Single(FindVisualChildren<ComboBox>(root), box => ReferenceEquals(box.ItemsSource, host.Stub.Profiles));
@@ -64,6 +69,8 @@ public partial class ThemeIntegrationTests
             Assert.Equal(2, checkBoxes.Count);
             Assert.True(checkBoxes[0].IsChecked);
             Assert.False(checkBoxes[1].IsChecked);
+            Assert.Contains(FindVisualChildren<TextBlock>(checkBoxes[0]), t => t.Text == "1.0 Gbps");
+            Assert.Contains(FindVisualChildren<TextBlock>(checkBoxes[1]), t => t.Text == "866 Mbps");
             AssertHittable(checkBoxes[0], root);
             checkBoxes[0].SetCurrentValue(ToggleButton.IsCheckedProperty, false);
             host.Layout();
@@ -96,9 +103,53 @@ public partial class ThemeIntegrationTests
             SavePreview(host, "empty", size, theme, language);
             Assert.False(IsEffectivelyVisible(host.Find<Border>("RecentResults"), host.Root));
             Assert.False(host.Find<FluentButton>("StartButton").IsEnabled);
+            var refresh = host.Find<Button>("RefreshAdapters");
+            var manage = host.Find<Button>("ManageProfiles");
+            AssertHittable(refresh, host.Root);
+            AssertHittable(manage, host.Root);
+            Assert.Same(host.Stub.RefreshAdaptersCommand, refresh.Command);
+            Assert.Same(host.Stub.OpenProfileConfigCommand, manage.Command);
             foreach (var text in new[] { host.Stub.AdapterError, host.Stub.ProfileError })
                 Assert.Contains(FindVisualChildren<TextBlock>(host.Root), label =>
                     IsEffectivelyVisible(label, host.Root) && ActualText(label) == text && !BoundsInRoot(label, host.Root).IsEmpty);
+        });
+    }
+
+    [Fact]
+    public void Compact_navigation_keeps_nine_accessible_targets_and_gives_space_back_to_content()
+    {
+        _wpf.Run(() =>
+        {
+            using var host = HomeHost("1000x563", "light", "en-US");
+            var toggle = host.Find<ToggleButton>("CompactNavigation");
+            var panel = host.Find<Border>("NavigationPane");
+            var home = host.Find<Grid>("HomePanel");
+            var expandedWidth = home.ActualWidth;
+            var expandedPaneWidth = panel.ActualWidth;
+            Assert.Same(toggle, panel.FindName(nameof(MainWindow.CompactNavigation)));
+            AssertHittable(toggle, host.Root);
+            toggle.IsChecked = true;
+            host.Layout();
+            var reclaimed = expandedPaneWidth - panel.ActualWidth;
+            Assert.True(reclaimed > 100, $"导航宽度：{expandedPaneWidth} → {panel.ActualWidth}");
+            Assert.Equal(reclaimed, home.ActualWidth - expandedWidth, 1);
+            AssertHittable(toggle, host.Root);
+            foreach (var button in NavigationButtons(host))
+            {
+                AssertHittable(button, host.Root);
+                var label = Assert.IsType<TextBlock>(button.Content);
+                Assert.Equal(Visibility.Collapsed, label.Visibility);
+                Assert.False(string.IsNullOrWhiteSpace(label.Text));
+                Assert.Equal(label.Text, System.Windows.Automation.AutomationProperties.GetName(button));
+                Assert.Equal(label.Text, button.ToolTip);
+                var icon = Assert.IsType<Wpf.Ui.Controls.SymbolIcon>(button.Icon);
+                Assert.True(Contains(BoundsInRoot(panel, host.Root), BoundsInRoot(icon, host.Root)));
+            }
+            SavePreview(host, "compact", "1000x563", "light", "en-US");
+            toggle.IsChecked = false;
+            host.Layout();
+            Assert.Equal(expandedWidth, home.ActualWidth);
+            Assert.All(NavigationButtons(host), b => Assert.Equal(Visibility.Visible, Assert.IsType<TextBlock>(b.Content).Visibility));
         });
     }
 
@@ -245,15 +296,15 @@ public partial class ThemeIntegrationTests
                 });
                 stub.Profiles.Add(new SpeedTestProfile { Name = english ? "Office" : "办公网络" });
                 stub.SelectedProfile = stub.Profiles[0];
-                stub.AdapterSelectionItems.Add(Adapter(english ? "Ethernet" : "以太网", "192.0.2.24", true));
-                stub.AdapterSelectionItems.Add(Adapter("Wi-Fi", "192.0.2.12", false));
+                stub.AdapterSelectionItems.Add(Adapter(english ? "Ethernet" : "以太网", "192.0.2.24", true, 1_000_000_000));
+                stub.AdapterSelectionItems.Add(Adapter("Wi-Fi", "192.0.2.12", false, 866_000_000));
                 configure?.Invoke(stub);
             });
     }
 
-    private static AdapterSelectionItem Adapter(string name, string? ip, bool selected) => new()
+    private static AdapterSelectionItem Adapter(string name, string? ip, bool selected, long? linkSpeedBps = null) => new()
     {
-        Adapter = new NetworkAdapterInfo { Name = name, IPAddress = ip, IsPhysical = true }, IsSelected = selected
+        Adapter = new NetworkAdapterInfo { Name = name, IPAddress = ip, IsPhysical = true, LinkSpeedBps = linkSpeedBps }, IsSelected = selected
     };
 
     // 只给出可视区域的示意数据，不创建生产 App、读取用户历史、启动 Web 服务或调用网络工具。

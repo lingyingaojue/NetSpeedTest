@@ -4,7 +4,7 @@
         Title="NetSpeedTest" Width="800" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         ShowInTaskbar="False" Topmost="True" WindowStyle="ToolWindow"
-        Background="{DynamicResource BackgroundBrush}">
+        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}">
     <Grid Margin="24,20,24,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -13,14 +13,16 @@
         </Grid.RowDefinitions>
         <TextBlock Text="{DynamicResource Dlg_Advertisement}" Style="{StaticResource NstPageTitle}"
                    Margin="0,0,0,16" TextWrapping="Wrap" />
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <Border Style="{StaticResource CardStyle}" Padding="16">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      AutomationProperties.Name="{DynamicResource Dlg_Advertisement}">
+            <Border Style="{StaticResource CardStyle}" Padding="20">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Image x:Name="AdImage" MaxHeight="520" Stretch="Uniform" Margin="0,0,20,0" />
+                    <Image x:Name="AdImage" MaxHeight="520" Stretch="Uniform" Margin="0,0,20,0"
+                           RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="{Binding Text, ElementName=SponsorNameText}" />
                     <StackPanel VerticalAlignment="Center">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
@@ -33,7 +35,7 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <TextBlock x:Name="SponsorNameText" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SponsorNameText" Style="{StaticResource NstSectionTitle}" FontSize="20" TextWrapping="Wrap" />
                         <TextBlock x:Name="SponsorDetailText" FontSize="14" LineHeight="24" Margin="0,12,0,0"
                                    Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
                     </StackPanel>
@@ -41,6 +43,6 @@
             </Border>
         </ScrollViewer>
         <Button Grid.Row="2" Content="{DynamicResource Close}" MinWidth="88" Margin="0,16,0,0"
-                HorizontalAlignment="Right" Click="Close_Click" />
+                HorizontalAlignment="Right" IsCancel="True" Click="Close_Click" />
     </Grid>
 </Window>

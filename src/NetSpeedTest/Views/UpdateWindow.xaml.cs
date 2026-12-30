@@ -15,7 +15,7 @@ public partial class UpdateWindow : Window
         MaxWidth = SystemParameters.WorkArea.Width * 0.94;
         SourceInitialized += (_, _) => Helpers.WindowHelper.ApplyWindowChrome(this);
         TitleText.Text = string.Format(LocalizationService.Get("Dlg_NewVersion"), version);
-        BodyText.Text = body;
+        BodyText.Text = string.IsNullOrWhiteSpace(body) ? LocalizationService.Get("Dlg_NoReleaseNotes") : body;
         _downloadUrl = downloadUrl;
     }
 

@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using LiveChartsCore;
 using LiveChartsCore.Defaults;
 using LiveChartsCore.SkiaSharpView;
+using LiveChartsCore.SkiaSharpView.Painting;
 using NetSpeedTest.Models;
 using NetSpeedTest.Models.Web;
 using NetSpeedTest.Services;
@@ -353,25 +354,25 @@ public partial class MainViewModel : ObservableObject, IAppHost
 
     public ObservableCollection<ISeries> UploadChartSeries { get; } = new();
 
-    public Axis[] XAxes { get; } = new[]
-    {
-        new Axis
-        {
-            TextSize = 10,
-            LabelsPaint = new LiveChartsCore.SkiaSharpView.Painting.SolidColorPaint(
-                new SkiaSharp.SKColor(160, 160, 160))
-        }
-    };
+    public Axis[] XAxes { get; } = [new Axis { TextSize = 12 }];
+    public Axis[] YAxes { get; } = [new Axis { TextSize = 12 }];
 
-    public Axis[] YAxes { get; } = new[]
+    // Skia 画笔不能直接使用 WPF 的 DynamicResource；切换主题时只重设画笔，不清空曲线点。
+    internal void ApplyChartPalette(System.Windows.Media.Color download, System.Windows.Media.Color upload,
+        System.Windows.Media.Color labels)
     {
-        new Axis
+        static SolidColorPaint Paint(System.Windows.Media.Color c) => new(new SkiaSharp.SKColor(c.R, c.G, c.B, c.A));
+        void SetStroke(ISeries series, System.Windows.Media.Color color)
         {
-            TextSize = 10,
-            LabelsPaint = new LiveChartsCore.SkiaSharpView.Painting.SolidColorPaint(
-                new SkiaSharp.SKColor(160, 160, 160))
+            var paint = Paint(color);
+            paint.StrokeThickness = 2;
+            ((LineSeries<ObservablePoint>)series).Stroke = paint;
         }
-    };
+        SetStroke(DownloadChartSeries[0], download);
+        SetStroke(UploadChartSeries[0], upload);
+        XAxes[0].LabelsPaint = Paint(labels);
+        YAxes[0].LabelsPaint = Paint(labels);
+    }
 
     // ==================== 回调方法 ====================
 
@@ -491,8 +492,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
         DownloadChartSeries.Add(new LineSeries<ObservablePoint>
         {
             Values = DownloadRatePoints,
-            Stroke = new LiveChartsCore.SkiaSharpView.Painting.SolidColorPaint(
-                new SkiaSharp.SKColor(88, 166, 255)) { StrokeThickness = 2 },
             Fill = null,
             GeometrySize = 0,
             LineSmoothness = 0.3
@@ -501,8 +500,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
         UploadChartSeries.Add(new LineSeries<ObservablePoint>
         {
             Values = UploadRatePoints,
-            Stroke = new LiveChartsCore.SkiaSharpView.Painting.SolidColorPaint(
-                new SkiaSharp.SKColor(247, 120, 186)) { StrokeThickness = 2 },
             Fill = null,
             GeometrySize = 0,
             LineSmoothness = 0.3
@@ -1035,8 +1032,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
         OnPropertyChanged(nameof(UploadMbpsDisplay));
         OnPropertyChanged(nameof(TotalRateMbps));
         LatencyMs = null; WanLatencyMs = null; JitterMs = null;
-        if (Application.Current.MainWindow is Views.MainWindow mw)
-            mw.JitterText.Text = "--";
         lock (_latencyLock) { _lanLatencies.Clear(); _wanLatencies.Clear(); _jitterSamples.Clear(); }
         Logger.Log($"[D-START] lists cleared: lan=0 wan=0 jitter=0 delaySec={_options.AverageDelaySec}");
         AverageMbps = null; AverageDownloadMbps = null; AverageUploadMbps = null; AverageTotalMbps = null;
@@ -1484,8 +1479,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
 
         var jitterValues = AllAdapterRates.Where(r => r.JitterMs.HasValue).Select(r => r.JitterMs!.Value).ToList();
         JitterMs = jitterValues.Count > 0 ? jitterValues.Max() : null;
-        if (Application.Current.MainWindow is Views.MainWindow mw)
-            mw.JitterText.Text = FormatHelper.FormatLatency(JitterMs);
     }
 
     private void ApplyPerNicQuality(List<SpeedTestResult> results, SpeedTestResult aggregate)
@@ -1558,11 +1551,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
         int jitterCount;
         lock (_latencyLock) { jitterCount = _jitterSamples.Count; }
         Logger.Log($"[D-JIT] rawRtt={rtt:F1}ms count={jitterCount} jitter={j:F1}");
-        Application.Current.Dispatcher.InvokeAsync(() =>
-        {
-            if (Application.Current.MainWindow is Views.MainWindow mw)
-                mw.JitterText.Text = Helpers.FormatHelper.FormatLatency(j);
-        });
     }
     private void OnWanLatency(double latency) { if (!IsTesting) return; var elapsed = _stopwatch?.Elapsed.TotalSeconds ?? 0; var added = elapsed >= _options.AverageDelaySec; Application.Current.Dispatcher.InvokeAsync(() => WanLatencyMs = latency); int wanCount; lock (_latencyLock) { if (added) _wanLatencies.Add(latency); wanCount = _wanLatencies.Count; } Logger.Log($"[D-WAN] raw={latency:F1}ms elapsed={elapsed:F1}s added={(added?"YES":"NO")} count={wanCount}"); }
     private void OnPacketLossSample(PacketLossSample sample)

@@ -24,14 +24,11 @@ public partial class AboutPage : UserControl
 
         Changelog.Add(new ChangelogEntry("V1.4.6", "2026-12-05", new()
         {
-            "🚀 新增",
-            "● 单文件发布脚本：自动完成发布、大小/版本/SHA256 校验，并生成中文使用说明",
-            "● 免解压的自包含文件夹版，供单文件解压受系统限制的机器使用",
-            "🛠️ 重构",
-            "● SpeedTestService 按下载 / 上传 / 双向 / 多网卡 / 监控拆分，Web 服务改为 WebApiDispatcher + IAppHost",
-            "● 移除服务定位器，测速模式改为枚举，设置统一由 SettingsStore 写入",
-            "✅ 测试",
-            "● 新增 DI、Web API、静态资源与安全校验回归测试，自动化用例达 446 个",
+            LocalizationService.Get("Dlg_ReleaseSingleFile"),
+            LocalizationService.Get("Dlg_ReleaseFolder"),
+            LocalizationService.Get("Dlg_ReleaseService"),
+            LocalizationService.Get("Dlg_ReleaseSettings"),
+            LocalizationService.Get("Dlg_ReleaseTests"),
         }));
         DataContext = this;
     }

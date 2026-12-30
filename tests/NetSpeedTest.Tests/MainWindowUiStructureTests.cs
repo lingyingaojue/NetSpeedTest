@@ -15,8 +15,10 @@ public class MainWindowUiStructureTests
     private static readonly XNamespace Ui = "http://schemas.lepo.co/wpfui/2022/xaml";
     private static readonly XNamespace Lvc = "clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF";
 
-    private static XElement MainWindowRoot() => XDocument.Parse(
-        ReadmeAssertions.ReadSourceFile(Path.Combine("Views", "MainWindow.xaml"))).Root!;
+    private static XElement ViewRoot(string view) => XDocument.Parse(
+        ReadmeAssertions.ReadSourceFile(Path.Combine("Views", view + ".xaml"))).Root!;
+
+    private static XElement MainWindowRoot() => ViewRoot("MainWindow");
 
     private static XElement Named(XElement root, string name) =>
         Assert.Single(root.Descendants(), e => (string?)e.Attribute(Xaml + "Name") == name);
@@ -85,7 +87,8 @@ public class MainWindowUiStructureTests
     [Fact]
     public void Home_groups_mode_profile_and_multi_adapter_selection_with_a_single_start_action()
     {
-        var root = MainWindowRoot();
+        Assert.Equal("HomeView", Named(MainWindowRoot(), "LaunchView").Name.LocalName);
+        var root = ViewRoot("HomeView");
         var home = Named(root, "HomePanel");
         var mode = Named(home, "ModeSelector");
         Assert.True(Binds(mode, "SelectedValue", "SelectedMode"));
@@ -107,7 +110,7 @@ public class MainWindowUiStructureTests
     [Fact]
     public void Recent_result_has_one_real_source_and_keeps_export_and_nullable_rates()
     {
-        var root = MainWindowRoot();
+        var root = ViewRoot("HomeView");
         var results = Named(Named(root, "HomePanel"), "RecentResults");
         Assert.Same(results, Assert.Single(root.Descendants(), e => Binds(e, "Visibility", "HasRecentResult")));
         foreach (var value in new[] { "RecentDownloadMbps", "RecentUploadMbps", "RecentLatencyMs", "RecentPacketLossDisplay" })
@@ -119,7 +122,8 @@ public class MainWindowUiStructureTests
     [Fact]
     public void A_single_adapter_selector_controls_both_live_charts_and_keeps_the_splitter()
     {
-        var root = MainWindowRoot();
+        Assert.Equal("LiveTestView", Named(MainWindowRoot(), "LiveView").Name.LocalName);
+        var root = ViewRoot("LiveTestView");
         var selector = Assert.Single(root.Descendants(Wpf + "ComboBox"), c => Binds(c, "ItemsSource", "ChartAdapterOptions"));
         Assert.True(Binds(selector, "SelectedItem", "SelectedChartAdapter"));
         var chartGrid = Named(root, "ChartGrid");
@@ -141,7 +145,7 @@ public class MainWindowUiStructureTests
     [Fact]
     public void Running_state_keeps_adapter_rates_details_and_the_existing_cancel_command()
     {
-        var root = MainWindowRoot();
+        var root = ViewRoot("LiveTestView");
         var scroller = Named(root, "AdapterScrollViewer");
         Assert.Equal("OnHorizontalMouseWheel", (string?)scroller.Attribute("PreviewMouseWheel"));
         Assert.Contains(scroller.Descendants(), e => Binds(e, "ItemsSource", "AllAdapterRates"));
@@ -162,7 +166,10 @@ public class MainWindowUiStructureTests
             Assert.Contains($"InvokeTestCommand(TestMode.{mode})", code);
         Assert.Contains("cancel: InvokeCancelCommand", code);
         Assert.Contains("exit: ForceClose", code);
-        Assert.Contains("DlCol.BeginAnimation", code);
-        Assert.Contains("UlCol.BeginAnimation", code);
+        Assert.Contains("LiveView.SetChartFocus(mode)", code);
+        var live = ReadmeAssertions.ReadSourceFile(Path.Combine("Views", "LiveTestView.xaml.cs"));
+        Assert.Contains("DlCol.BeginAnimation", live);
+        Assert.Contains("UlCol.BeginAnimation", live);
+        Assert.Contains("FillBehavior.Stop", live);
     }
 }

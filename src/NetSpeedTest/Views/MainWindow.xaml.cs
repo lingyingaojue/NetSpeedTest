@@ -1,9 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using NetSpeedTest.Helpers;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services;
@@ -24,15 +21,20 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             if (DataContext is MainViewModel vm)
                 vm.TestCompletedNotify += (t, m) => TrayIcon.ShowBalloon(t, m);
+            ApplyChartPalette();
         };
+        ThemeService.ThemeChanged += ApplyChartPalette;
+        Closed += (_, _) => ThemeService.ThemeChanged -= ApplyChartPalette;
 
         Loaded += (_, _) =>
         {
             var area = SystemParameters.WorkArea;
-            if (Width > area.Width * 0.95) { Width = area.Width * 0.92; }
-            if (Height > area.Height * 0.95) { Height = area.Height * 0.92; }
-            Height = Width * 9.0 / 16.0;
-            if (Width != 1280) { MinWidth = Width * 0.8; MinHeight = Height * 0.8; }
+            // 高 DPI 或宽屏下分别约束两轴，不能按宽度重算已受限的高度。
+            MinWidth = Math.Min(MinWidth, area.Width);
+            MinHeight = Math.Min(MinHeight, area.Height);
+            Width = Math.Clamp(area.Width * 0.95, MinWidth, Width);
+            Height = Math.Clamp(area.Height * 0.95, MinHeight, Height);
+            if (Width < 1000) CompactNavigation.IsChecked = true;
             Left = (area.Width - Width) / 2 + area.Left;
             Top = (area.Height - Height) / 2 + area.Top;
         };
@@ -116,42 +118,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             vm.ClosePageCommand.Execute(null);
     }
 
-    private void OnHorizontalMouseWheel(object sender, MouseWheelEventArgs e)
+    private void ApplyChartPalette()
     {
-        if (sender is ScrollViewer sv)
-        {
-            sv.ScrollToHorizontalOffset(sv.HorizontalOffset - e.Delta);
-            e.Handled = true;
-        }
+        if (DataContext is not MainViewModel vm) return;
+        Color Resolve(string key) => ((SolidColorBrush)FindResource(key)).Color;
+        vm.ApplyChartPalette(Resolve("DownloadChartStroke"), Resolve("UploadChartStroke"), Resolve("TextMutedBrush"));
     }
 
-    /// <summary>
-    /// 按测速模式聚焦图表列：只测上传时收起下载列，只测下载时收起上传列，
-    /// null（未测速/结束）恢复两侧等宽。
-    /// </summary>
-    public void SetChartFocus(TestMode? mode)
-    {
-        Dispatcher.Invoke(() =>
-        {
-            var dlTarget = mode == TestMode.Upload ? new GridLength(0, GridUnitType.Star) : new GridLength(1, GridUnitType.Star);
-            var ulTarget = mode == TestMode.Download ? new GridLength(0, GridUnitType.Star) : new GridLength(1, GridUnitType.Star);
-
-            var anim = new GridLengthAnimation
-            {
-                Duration = TimeSpan.FromMilliseconds(300),
-                From = DlCol.Width,
-                To = dlTarget
-            };
-            DlCol.BeginAnimation(ColumnDefinition.WidthProperty, anim);
-
-            anim = new GridLengthAnimation
-            {
-                Duration = TimeSpan.FromMilliseconds(300),
-                From = UlCol.Width,
-                To = ulTarget
-            };
-            UlCol.BeginAnimation(ColumnDefinition.WidthProperty, anim);
-        });
-    }
-
+    public void SetChartFocus(TestMode? mode) => LiveView.SetChartFocus(mode);
 }

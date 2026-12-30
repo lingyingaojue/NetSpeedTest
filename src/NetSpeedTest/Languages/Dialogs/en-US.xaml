@@ -1,7 +1,8 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
-    <sys:String x:Key="Dlg_Quality">Network quality and usage</sys:String>
+    <sys:String x:Key="Dlg_Quality">Network quality</sys:String>
+    <sys:String x:Key="Dlg_ResultSummary">NetSpeedTest results</sys:String>
     <sys:String x:Key="Dlg_Adapters">Results by adapter</sys:String>
     <sys:String x:Key="Dlg_ResultCopied">Results copied</sys:String>
     <sys:String x:Key="Dlg_CopyFailed">Copy failed. Try again.</sys:String>
@@ -16,6 +17,14 @@
     <sys:String x:Key="Dlg_MitTerms">MIT License — General terms</sys:String>
     <sys:String x:Key="Dlg_Advertisement">Sponsor advertisement</sys:String>
     <sys:String x:Key="Dlg_NoSponsor">None</sys:String>
+    <sys:String x:Key="Dlg_CopyContact">Click to copy contact details</sys:String>
+    <sys:String x:Key="Dlg_ReleaseSingleFile">The single-file release script checks file size, version and SHA256, then generates a Chinese user guide.</sys:String>
+    <sys:String x:Key="Dlg_ReleaseFolder">A self-contained folder build runs on devices that restrict single-file extraction.</sys:String>
+    <sys:String x:Key="Dlg_ReleaseService">SpeedTestService now separates download, upload, bidirectional, multi-adapter and monitoring tasks. The web service uses WebApiDispatcher and IAppHost.</sys:String>
+    <sys:String x:Key="Dlg_ReleaseSettings">Removed the service locator, switched test modes to an enum and centralized settings writes in SettingsStore.</sys:String>
+    <sys:String x:Key="Dlg_ReleaseTests">Added regression tests for dependency injection, the web API, static assets and security checks, bringing the automated suite to 446 tests.</sys:String>
+    <sys:String x:Key="Dlg_UpdateAvailable">Update available</sys:String>
+    <sys:String x:Key="Dlg_NoReleaseNotes">No release notes are available for this version.</sys:String>
     <sys:String x:Key="Dlg_Checking">Checking for updates…</sys:String>
     <sys:String x:Key="Dlg_Current">You're up to date</sys:String>
     <sys:String x:Key="Dlg_NewVersion">New version available: {0}</sys:String>

@@ -95,6 +95,26 @@ public class SettingsWindowUiStructureTests
     }
 
     [Fact]
+    public void Boolean_settings_use_localized_two_way_switches_with_card_labels()
+    {
+        var root = SettingsXaml().Root!;
+        var switches = root.Descendants(Ui + "ToggleSwitch").ToList();
+        Assert.Equal(3, switches.Count);
+        foreach (var (name, label) in new[]
+                 {
+                     ("AdaptiveThreadsEnabled", "Set_AdaptiveMode"),
+                     ("IncludeVirtualAdapters", "Set_IncludeVirtualAdapters"),
+                     ("CompensationEnabled", "Set_CompEnable")
+                 })
+        {
+            var toggle = Assert.Single(switches, t => (string?)t.Attribute("IsChecked") == $"{{Binding {name}, Mode=TwoWay}}");
+            var card = Assert.Single(toggle.Ancestors(Ui + "CardControl"));
+            var header = Assert.Single(card.Element(Ui + "CardControl.Header")!.Elements(Wpf + "TextBlock"));
+            Assert.Equal($"{{DynamicResource {label}}}", (string?)header.Attribute("Text"));
+        }
+    }
+
+    [Fact]
     public void Category_list_has_full_row_hit_target_and_selected_foreground_binding()
     {
         var root = SettingsXaml().Root!;

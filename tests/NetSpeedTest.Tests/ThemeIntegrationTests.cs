@@ -261,15 +261,15 @@ public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
             {
                 ThemeService.Apply(mode);
                 var (button, label) = CreateLabelButton(app, "NstHeroButtonStyle", "Start");
-                Realize(button, 180, 48);
+                Realize(button, 196, 48);
                 Assert.Contains(label, FindVisualChildren<TextBlock>(button));
                 Assert.Equal("开始", label.Text);
                 Assert.True(label.ActualWidth > 0 && label.ActualHeight > 0);
-                Assert.True(button.ActualWidth >= 168 && button.ActualHeight >= 48);
+                Assert.True(button.ActualWidth >= 184 && button.ActualHeight >= 48);
                 Assert.Equal(green, ColorOf(button.Background));
                 Assert.Equal(foreground, ColorOf(button.Foreground));
                 Assert.Equal(foreground, ColorOf(label.Foreground));
-                Assert.Equal(16, label.FontSize);
+                Assert.Equal(17, label.FontSize);
                 Assert.Equal(FontWeights.SemiBold, label.FontWeight);
             }
         });

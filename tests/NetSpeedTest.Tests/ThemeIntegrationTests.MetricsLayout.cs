@@ -80,14 +80,14 @@ public partial class ThemeIntegrationTests
     private static readonly MetricsPreviewProfile[] MetricsPreviewProfiles =
     {
         // 普通 Mbps 值：与 QA F2 的合成桩一致（下载 286.40 / 上传 42.70 / 总计 329.10）。
-        new("normal", 286.40, 42.70, 12.3, 23.0, 31.5, "2 ms", "0.0%", 0, 0.0, 18_874_368, "20", "20"),
+        new("normal", 286.40, 42.70, 12.3, 23.0, 31.5, 2, "0.0%", 0, 0.0, 18_874_368, "20", "20"),
         // 999.95 恰好转入 Gbps（1.00 Gbps）；999.94 仍为 Mbps，用于锁住阈值两侧。
-        new("threshold", 999.95, 999.94, 12.3, 23.0, 31.5, "2 ms", "0.0%", 0, 0.0, 18_874_368, "21", "21"),
+        new("threshold", 999.95, 999.94, 12.3, 23.0, 31.5, 2, "0.0%", 0, 0.0, 18_874_368, "21", "21"),
         // 三位整数 100.00 Gbps、四位整数 1000.00 Gbps，以及四位整数总速率 1100.00 Gbps。
-        new("gbps", 100_000.0, 1_000_000.0, 12.3, 23.0, 31.5, "2 ms", "0.0%", 0, 0.0, 18_874_368, "30", "30"),
+        new("gbps", 100_000.0, 1_000_000.0, 12.3, 23.0, 31.5, 2, "0.0%", 0, 0.0, 18_874_368, "30", "30"),
         // 有限的长值上限：约 100 小时显示为长 min s、大流量显示为四位整数 TB、丢包收发计数仍为普通六位计数、
         // 延迟/抖动为七位毫秒整数。它们都是转换器正常有限输入，用于触发次要项（时长）换行，不使用 NaN/Infinity/MaxValue 或超长收包计数。
-        new("long", 286.40, 42.70, 359_999.9, 1_234_567.0, 9_876_543.0, "7654321 ms", "12.3%", 1, 12.3, 9_876_543_210_987_654, "123456", "123457"),
+        new("long", 286.40, 42.70, 359_999.9, 1_234_567.0, 9_876_543.0, 7_654_321, "12.3%", 1, 12.3, 9_876_543_210_987_654, "123456", "123457"),
     };
 
     public static IEnumerable<object[]> MetricsLayoutCases()
@@ -115,7 +115,6 @@ public partial class ThemeIntegrationTests
             var root = host.Root;
             if (profileName == "normal" && modeName == "full")
                 SavePreview(host, "running", sizeName, themeName, languageName);
-            var window = host.Window;
             var rootRect = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
             Assert.True(Math.Abs(root.ActualWidth - width) < 0.05, $"{caseName}: 客户区宽度应为 {width}，实际 {root.ActualWidth:F3}");
             Assert.True(Math.Abs(root.ActualHeight - height) < 0.05, $"{caseName}: 客户区高度应为 {height}，实际 {root.ActualHeight:F3}");
@@ -180,12 +179,20 @@ public partial class ThemeIntegrationTests
                 }
 
                 var expectedTexts = ExpectedMetricTexts(profileName, languageName, modeName, name);
-                var texts = item.Children.OfType<TextBlock>().ToList();
+                var texts = FindVisualChildren<TextBlock>(item).ToList();
                 Assert.Equal(expectedTexts.Length, texts.Count);
+                if (isRate)
+                {
+                    var number = BoundsInRoot(texts[1], root);
+                    var unit = BoundsInRoot(texts[2], root);
+                    Assert.True(number.Right < unit.Left && number.Top < unit.Top && number.Bottom >= unit.Bottom,
+                        $"{caseName}: {name} 单位应位于读数右侧、同一行内");
+                    Assert.True(texts[1].FontSize >= texts[2].FontSize * 2);
+                }
                 for (var index = 0; index < texts.Count; index++)
                 {
                     var tb = texts[index];
-                    var role = index == 0 ? "label" : index == 1 ? "value" : "detail";
+                    var role = index == 0 ? "label" : index == 1 ? "value" : isRate ? "unit" : "detail";
                     var actualText = ActualText(tb);
                     Assert.Equal(expectedTexts[index], actualText);
                     Assert.True(IsEffectivelyVisible(tb, root), $"{caseName}: {name}/{role} 应实际可见");
@@ -206,25 +213,31 @@ public partial class ThemeIntegrationTests
                     {
                         "MetricDownload" => palette.Download,
                         "MetricUpload" => palette.Upload,
-                        "MetricTotal" => palette.Success,
-                        "MetricLan" => palette.Success,
-                        "MetricWan" => palette.Warning,
                         "MetricPacketLoss" => profile.PacketLossLevel == 2 ? palette.Error : profile.PacketLossLevel == 1 ? palette.Warning : palette.Success,
-                        _ => palette.Primary, // Duration / Jitter / Traffic。
+                        _ => palette.Primary, // 中性读数不暗示网络质量，只有丢包按级别提示。
                     };
                     Assert.Equal(expectedForeground, ColorOf(tb.Foreground));
 
                     // 真实 WPF 布局完整性：用同一字体/字号/加粗计算整段文字在 ActualWidth 下需要的行高，实际分配高度必须足够。
-                    var formatted = FormatText(tb, actualText);
-                    var naturalWidth = formatted.WidthIncludingTrailingWhitespace;
-                    var singleLineHeight = formatted.Height;
-                    formatted.MaxTextWidth = Math.Max(1.0, tb.ActualWidth + 0.05);
-                    var requiredWrappedHeight = formatted.Height;
+                    // FormattedText 使用比例数字，不能测量界面的等宽数字；用相同排版选项的
+                    // 独立 TextBlock 先测无约束自然宽度，再测给定宽度下完整内容需要的高度。
+                    var probe = new TextBlock
+                    {
+                        Text = actualText, FontFamily = tb.FontFamily, FontSize = tb.FontSize,
+                        FontStyle = tb.FontStyle, FontWeight = tb.FontWeight, FontStretch = tb.FontStretch,
+                        TextWrapping = TextWrapping.Wrap, Language = tb.Language
+                    };
+                    Typography.SetNumeralAlignment(probe, Typography.GetNumeralAlignment(tb));
+                    probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    var naturalWidth = probe.DesiredSize.Width;
+                    var singleLineHeight = probe.DesiredSize.Height;
+                    probe.Measure(new Size(tb.ActualWidth + 0.05, double.PositiveInfinity));
+                    var requiredWrappedHeight = probe.DesiredSize.Height;
                     Assert.True(tb.ActualHeight + 0.75 >= requiredWrappedHeight,
                         $"{caseName}: {name}/{role} 文字高度不足，可能被裁切：actual={tb.ActualHeight:F2}, required={requiredWrappedHeight:F2}, '{actualText}'");
                     var requiredLineCount = Math.Max(1, (int)Math.Round(requiredWrappedHeight / singleLineHeight));
                     var actualLineCount = ActualLineCount(tb);
-                    // FormattedText 与 TextBlock 的断行位置可能相差一行；实际行数不得少于完整文本所需的最少行数。
+                    // 实际行数不得少于完整文本所需的最少行数。
                     Assert.True(actualLineCount >= requiredLineCount,
                         $"{caseName}: {name}/{role} 实际仅排版 {actualLineCount} 行，但完整文本至少需要 {requiredLineCount} 行（不得裁切/省略）：'{actualText}'");
                     if (naturalWidth > tb.ActualWidth + 0.05)
@@ -333,6 +346,38 @@ public partial class ThemeIntegrationTests
         });
     }
 
+    [Theory]
+    [InlineData("download", "286.40 Mbps")]
+    [InlineData("upload", "42.70 Mbps")]
+    [InlineData("full", "286.40 Mbps", "42.70 Mbps")]
+    public void Live_adapter_rates_and_arrows_only_show_measured_directions(string mode, params string[] expected)
+    {
+        _wpf.Run(() =>
+        {
+            using var host = new MetricsPreviewHost(_wpf.Application, 1000, 563, ThemeMode.Dark, "zh-CN",
+                MetricsPreviewProfiles.Single(p => p.Name == "normal"), mode);
+            var strip = host.Find<ScrollViewer>("AdapterScrollViewer");
+            var rates = FindVisualChildren<TextBlock>(strip)
+                .Where(t => IsEffectivelyVisible(t, host.Root) && t.Text.EndsWith(" Mbps", StringComparison.Ordinal));
+            Assert.Equal(expected, rates.Select(t => t.Text));
+            var arrows = FindVisualChildren<Wpf.Ui.Controls.SymbolIcon>(strip)
+                .Where(i => IsEffectivelyVisible(i, host.Root)).Select(i => i.Symbol.ToString());
+            string[] expectedArrows = mode switch
+            {
+                "download" => ["ArrowDown20"],
+                "upload" => ["ArrowUp20"],
+                _ => ["ArrowDown20", "ArrowUp20"]
+            };
+            Assert.Equal(expectedArrows, arrows);
+            var details = host.Find<Expander>("AdapterDetails");
+            details.IsExpanded = true;
+            host.Layout();
+            Assert.False(IsEffectivelyVisible(strip, host.Root));
+            Assert.True(IsEffectivelyVisible(host.Find<ScrollViewer>("DetailsScrollViewer"), host.Root));
+            AssertHittable(host.Find<Button>("CancelButton"), host.Root);
+        });
+    }
+
     [Fact]
     public void Overflowing_primary_rates_wrap_as_whole_content_sized_items_with_the_block_still_centered()
     {
@@ -365,7 +410,7 @@ public partial class ThemeIntegrationTests
                 var contentDesiredWidth = item.DesiredSize.Width - item.Margin.Left - item.Margin.Right;
                 Assert.True(Math.Abs(item.ActualWidth - contentDesiredWidth) < 0.05,
                     $"{item.Name} 应按整项内容取宽，不因换行被拉伸/截断：Actual={item.ActualWidth:F2}, DesiredContent={contentDesiredWidth:F2}");
-                var value = item.Children.OfType<TextBlock>().ElementAt(1);
+                var value = FindVisualChildren<TextBlock>(item).ElementAt(1);
                 var singleLine = FormatText(value, ActualText(value));
                 Assert.True(value.ActualHeight <= singleLine.Height * 1.05 + 0.05, $"{item.Name} 的完整速率数值应保持单行，实际高度 {value.ActualHeight:F2}");
                 Assert.True(Math.Abs(value.ActualWidth - value.DesiredSize.Width) < 0.05, $"{item.Name} 的数值应按自身内容取宽");
@@ -393,19 +438,19 @@ public partial class ThemeIntegrationTests
         var labels = isEn ? EnMetricLabels : ZhMetricLabels;
         var (down, up, total, duration, lan, jitter, wan, loss, traffic) = profile switch
         {
-            "normal" => ("▼ 286.40 Mbps", "▲ 42.70 Mbps", "⇅ 329.10 Mbps", "12.3 s", "23 ms", "2 ms", "32 ms", "0.0%", "18.0 MB"),
-            "threshold" => ("▼ 1.00 Gbps", "▲ 999.94 Mbps", "⇅ 2.00 Gbps", "12.3 s", "23 ms", "2 ms", "32 ms", "0.0%", "18.0 MB"),
-            "gbps" => ("▼ 100.00 Gbps", "▲ 1000.00 Gbps", "⇅ 1100.00 Gbps", "12.3 s", "23 ms", "2 ms", "32 ms", "0.0%", "18.0 MB"),
-            "long" => ("▼ 286.40 Mbps", "▲ 42.70 Mbps", "⇅ 329.10 Mbps", "5999 min 59 s", "1234567 ms", "7654321 ms", "9876543 ms", "12.3%", "8982.66 TB"),
+            "normal" => ("286.40 Mbps", "42.70 Mbps", "329.10 Mbps", "12.3 s", "23 ms", "2 ms", "32 ms", "0.0%", "18.0 MB"),
+            "threshold" => ("1.00 Gbps", "999.94 Mbps", "2.00 Gbps", "12.3 s", "23 ms", "2 ms", "32 ms", "0.0%", "18.0 MB"),
+            "gbps" => ("100.00 Gbps", "1000.00 Gbps", "1100.00 Gbps", "12.3 s", "23 ms", "2 ms", "32 ms", "0.0%", "18.0 MB"),
+            "long" => ("286.40 Mbps", "42.70 Mbps", "329.10 Mbps", "5999 min 59 s", "1234567 ms", "7654321 ms", "9876543 ms", "12.3%", "8982.66 TB"),
             _ => throw new ArgumentOutOfRangeException(nameof(profile)),
         };
         var lossProfile = MetricsPreviewProfiles.Single(candidate => candidate.Name == profile);
         var detail = (isEn ? "Recv " : "收 ") + lossProfile.LossReceived + "/" + lossProfile.LossSent;
         return name switch
         {
-            "MetricDownload" => new[] { labels[name], down },
-            "MetricUpload" => new[] { labels[name], up },
-            "MetricTotal" => new[] { labels[name], total },
+            "MetricDownload" => [labels[name], .. down.Split(' ')],
+            "MetricUpload" => [labels[name], .. up.Split(' ')],
+            "MetricTotal" => [labels[name], .. total.Split(' ')],
             "MetricDuration" => new[] { labels[name], duration },
             "MetricLan" => new[] { labels[name], lan },
             "MetricJitter" => new[] { labels[name], jitter },
@@ -427,7 +472,7 @@ public partial class ThemeIntegrationTests
 
     /// <summary>
     /// WPF TextBlock 没有公开的 IsTextTrimmed；这里读取其真实排版结果 LineCount（TextLine.IsTruncated 的上层计数），
-    /// 并与 TextTrimming=None、FormattedText 所需完整行数/高度交叉验证，检测裁切或省略。
+    /// 并与 TextTrimming=None、独立测量所需完整行数/高度交叉验证，检测裁切或省略。
     /// </summary>
     private static int ActualLineCount(TextBlock tb)
     {
@@ -499,7 +544,7 @@ public partial class ThemeIntegrationTests
 
 internal sealed record MetricsPreviewProfile(
     string Name, double DownloadMbps, double UploadMbps, double ElapsedSeconds, double LatencyMs, double WanLatencyMs,
-    string JitterText, string PacketLossDisplay, int PacketLossLevel, double PacketLossPercent, long TotalBytes, string LossReceived, string LossSent);
+    double JitterMs, string PacketLossDisplay, int PacketLossLevel, double PacketLossPercent, long TotalBytes, string LossReceived, string LossSent);
 
 /// <summary>
 /// 仅布局用的生产 MainWindow 宿主：真实构造 MainWindow 后立即脱离 Window，不 Show、无 HWND、无托盘注册；
@@ -535,16 +580,14 @@ internal sealed class MetricsPreviewHost : IDisposable
         Window = new MainWindow { DataContext = Stub };
         Root = Assert.IsAssignableFrom<FrameworkElement>(Window.Content);
         Window.Content = null;
+        // Window 是主视图的 XAML 名称作用域；脱离后仍须让 ElementName 绑定找到同一个导航开关。
+        NameScope.SetNameScope(Root, NameScope.GetNameScope(Window));
         Root.DataContext = Stub;
-        var jitter = Assert.IsType<TextBlock>(Window.FindName("JitterText"));
-        jitter.Text = profile.JitterText;
-        // 内存宿主不调用测速服务，也不等待 300 ms 实时时钟；仅还原 SetChartFocus 的最终列宽。
-        // 卡片与分割线本身的显隐依然完全由生产 XAML 和模式绑定决定。
-        if (mode is "upload" or "download")
+        // 内存宿主不播放动画，仍执行生产列宽切换逻辑，抖动也使用真实绑定。
+        ((MainWindow)Window).SetChartFocus(mode switch
         {
-            var hiddenColumn = Assert.IsType<ColumnDefinition>(Window.FindName(mode == "upload" ? "DlCol" : "UlCol"));
-            hiddenColumn.Width = new GridLength(0, GridUnitType.Star);
-        }
+            "upload" => TestMode.Upload, "download" => TestMode.Download, _ => TestMode.Full
+        });
 
         Host = new Border { Child = Root, Width = width, Height = height, DataContext = Stub, Background = Window.Background };
         // 脱离 Window 后仍要继承窗口的文本颜色和字体，否则未指定 Foreground 的内容在暗色下会变成系统黑色。
@@ -562,7 +605,11 @@ internal sealed class MetricsPreviewHost : IDisposable
         Host.UpdateLayout();
     }
 
-    public T Find<T>(string name) where T : FrameworkElement => Assert.IsAssignableFrom<T>(Window.FindName(name));
+    public T Find<T>(string name) where T : FrameworkElement
+    {
+        var shell = (MainWindow)Window;
+        return Assert.IsAssignableFrom<T>(shell.FindName(name) ?? shell.LaunchView.FindName(name) ?? shell.LiveView.FindName(name));
+    }
 
     private static void FlushDispatcher()
     {
@@ -613,6 +660,7 @@ internal sealed class MetricsPreviewStub : CommunityToolkit.Mvvm.ComponentModel.
         UploadMbps = mode == "download" ? null : profile.UploadMbps;
         ElapsedSeconds = profile.ElapsedSeconds;
         LatencyMs = profile.LatencyMs;
+        JitterMs = profile.JitterMs;
         WanLatencyMs = profile.WanLatencyMs;
         PacketLossDisplay = profile.PacketLossDisplay;
         PacketLossDetail = (language == "en-US" ? "Recv " : "收 ") + profile.LossReceived + "/" + profile.LossSent;
@@ -668,6 +716,7 @@ internal sealed class MetricsPreviewStub : CommunityToolkit.Mvvm.ComponentModel.
     public double? TotalRateMbps => DownloadMbps.HasValue || UploadMbps.HasValue ? (DownloadMbps ?? 0) + (UploadMbps ?? 0) : null;
     public double? ElapsedSeconds { get; set; }
     public double? LatencyMs { get; set; }
+    public double? JitterMs { get; set; }
     public double? WanLatencyMs { get; set; }
     public string PacketLossDisplay { get; set; }
     public string PacketLossDetail { get; set; }
@@ -689,6 +738,7 @@ internal sealed class MetricsPreviewStub : CommunityToolkit.Mvvm.ComponentModel.
     public MetricsPreviewCommand StartFullTestCommand { get; } = new();
     public MetricsPreviewCommand CancelTestCommand { get; } = new();
     public MetricsPreviewCommand ExportResultCommand { get; } = new();
+    public MetricsPreviewCommand RefreshAdaptersCommand { get; } = new();
     public MetricsPreviewCommand ClosePageCommand { get; } = new();
     public MetricsPreviewCommand OpenHistoryCommand { get; } = new();
     public MetricsPreviewCommand OpenProfileConfigCommand { get; } = new();

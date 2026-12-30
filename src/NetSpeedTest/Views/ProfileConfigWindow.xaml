@@ -1,6 +1,7 @@
 <UserControl x:Class="NetSpeedTest.Views.ProfileConfigPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:converters="clr-namespace:NetSpeedTest.Converters"
         Foreground="{DynamicResource TextPrimaryBrush}">
     <UserControl.Resources>
@@ -8,19 +9,24 @@
         <Style x:Key="UrlLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="Text" Value="{Binding}" />
             <Setter Property="ToolTip" Value="{Binding}" />
+            <Setter Property="ToolTipService.ShowDuration" Value="15000" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Margin" Value="0,0,12,0" />
         </Style>
-        <Style x:Key="RemoveUrl" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Style x:Key="RemoveUrl" TargetType="Button" BasedOn="{StaticResource NstQuietAction}">
             <Setter Property="Content" Value="{DynamicResource Mg_Remove}" />
             <Setter Property="CommandParameter" Value="{Binding}" />
             <Setter Property="AutomationProperties.HelpText" Value="{Binding}" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="MinWidth" Value="72" />
             <Setter Property="DockPanel.Dock" Value="Right" />
+        </Style>
+        <Style x:Key="ProfileField" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,8,0" />
         </Style>
     </UserControl.Resources>
     <Grid>
@@ -32,21 +38,31 @@
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button Content="{DynamicResource Import}" Command="{Binding ImportConfigCommand}" MinWidth="80" />
                 <Button Content="{DynamicResource Export}" Command="{Binding ExportConfigCommand}" MinWidth="80" Margin="8,0,0,0" />
+                <Button Content="{DynamicResource Mg_NewProfile}" Style="{StaticResource AccentButtonStyle}"
+                        Command="{Binding CreateProfileCommand}" MinWidth="112" Margin="12,0,0,0" />
             </StackPanel>
             <TextBlock Text="{DynamicResource Nav_Profiles}" Style="{StaticResource NstPageTitle}" />
         </DockPanel>
-        <Grid Grid.Row="1">
+        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="0">
+          <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="0.3*" MinWidth="216" MaxWidth="308" />
-                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="0.3*" MinWidth="216" MaxWidth="300" />
                 <ColumnDefinition Width="0.7*" />
             </Grid.ColumnDefinitions>
-            <Border Style="{StaticResource CardBorderStyle}" Padding="16">
+            <Border Background="{DynamicResource SurfaceBrush}" Padding="10,16,10,12" CornerRadius="8,0,0,8"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Profile_List}" Style="{StaticResource NstSectionTitle}" />
-                    <Button DockPanel.Dock="Top" Content="{DynamicResource Mg_NewProfile}" Margin="0,12,0,12"
-                            Command="{Binding CreateProfileCommand}" />
-                    <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" BorderThickness="0"
+                    <DockPanel DockPanel.Dock="Top" Margin="8,0,8,12">
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource NstCaption}" VerticalAlignment="Center"
+                                   Text="{Binding Items.Count, ElementName=ProfileList}" />
+                        <TextBlock Text="{DynamicResource Profile_List}" Style="{StaticResource NstSectionTitle}" />
+                    </DockPanel>
+                    <Button DockPanel.Dock="Bottom" Content="{DynamicResource Mg_DeleteProfile}" Margin="6,12,6,0"
+                            Command="{Binding DeleteProfileCommand}" CommandParameter="{Binding SelectedProfile}"
+                            IsEnabled="{Binding SelectedProfile, Converter={StaticResource NotNullConverter}}"
+                            Style="{StaticResource DangerButtonStyle}" />
+                    <ListBox x:Name="ProfileList" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" BorderThickness="0" Background="Transparent"
+                             SelectionChanged="ProfileList_SelectionChanged" Padding="0"
                              AutomationProperties.Name="{DynamicResource Profile_List}" HorizontalContentAlignment="Stretch"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <ListBox.ItemContainerStyle>
@@ -72,6 +88,7 @@
                                                 <Trigger Property="IsSelected" Value="True">
                                                     <Setter TargetName="Tile" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
                                                     <Setter TargetName="Marker" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
                                                 </Trigger>
                                                 <Trigger Property="IsKeyboardFocused" Value="True">
                                                     <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
@@ -85,7 +102,9 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"
+                                               TextTrimming="CharacterEllipsis" />
                                     <TextBlock Style="{StaticResource NstCaption}" Margin="0,4,0,0" TextWrapping="Wrap">
                                         <Run Text="{DynamicResource Mode_Download}" /> <Run Text="{Binding DownloadUrls.Count, Mode=OneWay}" />
                                         <Run Text=" · " /><Run Text="{DynamicResource Mode_Upload}" /> <Run Text="{Binding UploadUrls.Count, Mode=OneWay}" />
@@ -97,8 +116,8 @@
                 </DockPanel>
             </Border>
 
-            <TextBlock Grid.Column="2" Text="{DynamicResource Mg_PickProfile}" HorizontalAlignment="Center"
-                       VerticalAlignment="Center" TextWrapping="Wrap">
+            <TextBlock Grid.Column="1" Text="{DynamicResource Mg_PickProfile}" HorizontalAlignment="Center"
+                       VerticalAlignment="Center" Margin="20" TextWrapping="Wrap">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock" BasedOn="{StaticResource NstCaption}">
                         <Setter Property="Visibility" Value="Collapsed" />
@@ -110,69 +129,68 @@
                     </Style>
                 </TextBlock.Style>
             </TextBlock>
-            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                          Visibility="{Binding SelectedProfile, Converter={StaticResource NotNullConverter}, FallbackValue=Collapsed}">
-                <StackPanel>
-                    <Border Style="{StaticResource CardBorderStyle}" Padding="16">
-                        <StackPanel>
-                            <TextBlock Text="{DynamicResource Mg_ProfileName}" Style="{StaticResource NstSectionTitle}" />
-                            <DockPanel Margin="0,12,0,0">
-                                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{DynamicResource SaveName}"
-                                        Command="{Binding SaveProfileNameCommand}" CommandParameter="{Binding SelectedProfile}" />
-                                <TextBox AutomationProperties.Name="{DynamicResource Mg_ProfileName}"
-                                         Text="{Binding SelectedProfile.Name, UpdateSourceTrigger=PropertyChanged}" />
-                            </DockPanel>
-                        </StackPanel>
-                    </Border>
-                    <TextBlock Text="{DynamicResource Mg_UrlHint}" Style="{StaticResource NstCaption}" TextWrapping="Wrap" Margin="0,16,0,12" />
-                    <Border Style="{StaticResource CardBorderStyle}" Padding="16">
-                        <StackPanel>
+            <!-- 名称始终标明当前编辑对象。只有地址区和左侧列表分别滚动。 -->
+            <DockPanel Grid.Column="1" Margin="20,16,0,12"
+                       Visibility="{Binding SelectedProfile, Converter={StaticResource NotNullConverter}, FallbackValue=Collapsed}">
+                <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Mg_ProfileName}" Style="{StaticResource NstSectionTitle}" />
+                <DockPanel DockPanel.Dock="Top" Margin="0,8,20,0">
+                    <Button DockPanel.Dock="Right" MinWidth="100" Content="{DynamicResource SaveName}"
+                            Command="{Binding SaveProfileNameCommand}" CommandParameter="{Binding SelectedProfile}" />
+                    <TextBox Style="{StaticResource ProfileField}" AutomationProperties.Name="{DynamicResource Mg_ProfileName}"
+                             Text="{Binding SelectedProfile.Name, UpdateSourceTrigger=PropertyChanged}" />
+                </DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Mg_UrlHint}" Style="{StaticResource NstCaption}"
+                           TextWrapping="Wrap" Margin="0,16,20,12" />
+                <ScrollViewer x:Name="UrlEditor" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              Focusable="False">
+                    <StackPanel Margin="0,0,20,0">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ArrowDown20" Foreground="{DynamicResource DownloadChartStroke}" Margin="0,0,6,0" />
                             <TextBlock Text="{DynamicResource DownloadUrls}" Style="{StaticResource NstSectionTitle}" />
-                            <DockPanel Margin="0,12,0,0">
-                                <Button DockPanel.Dock="Right" Content="{DynamicResource Add}" MinWidth="72" Margin="8,0,0,0"
-                                        Command="{Binding AddDownloadUrlCommand}" CommandParameter="{Binding SelectedProfile}" />
-                                <TextBox Text="{Binding NewDownloadUrl, UpdateSourceTrigger=PropertyChanged}"
-                                         AutomationProperties.Name="{DynamicResource DownloadUrls}" />
-                            </DockPanel>
-                            <ItemsControl ItemsSource="{Binding SelectedProfile.DownloadUrls}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <DockPanel Margin="0,8,0,0">
-                                            <Button Style="{StaticResource RemoveUrl}"
-                                                    Command="{Binding DataContext.RemoveDownloadUrlCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                            <TextBlock Style="{StaticResource UrlLabel}" />
-                                        </DockPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
                         </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CardBorderStyle}" Padding="16" Margin="0,12,0,0">
-                        <StackPanel>
+                        <DockPanel Margin="0,8,0,0">
+                            <Button DockPanel.Dock="Right" Content="{DynamicResource Add}" MinWidth="100" AutomationProperties.HelpText="{DynamicResource DownloadUrls}"
+                                    Command="{Binding AddDownloadUrlCommand}" CommandParameter="{Binding SelectedProfile}" />
+                            <TextBox Style="{StaticResource ProfileField}" Text="{Binding NewDownloadUrl, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="{DynamicResource DownloadUrls}" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding SelectedProfile.DownloadUrls}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,6,0,0">
+                                        <Button Style="{StaticResource RemoveUrl}"
+                                                Command="{Binding DataContext.RemoveDownloadUrlCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                        <TextBlock Style="{StaticResource UrlLabel}" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,16" />
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ArrowUp20" Foreground="{DynamicResource UploadChartStroke}" Margin="0,0,6,0" />
                             <TextBlock Text="{DynamicResource UploadUrls}" Style="{StaticResource NstSectionTitle}" />
-                            <DockPanel Margin="0,12,0,0">
-                                <Button DockPanel.Dock="Right" Content="{DynamicResource Add}" MinWidth="72" Margin="8,0,0,0"
-                                        Command="{Binding AddUploadUrlCommand}" CommandParameter="{Binding SelectedProfile}" />
-                                <TextBox Text="{Binding NewUploadUrl, UpdateSourceTrigger=PropertyChanged}"
-                                         AutomationProperties.Name="{DynamicResource UploadUrls}" />
-                            </DockPanel>
-                            <ItemsControl ItemsSource="{Binding SelectedProfile.UploadUrls}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <DockPanel Margin="0,8,0,0">
-                                            <Button Style="{StaticResource RemoveUrl}"
-                                                    Command="{Binding DataContext.RemoveUploadUrlCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                            <TextBlock Style="{StaticResource UrlLabel}" />
-                                        </DockPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
                         </StackPanel>
-                    </Border>
-                    <Button HorizontalAlignment="Left" Margin="0,16,0,0" Content="{DynamicResource Mg_DeleteProfile}"
-                            Command="{Binding DeleteProfileCommand}" CommandParameter="{Binding SelectedProfile}" Foreground="{DynamicResource ErrorBrush}" />
-                </StackPanel>
-            </ScrollViewer>
-        </Grid>
+                        <DockPanel Margin="0,8,0,0">
+                            <Button DockPanel.Dock="Right" Content="{DynamicResource Add}" MinWidth="100" AutomationProperties.HelpText="{DynamicResource UploadUrls}"
+                                    Command="{Binding AddUploadUrlCommand}" CommandParameter="{Binding SelectedProfile}" />
+                            <TextBox Style="{StaticResource ProfileField}" Text="{Binding NewUploadUrl, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="{DynamicResource UploadUrls}" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding SelectedProfile.UploadUrls}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,6,0,0">
+                                        <Button Style="{StaticResource RemoveUrl}"
+                                                Command="{Binding DataContext.RemoveUploadUrlCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                        <TextBlock Style="{StaticResource UrlLabel}" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+          </Grid>
+        </Border>
     </Grid>
 </UserControl>
