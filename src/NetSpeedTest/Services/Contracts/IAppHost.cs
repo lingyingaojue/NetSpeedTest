@@ -26,8 +26,8 @@ public interface IAppHost
     bool ApplyAdapterSelection(IReadOnlyList<string> ids);
 
     /// <summary>
-    /// 发起一次测速（含 URL/网卡写入与命令执行）。实现方不得等待运行态，
-    /// 由调用方按 <see cref="Web.WebApiDispatcher"/> 的 FN-01 语义等待 IsTesting 翻转。
+    /// 发起一次测速（含 URL/网卡写入与命令执行）。有异步准备阶段的宿主应独立确认本次请求，
+    /// 准备取消、超时或失败返回 DidNotStart；成功返回 RunningConfirmed。仅 Started 需要分派层轮询。
     /// </summary>
     Task<WebTestStartOutcome> StartTestAsync(TestMode mode, IReadOnlyList<string> adapterIds,
         IReadOnlyList<string> urls, CancellationToken ct);
@@ -35,7 +35,7 @@ public interface IAppHost
     /// <summary>停止/取消测速；返回 false 表示 UI 线程不可用/超时。</summary>
     Task<bool> StopTestAsync(CancellationToken ct);
 
-    /// <summary>清除「API 发起」标记（命令未真正启动时复位）。</summary>
+    /// <summary>复位未启动命令的 API 标记；不能影响其他正在准备或运行的请求。</summary>
     void ClearApiInitiatedTest();
 
     /// <summary>

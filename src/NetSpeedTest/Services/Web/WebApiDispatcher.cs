@@ -434,6 +434,9 @@ public sealed class WebApiDispatcher
             var outcome = await _host.StartTestAsync(mode, adapterIds, urlList, ct);
             switch (outcome)
             {
+                case WebTestStartOutcome.RunningConfirmed:
+                    return Ok(new { ok = true });
+
                 case WebTestStartOutcome.AlreadyRunning:
                     return new WebApiResponse(409, new { error = "already testing" });
 
@@ -459,7 +462,6 @@ public sealed class WebApiDispatcher
         catch (Exception ex)
         {
             Logger.Log($"Test start failed: {ex}");
-            _host.ClearApiInitiatedTest();
             return Error(400);
         }
     }

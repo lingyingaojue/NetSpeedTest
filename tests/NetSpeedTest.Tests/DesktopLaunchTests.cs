@@ -2,6 +2,8 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using NetSpeedTest.Models;
+using NetSpeedTest.Models.Web;
+using NetSpeedTest.Views;
 using NetSpeedTest.Services;
 using NetSpeedTest.ViewModels;
 using Xunit;
@@ -117,6 +119,43 @@ public sealed class DesktopLaunchTests
         Assert.Equal(LocalizationService.Get("Launch_Cancelled"), vm.StatusText);
         Assert.Equal(new[] { true, false }, states);
         Assert.True(vm.StartSelectedTestCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Api_validation_failure_releases_the_marker_without_waiting_for_a_later_test()
+    {
+        var vm = ReadyModel();
+        var rejected = vm.StartApiCommandAsync(() => Task.CompletedTask, default);
+        Assert.Equal(WebTestStartOutcome.DidNotStart, await rejected.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.False(vm.ConsumeApiInitiatedTest());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Api_confirmation_belongs_to_one_preparation_even_when_cancellation_is_ignored(bool cancelRequest)
+    {
+        var vm = ReadyModel();
+        using var cts = new CancellationTokenSource();
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<bool>? preparation = null;
+        var confirmation = vm.StartApiCommandAsync(() => preparation = vm.PrepareAndStartAsync(1,
+            TestMode.Download, _ => done.Task, (_, _) => vm.IsTesting = true), cts.Token);
+        Assert.True(MainWindow.CanCancelFromTray(vm));
+        Assert.False(confirmation.IsCompleted);
+        Assert.Equal(WebTestStartOutcome.AlreadyRunning, await vm.StartApiCommandAsync(() => Task.CompletedTask, default));
+        if (cancelRequest) cts.Cancel(); else vm.RequestTestStopForTest();
+        Assert.Equal(WebTestStartOutcome.DidNotStart, await confirmation.WaitAsync(TimeSpan.FromSeconds(2)));
+        done.SetResult();
+        Assert.False(await preparation!);
+        Assert.False(MainWindow.CanCancelFromTray(vm));
+        Assert.False(vm.ConsumeApiInitiatedTest());
+
+        var next = vm.StartApiCommandAsync(() => vm.PrepareAndStartAsync(1, TestMode.Download,
+            _ => Task.CompletedTask, (_, _) => vm.IsTesting = true), default);
+        Assert.Equal(WebTestStartOutcome.RunningConfirmed, await next.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.True(vm.ConsumeApiInitiatedTest());
+        Assert.False(vm.ConsumeApiInitiatedTest());
     }
 
     [Fact]

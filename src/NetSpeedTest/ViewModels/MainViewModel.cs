@@ -45,30 +45,34 @@ public partial class MainViewModel : ObservableObject, IAppHost
     private SelectionObserver<UrlSelectionItem>? _urlObserver;
     // 只有准备阶段持有此令牌；运行中仍由 _cts / IsTesting 驱动，Web 状态语义不变。
     private CancellationTokenSource? _preparation;
-    /// <summary>
-    /// 本次测速由 Web API 发起时为 true：结束时不再弹出模态结果窗口。
-    /// 模态窗口会占住 UI 线程直到用户关闭，导致 IsTesting 长期为 true、
-    /// 所有 /api 请求超时（无人值守场景尤其严重）。
-    /// </summary>
-    private volatile bool _apiInitiatedTest;
+    // 确认只属于一次命令，不能让后一次测速的 IsTesting 替已取消的请求确认成功。
+    private sealed class ApiStart(CancellationToken token)
+    {
+        public CancellationToken Token { get; } = token;
+        public TaskCompletionSource<WebTestStartOutcome> Confirmation { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Reject() => Confirmation.TrySetResult(WebTestStartOutcome.DidNotStart);
+    }
+
+    private ApiStart? _apiStart;
 
     /// <summary>
     /// 标记本次测速由 Web API 发起。
     /// </summary>
-    internal void MarkApiInitiatedTest() => _apiInitiatedTest = true;
+    internal void MarkApiInitiatedTest(CancellationToken token = default) => _apiStart = new(token);
 
     /// <summary>
     /// 清除 Web API 发起标记（启动失败时复位，避免影响用户手动测速）。
     /// </summary>
-    internal void ClearApiInitiatedTest() => _apiInitiatedTest = false;
+    internal void ClearApiInitiatedTest() => _apiStart = null;
 
     /// <summary>
     /// 读取并复位“API 发起”标记，保证只影响本次测速。
     /// </summary>
-    private bool ConsumeApiInitiatedTest()
+    internal bool ConsumeApiInitiatedTest()
     {
-        var value = _apiInitiatedTest;
-        _apiInitiatedTest = false;
+        var value = _apiStart != null;
+        ClearApiInitiatedTest();
         return value;
     }
 
@@ -674,7 +678,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
     private async Task StartDownloadTestAsync()
     {
         if (IsBusy) return;
-        if (System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return;
+        if (_apiStart == null && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return;
 
         var selectedUrls = UrlSelectionItems.Where(i => i.IsSelected).Select(i => i.Url).ToList();
         if (selectedUrls.Count == 0)
@@ -743,7 +747,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
     private async Task StartUploadTestAsync()
     {
         if (IsBusy) return;
-        if (System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return;
+        if (_apiStart == null && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return;
 
         var selectedUrls = SelectedProfile?.UploadUrls ?? new();
         if (selectedUrls.Count == 0) { SetStatus("Launch_NoUpload"); return; }
@@ -801,7 +805,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
     private async Task StartFullTestAsync()
     {
         if (IsBusy) return;
-        if (System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return;
+        if (_apiStart == null && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return;
         var dlUrls = UrlSelectionItems.Where(i => i.IsSelected).Select(i => i.Url).ToList();
         var ulUrls = SelectedProfile?.UploadUrls ?? new();
         if (dlUrls.Count == 0 && ulUrls.Count == 0) { SetStatus("Launch_NoUrls"); return; }
@@ -924,21 +928,28 @@ public partial class MainViewModel : ObservableObject, IAppHost
     /// 准备与启动在同一个忙碌区间内：准备被取消时绝不短暂进入运行态，
     /// 也不产生一条没有实际测速的取消记录。
     /// </summary>
-    internal async Task<bool> PrepareAndStartAsync(int urlCount, TestMode mode, Func<CancellationToken, Task> prepare)
+    internal async Task<bool> PrepareAndStartAsync(int urlCount, TestMode mode, Func<CancellationToken, Task> prepare,
+        Action<int, TestMode>? start = null)
     {
         if (IsBusy) return false;
-        using var request = new CancellationTokenSource();
+        var api = _apiStart;
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(api?.Token ?? default);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
         _preparation = request;
         try
         {
-            NotifyPreparationChanged();
-            SetStatus("Launch_Preparing");
-            await prepare(timeout.Token);
+            // 与准备共用 15 秒预算。即使探测尚未退出，也应及时向该请求报告停止/超时。
+            using (var registration = api == null ? default : timeout.Token.Register(api.Reject))
+            {
+                NotifyPreparationChanged();
+                SetStatus("Launch_Preparing");
+                await prepare(timeout.Token);
+            }
             // 服务的最后一帧进度可能晚于取消请求，必须以令牌而非进度百分比为准。
             timeout.Token.ThrowIfCancellationRequested();
-            StartTestCommon(urlCount, mode);
+            (start ?? StartTestCommon)(urlCount, mode);
+            api?.Confirmation.TrySetResult(WebTestStartOutcome.RunningConfirmed);
             return true;
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
@@ -955,13 +966,14 @@ public partial class MainViewModel : ObservableObject, IAppHost
         }
         finally
         {
-            _preparation = null;
-            NotifyPreparationChanged();
             if (!IsTesting)
             {
+                api?.Reject();
                 ClearApiInitiatedTest();
-                ApplyPendingAdapterRefresh();
             }
+            _preparation = null;
+            NotifyPreparationChanged();
+            ApplyPendingAdapterRefresh();
         }
     }
 
@@ -1286,9 +1298,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         _elapsedTickHandler = null;
         _stopwatch?.Stop();
         _stopwatch = null;
-        IsTesting = false;
         ClearApiInitiatedTest();
-        ApplyPendingAdapterRefresh();
 
         Logger.Log($"[D-END] VM final: LatencyMs={LatencyMs:F1} WanLatencyMs={WanLatencyMs:F1} JitterMs={JitterMs:F1}");
         _cts?.Cancel();
@@ -1297,6 +1307,8 @@ public partial class MainViewModel : ObservableObject, IAppHost
         ShowDownloadMetrics = true;
         ShowUploadMetrics = true;
         ShowTotalMetrics = true;
+        IsTesting = false;
+        ApplyPendingAdapterRefresh();
     }
 
     private void ApplyPendingAdapterRefresh()
@@ -1588,10 +1600,8 @@ public partial class MainViewModel : ObservableObject, IAppHost
             _preparation?.Cancel();
             return;
         }
+        // 不在取消之前泵送 Dispatcher：旧请求不能在嵌套消息循环中误停下一次测速。
         _elapsedTimer?.Stop();
-        Application.Current.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
-        if (_elapsedTimer != null && _elapsedTickHandler != null)
-            _elapsedTimer.Tick -= _elapsedTickHandler;
         SetStatus("Launch_Cancelled");
         _cts?.Cancel();
     }
@@ -1853,21 +1863,19 @@ public partial class MainViewModel : ObservableObject, IAppHost
         });
     }
 
-    /// <summary>
-    /// 发起测速：复现原先 WebServerService.HandleTestStartAsync 的界面部分（写 URL/网卡 + 执行命令），
-    /// 不等待运行态——FN-01 的确认窗口在分派层。
-    /// </summary>
-    Task<WebTestStartOutcome> IAppHost.StartTestAsync(TestMode mode, IReadOnlyList<string> adapterIds,
+    /// <summary>UI 线程仅负责发起命令，异步等待属于本次调用的准备结果，而不是整个测速任务。</summary>
+    async Task<WebTestStartOutcome> IAppHost.StartTestAsync(TestMode mode, IReadOnlyList<string> adapterIds,
         IReadOnlyList<string> urls, CancellationToken ct)
     {
-        _ = ct;
-        var outcome = WebTestStartOutcome.UiUnavailable;
+        using var dispatch = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var token = dispatch.Token;
+        Task<WebTestStartOutcome>? confirmation = null;
 
         var applied = UiThread.Invoke(() =>
         {
             if (IsBusy)
             {
-                outcome = WebTestStartOutcome.AlreadyRunning;
+                confirmation = Task.FromResult(WebTestStartOutcome.AlreadyRunning);
                 return;
             }
 
@@ -1893,37 +1901,58 @@ public partial class MainViewModel : ObservableObject, IAppHost
             }
 
             var command = GetStartCommand(mode);
-            if (command.CanExecute(null))
-            {
-                // 标记为 API 发起：结束时跳过模态结果窗，保持 UI 线程可响应。
-                MarkApiInitiatedTest();
-                command.Execute(null);
-                outcome = WebTestStartOutcome.Started;
-            }
-            else
-            {
-                outcome = WebTestStartOutcome.DidNotStart;
-            }
-        });
+            confirmation = command.CanExecute(null)
+                ? StartApiCommandAsync(() => command.ExecuteAsync(null), token)
+                : Task.FromResult(WebTestStartOutcome.DidNotStart);
+        }, token);
 
-        return Task.FromResult(applied ? outcome : WebTestStartOutcome.UiUnavailable);
+        if (!applied || confirmation == null)
+        {
+            dispatch.Cancel();
+            return WebTestStartOutcome.UiUnavailable;
+        }
+        return await confirmation.ConfigureAwait(false);
+    }
+
+    internal Task<WebTestStartOutcome> StartApiCommandAsync(Func<Task> execute, CancellationToken ct)
+    {
+        if (IsBusy) return Task.FromResult(WebTestStartOutcome.AlreadyRunning);
+        if (ct.IsCancellationRequested) return Task.FromResult(WebTestStartOutcome.DidNotStart);
+        MarkApiInitiatedTest(ct);
+        var api = _apiStart!;
+        _ = ObserveCommandAsync();
+        return api.Confirmation.Task;
+
+        async Task ObserveCommandAsync()
+        {
+            try { await execute(); }
+            catch (Exception ex) { Logger.Log($"API test command failed: {ex}"); }
+            finally
+            {
+                // 未选网卡等前置校验可在进入准备阶段前直接返回；旧命令不能清掉新请求的标记。
+                api.Reject();
+                if (ReferenceEquals(_apiStart, api) && !IsBusy) ClearApiInitiatedTest();
+            }
+        }
     }
 
     /// <summary>停止/取消测速；UI 线程不可用/超时返回 false。</summary>
     Task<bool> IAppHost.StopTestAsync(CancellationToken ct)
     {
-        _ = ct;
         var applied = UiThread.Invoke(() =>
         {
             // 运行态与前置于准备阶段的启动请求都要能取消，否则停止请求会被静默忽略。
             RequestTestStopForTest();
-        });
+        }, ct);
 
         return Task.FromResult(applied);
     }
 
     /// <summary>清除「API 发起」标记（在 UI 线程上复位）。</summary>
-    void IAppHost.ClearApiInitiatedTest() => UiThread.Invoke(ClearApiInitiatedTest);
+    void IAppHost.ClearApiInitiatedTest() => UiThread.Invoke(() =>
+    {
+        if (!IsBusy) ClearApiInitiatedTest();
+    });
 
     /// <summary>应用主题/语言（REST 设置写入用）；UI 线程不可用/超时返回 false。</summary>
     bool IAppHost.ApplyAppearance(ThemeMode? theme, LanguageMode? language)

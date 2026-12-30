@@ -2,6 +2,8 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using NetSpeedTest.Helpers;
+using System.Windows.Threading;
+using NetSpeedTest.Models.Web;
 using NetSpeedTest.Services;
 using NetSpeedTest.Services.Web;
 using Xunit;
@@ -14,6 +16,17 @@ namespace NetSpeedTest.Tests;
 /// </summary>
 public class TestStartConfirmationTests
 {
+    [Fact]
+    public async Task Confirmed_command_does_not_wait_for_another_global_running_state()
+    {
+        using var ctx = new WebApiTestContext();
+        ctx.Host.StartOutcome = WebTestStartOutcome.RunningConfirmed;
+        ctx.Dispatcher.ConfirmationTimeout = TimeSpan.Zero;
+        Assert.Equal(200, (await ctx.DispatchAsync("POST", "/api/test/start", "{}")).Status);
+        Assert.Equal(400, (await ctx.DispatchAsync("POST", "/api/test/start", "{")).Status);
+        Assert.Equal(0, ctx.Host.ClearApiInitiatedCalls);
+    }
+
     [Fact]
     public async Task WaitForTestRunning_returns_immediately_when_already_running()
     {
@@ -84,6 +97,32 @@ public class TestStartConfirmationTests
 public class UiDispatchGuardTests
 {
     [Fact]
+    public async Task Timed_out_dispatch_does_not_execute_when_the_queue_resumes()
+    {
+        var ran = false;
+        var ready = new TaskCompletionSource<Dispatcher>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var resume = new ManualResetEventSlim();
+        var thread = new Thread(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            ready.SetResult(dispatcher);
+            resume.Wait();
+            dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+            Dispatcher.Run();
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        try
+        {
+            var dispatcher = await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(UiThread.InvokeOn(dispatcher, () => ran = true, default, TimeSpan.FromMilliseconds(80)));
+        }
+        finally { resume.Set(); }
+        Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
+        Assert.False(ran);
+    }
+
+    [Fact]
     public void Invoke_returns_false_when_no_application_exists()
     {
         // 单元测试进程没有 Application.Current：必须安全失败。
@@ -95,6 +134,17 @@ public class UiDispatchGuardTests
 
         var result = UiThread.Invoke<string>(() => "value", TimeSpan.FromMilliseconds(200));
         Assert.Null(result);
+    }
+
+    [Fact]
+    public void Invoke_honours_cancellation_before_dispatching()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var ran = false;
+
+        Assert.False(UiThread.Invoke(() => ran = true, cts.Token, TimeSpan.FromMilliseconds(200)));
+        Assert.False(ran);
     }
 }
 

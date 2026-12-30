@@ -16,5 +16,8 @@ public enum WebTestStartOutcome
     DidNotStart,
 
     /// <summary>UI 线程不可用或超时，命令没有机会执行。</summary>
-    UiUnavailable
+    UiUnavailable,
+
+    /// <summary>宿主已确认本次命令进入运行态；不再轮询可能属于下一次测速的全局状态。</summary>
+    RunningConfirmed
 }

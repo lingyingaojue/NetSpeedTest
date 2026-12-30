@@ -1,6 +1,8 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Threading;
 
 namespace NetSpeedTest.Helpers;
 
@@ -18,12 +20,22 @@ internal static class UiThread
 
     /// <summary>在 UI 线程执行操作；返回 false 表示 UI 线程不可用、已关闭或超时。</summary>
     public static bool Invoke(Action action, TimeSpan? timeout = null)
+        => Invoke(action, CancellationToken.None, timeout);
+
+    /// <summary>
+    /// 在 UI 线程执行操作，并在请求取消或等待超时时撤销尚未开始的 Dispatcher 队列项。
+    /// 这样 Web 请求返回 503 后，迟到的 UI 操作不会再改变应用状态。
+    /// </summary>
+    public static bool Invoke(Action action, CancellationToken cancellationToken, TimeSpan? timeout = null)
+        => InvokeOn(Application.Current?.Dispatcher, action, cancellationToken, timeout ?? DefaultTimeout);
+
+    internal static bool InvokeOn(Dispatcher? dispatcher, Action action, CancellationToken cancellationToken, TimeSpan wait)
     {
         ArgumentNullException.ThrowIfNull(action);
 
-        var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher == null) return false;
         if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return false;
+        if (cancellationToken.IsCancellationRequested) return false;
 
         if (dispatcher.CheckAccess())
         {
@@ -33,8 +45,13 @@ internal static class UiThread
 
         try
         {
-            var task = dispatcher.InvokeAsync(action);
-            return task.Task.Wait(timeout ?? DefaultTimeout) && task.Task.IsCompletedSuccessfully;
+            var task = dispatcher.InvokeAsync(action, DispatcherPriority.Normal, cancellationToken);
+            if (!task.Task.Wait(wait))
+            {
+                task.Abort();
+                return false;
+            }
+            return task.Task.IsCompletedSuccessfully;
         }
         catch (AggregateException)
         {

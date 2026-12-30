@@ -51,7 +51,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 startFull: () => InvokeTestCommand(TestMode.Full),
                 cancel: InvokeCancelCommand,
                 exit: ForceClose),
-            isTesting: () => (DataContext as MainViewModel)?.IsTesting ?? false);
+            isTesting: () => CanCancelFromTray(DataContext as MainViewModel));
 
         // 语言切换后托盘菜单要跟着换文案：标签来自 LocalizationService。
         LocalizationService.LanguageChanged += OnLanguageChanged;
@@ -59,6 +59,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     }
 
     private void OnLanguageChanged() => TrayIcon.RebuildMenu();
+
+    internal static bool CanCancelFromTray(MainViewModel? vm) => vm?.IsBusy == true;
 
     private void ShowFromTray()
     {
