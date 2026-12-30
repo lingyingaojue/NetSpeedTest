@@ -168,13 +168,13 @@ A built-in HTTP server (enabled by default, implemented with `HttpListener`, no 
 
 | Shortcut | Action |
 |:--|:--|
-| <kbd>Enter</kbd> | Start a test (download mode, same as <kbd>Ctrl</kbd>+<kbd>D</kbd>) |
-| <kbd>Esc</kbd> | Stop the test |
+| <kbd>Enter</kbd> | Start a test on the speed test page using the selected mode (download by default) |
+| <kbd>Esc</kbd> | Cancel preparation or stop the running test |
 | <kbd>Ctrl</kbd> + <kbd>D</kbd> | Download only |
 | <kbd>Ctrl</kbd> + <kbd>U</kbd> | Upload only |
 | <kbd>Ctrl</kbd> + <kbd>B</kbd> | Full-speed bidirectional |
 
-> Typing inside a text box does not trigger them.
+> The selected mode lasts only for the current session. Enter does not start a test when editing text, using an open drop-down list, or viewing another page.
 
 ### Parameters
 

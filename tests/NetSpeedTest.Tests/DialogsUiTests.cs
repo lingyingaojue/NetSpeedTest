@@ -1,0 +1,134 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Xml.Linq;
+using NetSpeedTest.Models;
+using NetSpeedTest.Services;
+using NetSpeedTest.Views;
+using Xunit;
+
+namespace NetSpeedTest.Tests;
+
+public class DialogsUiTests
+{
+    private static readonly XNamespace Wpf = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+
+    [Theory]
+    [InlineData("AboutWindow", "Close_Click")]
+    [InlineData("OpenSourceLicensesPage", "")]
+    [InlineData("EulaPage", "Revoke_Click,Close_Click")]
+    [InlineData("EulaWindow", "Agree_Click,Disagree_Click,Close_Click")]
+    [InlineData("AdWindow", "Close_Click")]
+    [InlineData("UpdateWindow", "Download_Click,Later_Click")]
+    [InlineData("TestResultWindow", "Copy_Click,Export_Click,Close_Click")]
+    public void Long_content_scrolls_independently_of_page_titles_and_actions(string view, string handlers)
+    {
+        var doc = XDocument.Parse(ReadmeAssertions.ReadSourceFile(Path.Combine("Views", view + ".xaml")));
+        var scroll = Assert.Single(doc.Descendants(Wpf + "ScrollViewer"));
+        Assert.Equal("Auto", (string?)scroll.Attribute("VerticalScrollBarVisibility"));
+        Assert.Equal("Disabled", (string?)scroll.Attribute("HorizontalScrollBarVisibility"));
+        var title = Assert.Single(doc.Descendants(Wpf + "TextBlock"),
+            element => (string?)element.Attribute("Style") == "{StaticResource NstPageTitle}");
+        Assert.DoesNotContain(scroll, title.Ancestors());
+        foreach (var handler in handlers.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var action = Assert.Single(doc.Descendants(Wpf + "Button"),
+                element => (string?)element.Attribute("Click") == handler);
+            Assert.DoesNotContain(scroll, action.Ancestors());
+        }
+    }
+}
+
+// 复用唯一的 STA 测试宿主；不显示窗口、不访问注册表、不执行复制或导出。
+public partial class ThemeIntegrationTests
+{
+    [Theory]
+    [InlineData(TestMode.Download, ThemeMode.Light, "zh-CN", "测速完成")]
+    [InlineData(TestMode.Upload, ThemeMode.Dark, "en-US", "Test Complete")]
+    [InlineData(TestMode.Full, ThemeMode.Light, "en-US", "Test Complete")]
+    [InlineData(TestMode.Full, ThemeMode.Dark, "zh-CN", "测速完成")]
+    public void Result_window_keeps_actions_on_screen_even_with_long_adapter_errors(
+        TestMode mode, ThemeMode theme, string language, string expectedTitle)
+    {
+        WithDialogResources(theme, language, () =>
+        {
+            var adapters = mode == TestMode.Full ? new[]
+            {
+                new SpeedTestResult { NetworkAdapterName = "Ethernet", DownloadMbps = 100_000, UploadMbps = 995.4 },
+                new SpeedTestResult { NetworkAdapterName = new string('W', 120), ErrorMessage = new string('E', 512) }
+            } : null;
+            var dialog = new TestResultWindow(mode, 123, 100_000, 995.4, 1024, 100_995.4,
+                4.5, 32, 6, 0.3, nicResults: adapters);
+            try
+            {
+                Assert.Equal(expectedTitle, dialog.Title);
+                Assert.Equal(mode != TestMode.Upload, dialog.DownloadRow.Visibility == Visibility.Visible);
+                Assert.Equal(mode != TestMode.Download, dialog.UploadRow.Visibility == Visibility.Visible);
+                Assert.Equal(mode == TestMode.Full, dialog.TotalAvgRow.Visibility == Visibility.Visible);
+                Assert.Equal(adapters != null, dialog.NicResultsPanel.Visibility == Visibility.Visible);
+                Assert.Equal("100.00 Gbps", dialog.DlValue.Text);
+
+                var root = Assert.IsType<Grid>(dialog.Content);
+                dialog.Content = null;
+                var host = new Border { Width = 680, Height = 372, Child = root };
+                host.Measure(new Size(host.Width, host.Height));
+                host.Arrange(new Rect(0, 0, host.Width, host.Height));
+                host.UpdateLayout();
+
+                var footer = dialog.ResultActions;
+                var top = footer.TranslatePoint(new Point(0, 0), host).Y;
+                var body = dialog.ResultScroll;
+                Assert.True(footer.ActualHeight > 0 && top + footer.ActualHeight <= host.Height);
+                Assert.True(body.ActualHeight > 0 && body.TranslatePoint(new Point(0, body.ActualHeight), host).Y <= top);
+                if (adapters != null)
+                {
+                    Assert.Equal(2, dialog.NicResultsList.Items.Count);
+                    Assert.True(body.ScrollableHeight > 0);
+                }
+            }
+            finally { dialog.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(true, "zh-CN", "不同意")]
+    [InlineData(false, "en-US", "Revoke consent and exit")]
+    public void Agreement_remains_opt_in_with_distinct_first_launch_and_review_actions(
+        bool firstLaunch, string language, string negativeAction)
+    {
+        WithDialogResources(ThemeMode.Light, language, () =>
+        {
+            var dialog = new EulaWindow(firstLaunch);
+            try
+            {
+                Assert.False(dialog.Agreed);
+                Assert.False(dialog.Revoked);
+                Assert.Equal(EulaText.Text, dialog.EulaText);
+                Assert.Equal(negativeAction, dialog.DisagreeBtn.Content);
+                Assert.Equal(firstLaunch, dialog.AgreeBtn.Visibility == Visibility.Visible);
+                Assert.Equal(!firstLaunch, dialog.CloseBtn.Visibility == Visibility.Visible);
+            }
+            finally { dialog.Close(); }
+        });
+    }
+
+    private void WithDialogResources(ThemeMode theme, string language, Action check)
+    {
+        _wpf.Run(() =>
+        {
+            var dictionaries = _wpf.Application.Resources.MergedDictionaries;
+            var dictionary = new ResourceDictionary
+            {
+                Source = new Uri($"pack://application:,,,/NetSpeedTest;component/Languages/Strings.{language}.xaml")
+            };
+            ThemeService.Apply(theme);
+            dictionaries.Insert(0, dictionary);
+            try { check(); }
+            finally
+            {
+                dictionaries.Remove(dictionary);
+                ThemeService.Apply(ThemeMode.Dark);
+            }
+        });
+    }
+}

@@ -5,9 +5,7 @@ using Xunit;
 namespace NetSpeedTest.Tests;
 
 /// <summary>
-/// 设置页与最近结果卡片的静态结构守卫：只读 XAML 源文件，不启动真实窗口。
-/// 覆盖本轮修复：设置项逐条独立成卡片、可滚动且底部按钮独立成行、
-/// 分类列表与下拉框整行可点、主页面只有一个真实“最近结果”卡片。
+/// 设置页的静态结构守卫。首页最近结果由 MainWindowUiStructureTests 覆盖。
 /// </summary>
 public class SettingsWindowUiStructureTests
 {
@@ -21,10 +19,8 @@ public class SettingsWindowUiStructureTests
 
     private static XDocument StylesXaml() => XDocument.Parse(ReadmeAssertions.ReadSourceFile(Path.Combine("Resources", "Styles.xaml")));
 
-    private static XDocument MainWindowXaml() => XDocument.Parse(ReadmeAssertions.ReadSourceFile(Path.Combine("Views", "MainWindow.xaml")));
-
     [Fact]
-    public void Settings_page_scrolls_content_in_row_zero_and_pins_action_bar_in_independent_row()
+    public void Settings_page_pins_categories_and_actions_above_and_below_scrolling_content()
     {
         var root = SettingsXaml().Root!;
         Assert.Equal("NetSpeedTest.Views.SettingsPage", (string?)root.Attribute(Xaml + "Class"));
@@ -32,20 +28,24 @@ public class SettingsWindowUiStructureTests
         var grid = Assert.IsType<XElement>(root.Element(Wpf + "Grid"));
         var rows = grid.Element(Wpf + "Grid.RowDefinitions")!.Elements(Wpf + "RowDefinition")
             .Select(row => (string?)row.Attribute("Height")).ToArray();
-        Assert.Equal(new[] { "*", "Auto" }, rows);
+        Assert.Equal(new[] { "Auto", "Auto", "*", "Auto" }, rows);
+
+        var categories = Assert.Single(grid.Descendants(Wpf + "ListBox"));
+        Assert.Equal("1", (string?)categories.Parent!.Attribute("Grid.Row"));
+        Assert.Equal("5", (string?)Assert.Single(categories.Descendants(Wpf + "UniformGrid")).Attribute("Columns"));
+        Assert.DoesNotContain(categories.Ancestors(), element => element.Name == Wpf + "ScrollViewer");
 
         var scroll = Assert.Single(grid.Elements(Wpf + "ScrollViewer"));
-        Assert.Equal("2", (string?)scroll.Attribute("Grid" + "." + "Column"));
-        Assert.Equal("0", (string?)scroll.Attribute("Grid" + "." + "Row"));
+        Assert.Equal("2", (string?)scroll.Attribute("Grid.Row"));
         Assert.Equal("Auto", (string?)scroll.Attribute("VerticalScrollBarVisibility"));
         Assert.Equal("Disabled", (string?)scroll.Attribute("HorizontalScrollBarVisibility"));
 
         // 底部保存/取消栏位于独立的 Auto 行，不属于 ScrollViewer 内容，因此不会和内容重叠。
         var actionBar = grid.Elements(Wpf + "Border")
             .Single(border => border.Elements(Wpf + "StackPanel").Any(panel => panel.Elements(Wpf + "Button").Any()));
-        Assert.Equal("2", (string?)actionBar.Attribute("Grid" + "." + "Column"));
-        Assert.Equal("1", (string?)actionBar.Attribute("Grid" + "." + "Row"));
-        Assert.Equal(2, actionBar.Descendants(Wpf + "Button").Count());
+        Assert.Equal("3", (string?)actionBar.Attribute("Grid.Row"));
+        Assert.Equal(new[] { "{Binding SaveCommand}", "{Binding CancelCommand}" },
+            actionBar.Descendants(Wpf + "Button").Select(b => (string?)b.Attribute("Command")));
         Assert.DoesNotContain(actionBar.Elements(), element => element.Name == Wpf + "ScrollViewer");
 
         // 五个分类视图仍在同一滚动 Grid 中，由 SelectedCategoryIndex 切换。
@@ -146,22 +146,4 @@ public class SettingsWindowUiStructureTests
         Assert.DoesNotContain(itemStyle.Descendants(), element => element.Name == Wpf + "ControlTemplate");
     }
 
-    [Fact]
-    public void Main_window_has_single_real_recent_result_card_and_no_fake_empty_placeholder()
-    {
-        var source = ReadmeAssertions.ReadSourceFile(Path.Combine("Views", "MainWindow.xaml"));
-        Assert.DoesNotContain("Recent_Empty", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("暂无测速结果", source, StringComparison.Ordinal);
-
-        var root = MainWindowXaml().Root!;
-        var recent = root.Descendants().Single(element => (string?)element.Attribute("Text") == "{DynamicResource Recent_Result}").Parent!;
-        Assert.Equal(Wpf + "StackPanel", recent.Name);
-        var card = recent.Parent!;
-        Assert.Equal(Ui + "Card", card.Name);
-        Assert.Equal(
-            "{Binding HasRecentResult, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}",
-            (string?)card.Attribute("Visibility"));
-        Assert.Contains(card.Descendants(), element => (string?)element.Attribute("Text") == "{DynamicResource Recent_Result}");
-        Assert.Single(root.Descendants(), element => (string?)element.Attribute("Text") == "{DynamicResource Recent_Result}");
-    }
 }

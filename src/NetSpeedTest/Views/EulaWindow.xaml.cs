@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using NetSpeedTest.Services;
 
 namespace NetSpeedTest.Views;
@@ -16,22 +17,15 @@ public partial class EulaWindow : Window
         InitializeComponent();
         DataContext = this;
         _isFirstLaunch = isFirstLaunch;
+        SourceInitialized += (_, _) => Helpers.WindowHelper.ApplyWindowChrome(this);
         Loaded += (_, _) => Helpers.WindowHelper.ClampToScreen(this);
 
-        if (isFirstLaunch)
+        if (!isFirstLaunch)
         {
-            HeaderText.Text = "请仔细阅读以下协议，同意后方可使用本软件";
-            AgreeBtn.Visibility = Visibility.Visible;
-            DisagreeBtn.Content = "不同意";
-            DisagreeBtn.Width = 80;
-            CloseBtn.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            HeaderText.Text = "用户协议与声明（已同意）";
+            HeaderText.SetResourceReference(TextBlock.TextProperty, "Dlg_Accepted");
             AgreeBtn.Visibility = Visibility.Collapsed;
-            DisagreeBtn.Content = "撤销同意并退出";
-            DisagreeBtn.Width = 130;
+            DisagreeBtn.SetResourceReference(ContentControl.ContentProperty, "Dlg_Revoke");
+            DisagreeBtn.SetResourceReference(StyleProperty, "DangerButtonStyle");
             CloseBtn.Visibility = Visibility.Visible;
         }
     }
@@ -51,7 +45,7 @@ public partial class EulaWindow : Window
         else
         {
             var result = System.Windows.MessageBox.Show(
-                "撤销同意后本软件将退出，下次打开需重新同意协议。确定要撤销吗？",
+                LocalizationService.Get("Dlg_ConfirmRevoke"),
                 "NetSpeedTest", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (result != MessageBoxResult.Yes) return;
 

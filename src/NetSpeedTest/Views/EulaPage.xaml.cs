@@ -18,7 +18,7 @@ public partial class EulaPage : UserControl
     private void Revoke_Click(object sender, RoutedEventArgs e)
     {
         var result = MessageBox.Show(
-            "撤销同意后本软件将退出，下次打开需重新同意协议。确定要撤销吗？",
+            LocalizationService.Get("Dlg_ConfirmRevoke"),
             "NetSpeedTest", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (result != MessageBoxResult.Yes) return;
 

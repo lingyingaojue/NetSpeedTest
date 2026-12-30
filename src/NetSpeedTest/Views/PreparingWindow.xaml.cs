@@ -1,34 +1,23 @@
 using System;
 using System.Windows;
-using System.Windows.Threading;
 
 namespace NetSpeedTest.Views;
 
 public partial class PreparingWindow : Window
 {
-    private int _targetPercent;
-    private readonly DispatcherTimer _animTimer = new() { Interval = TimeSpan.FromMilliseconds(25) };
+    public PreparingWindow() => InitializeComponent();
 
-    public PreparingWindow()
+    public void UpdateProgress(int percent)
     {
-        InitializeComponent();
-        _animTimer.Tick += (_, _) =>
+        if (!IsVisible) return;
+        ProgBar.Value = Math.Clamp(percent, 0, 100);
+        StatusText.SetResourceReference(System.Windows.Controls.TextBlock.TextProperty, percent switch
         {
-            if (ProgBar.Value < _targetPercent)
-                ProgBar.Value = Math.Min(ProgBar.Value + 2, _targetPercent);
-            if (_targetPercent >= 100 && ProgBar.Value >= 100)
-                _animTimer.Stop();
-        };
-        _animTimer.Start();
-        Closed += (_, _) => _animTimer.Stop();
-    }
-
-    public void UpdateProgress(int percent, string status)
-    {
-        Dispatcher.InvokeAsync(() =>
-        {
-            _targetPercent = percent;
-            StatusText.Text = status;
+            < 50 => "Launch_Resolving",
+            < 85 => "Launch_Connecting",
+            _ => "Launch_Starting"
         });
     }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
 }

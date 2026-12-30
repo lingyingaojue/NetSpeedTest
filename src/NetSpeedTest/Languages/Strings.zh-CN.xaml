@@ -1,12 +1,18 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Launcher/zh-CN.xaml" />
+        <ResourceDictionary Source="Management/zh-CN.xaml" />
+        <ResourceDictionary Source="Utilities/zh-CN.xaml" />
+        <ResourceDictionary Source="Dialogs/zh-CN.xaml" />
+    </ResourceDictionary.MergedDictionaries>
     <sys:String x:Key="AppName">NetSpeedTest</sys:String>
     <sys:String x:Key="Nav_SpeedTest">测速</sys:String>
     <sys:String x:Key="Nav_History">历史记录</sys:String>
     <sys:String x:Key="Nav_Profiles">配置管理</sys:String>
     <sys:String x:Key="Nav_Settings">设置</sys:String>
-    <sys:String x:Key="Nav_More">更多功能</sys:String>
+    <sys:String x:Key="Nav_More">网络工具箱</sys:String>
     <sys:String x:Key="Nav_Eula">用户协议</sys:String>
     <sys:String x:Key="Nav_Licenses">开源许可</sys:String>
     <sys:String x:Key="Licenses_Title">开源许可</sys:String>
@@ -26,7 +32,16 @@
     <sys:String x:Key="Btn_Upload">上传测速</sys:String>
     <sys:String x:Key="Btn_Both">双向测速</sys:String>
     <sys:String x:Key="Adapter_Select">选择要同时测速的网卡</sys:String>
-    <sys:String x:Key="Recent_Result">最近结果：</sys:String>
+    <sys:String x:Key="Recent_Result">最近结果</sys:String>
+    <sys:String x:Key="Home_Title">网络测速</sys:String>
+    <sys:String x:Key="Home_Mode">测速模式</sys:String>
+    <sys:String x:Key="Home_Profile">测速配置</sys:String>
+    <sys:String x:Key="Home_Start">开始测速</sys:String>
+    <sys:String x:Key="Home_Adapters">网络适配器</sys:String>
+    <sys:String x:Key="Home_Selected">已选</sys:String>
+    <sys:String x:Key="Home_NoIp">无 IP 地址</sys:String>
+    <sys:String x:Key="Home_Chart">实时速率</sys:String>
+    <sys:String x:Key="Home_Stop">停止测速</sys:String>
     <sys:String x:Key="Export">导出</sys:String>
     <sys:String x:Key="Metric_Download">下载速率</sys:String>
     <sys:String x:Key="Metric_Upload">上传速率</sys:String>
@@ -169,7 +184,7 @@
     <sys:String x:Key="Theme_Light">浅色</sys:String>
     <sys:String x:Key="Lang_Chinese">简体中文</sys:String>
     <sys:String x:Key="Lang_English">English</sys:String>
-    <sys:String x:Key="Nav_WebServer">Web服务器（测试版）</sys:String>
+    <sys:String x:Key="Nav_WebServer">Web 服务</sys:String>
     <sys:String x:Key="WebServer_Title">Web 服务器（测试版）</sys:String>
     <sys:String x:Key="WebServer_Desc">在浏览器中远程查看测速状态、开始/停止测速并管理记录。服务器仅监听本机地址，不对外网开放。</sys:String>
     <sys:String x:Key="WebServer_Control">服务器开关</sys:String>

@@ -1,0 +1,24 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="Dlg_Quality">网络质量与用量</sys:String>
+    <sys:String x:Key="Dlg_Adapters">分网卡结果</sys:String>
+    <sys:String x:Key="Dlg_ResultCopied">已复制测速结果</sys:String>
+    <sys:String x:Key="Dlg_CopyFailed">复制失败，请重试</sys:String>
+    <sys:String x:Key="Dlg_ExportFailed">导出失败：{0}</sys:String>
+    <sys:String x:Key="Dlg_Agreement">用户协议与声明</sys:String>
+    <sys:String x:Key="Dlg_ReadAgreement">请仔细阅读以下协议，同意后方可使用本软件。</sys:String>
+    <sys:String x:Key="Dlg_Accepted">已同意</sys:String>
+    <sys:String x:Key="Dlg_Revoke">撤销同意并退出</sys:String>
+    <sys:String x:Key="Dlg_ConfirmRevoke">撤销同意后本软件将退出，下次打开需重新同意协议。确定要撤销吗？</sys:String>
+    <sys:String x:Key="Dlg_Agree">同意</sys:String>
+    <sys:String x:Key="Dlg_Disagree">不同意</sys:String>
+    <sys:String x:Key="Dlg_MitTerms">MIT License — 通用条款</sys:String>
+    <sys:String x:Key="Dlg_Advertisement">赞助商广告</sys:String>
+    <sys:String x:Key="Dlg_NoSponsor">暂无</sys:String>
+    <sys:String x:Key="Dlg_Checking">正在检查更新…</sys:String>
+    <sys:String x:Key="Dlg_Current">已是最新版本</sys:String>
+    <sys:String x:Key="Dlg_NewVersion">发现新版本 {0}</sys:String>
+    <sys:String x:Key="Dlg_NotConfigured">未配置更新源</sys:String>
+    <sys:String x:Key="Dlg_CheckFailed">检查更新失败</sys:String>
+</ResourceDictionary>

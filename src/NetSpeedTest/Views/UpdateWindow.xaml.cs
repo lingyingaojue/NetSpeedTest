@@ -11,7 +11,10 @@ public partial class UpdateWindow : Window
     public UpdateWindow(string version, string body, string downloadUrl)
     {
         InitializeComponent();
-        TitleText.Text = $"发现新版本 {version}";
+        MaxHeight = SystemParameters.WorkArea.Height * 0.94;
+        MaxWidth = SystemParameters.WorkArea.Width * 0.94;
+        SourceInitialized += (_, _) => Helpers.WindowHelper.ApplyWindowChrome(this);
+        TitleText.Text = string.Format(LocalizationService.Get("Dlg_NewVersion"), version);
         BodyText.Text = body;
         _downloadUrl = downloadUrl;
     }

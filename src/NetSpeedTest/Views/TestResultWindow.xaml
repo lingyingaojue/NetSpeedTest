@@ -1,122 +1,142 @@
 <Window x:Class="NetSpeedTest.Views.TestResultWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="测速完成" Width="720" Height="600"
-        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
-        Icon="/Resources/app.png"
+        xmlns:converters="clr-namespace:NetSpeedTest.Converters"
+        Title="{DynamicResource Res_Title}" Width="736" SizeToContent="Height" MaxHeight="640"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" Icon="/Resources/app.png"
         Background="{DynamicResource BackgroundBrush}">
     <Window.Resources>
-        <Style x:Key="ResultRowStyle" TargetType="StackPanel">
-            <Setter Property="Orientation" Value="Horizontal" />
-            <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="Margin" Value="0,6" />
-        </Style>
-        <Style x:Key="ResultLabelStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="Width" Value="110" />
-            <Setter Property="TextAlignment" Value="Right" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Margin" Value="0,0,16,0" />
-        </Style>
-        <Style x:Key="ResultValueStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="14" />
+        <converters:RateDisplayConverter x:Key="Rate" />
+        <converters:LatencyDisplayConverter x:Key="Latency" />
+        <converters:NotNullConverter x:Key="HasError" />
+        <Style x:Key="RateValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="26" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="MinWidth" Value="150" />
-            <Setter Property="TextAlignment" Value="Left" />
-            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,4,0,0" />
+        </Style>
+        <Style x:Key="QualityValue" TargetType="TextBlock" BasedOn="{StaticResource RateValue}">
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+        <Style x:Key="AdapterValue" TargetType="TextBlock" BasedOn="{StaticResource QualityValue}">
+            <Setter Property="FontSize" Value="14" />
         </Style>
     </Window.Resources>
-
-    <StackPanel Margin="24" HorizontalAlignment="Center">
-        <TextBlock Text="{DynamicResource Res_Title}" FontSize="20" FontWeight="Bold"
-                   Foreground="{DynamicResource AccentBrush}"
-                   HorizontalAlignment="Center" Margin="0,0,0,16" />
-
-        <StackPanel Style="{StaticResource ResultRowStyle}">
-            <TextBlock Text="{DynamicResource Res_Duration}" Style="{StaticResource ResultLabelStyle}" />
-            <TextBlock x:Name="ElapsedValue" Style="{StaticResource ResultValueStyle}" />
-        </StackPanel>
-
-        <StackPanel x:Name="DownloadRow" Style="{StaticResource ResultRowStyle}">
-            <TextBlock Text="{DynamicResource Res_Download}" Style="{StaticResource ResultLabelStyle}" />
-            <TextBlock x:Name="DlValue" Style="{StaticResource ResultValueStyle}"
-                       Foreground="{DynamicResource DownloadChartStroke}" />
-        </StackPanel>
-
-        <StackPanel x:Name="UploadRow" Style="{StaticResource ResultRowStyle}">
-            <TextBlock Text="{DynamicResource Res_Upload}" Style="{StaticResource ResultLabelStyle}" />
-            <TextBlock x:Name="UlValue" Style="{StaticResource ResultValueStyle}"
-                       Foreground="{DynamicResource UploadChartStroke}" />
-        </StackPanel>
-
-        <StackPanel x:Name="TotalAvgRow" Style="{StaticResource ResultRowStyle}">
-            <TextBlock Text="{DynamicResource Res_TotalAvg}" Style="{StaticResource ResultLabelStyle}" />
-            <TextBlock x:Name="TotalAvgValue" Style="{StaticResource ResultValueStyle}"
-                       Foreground="{DynamicResource SuccessBrush}" />
-        </StackPanel>
-
-        <StackPanel Style="{StaticResource ResultRowStyle}">
-            <TextBlock Text="{DynamicResource Res_TotalTraffic}" Style="{StaticResource ResultLabelStyle}" />
-            <TextBlock x:Name="TotalBytesValue" Style="{StaticResource ResultValueStyle}" />
-        </StackPanel>
-
-        <StackPanel Style="{StaticResource ResultRowStyle}">
-            <TextBlock Text="{DynamicResource Res_Lan}" Style="{StaticResource ResultLabelStyle}" />
-            <TextBlock x:Name="LanValue" Style="{StaticResource ResultValueStyle}" />
-        </StackPanel>
-
-        <StackPanel Style="{StaticResource ResultRowStyle}">
-            <TextBlock Text="{DynamicResource Res_Jitter}" Style="{StaticResource ResultLabelStyle}" />
-            <TextBlock x:Name="JitterValue" Style="{StaticResource ResultValueStyle}" />
-        </StackPanel>
-
-        <StackPanel Style="{StaticResource ResultRowStyle}">
-            <TextBlock Text="{DynamicResource Res_Wan}" Style="{StaticResource ResultLabelStyle}" />
-            <TextBlock x:Name="WanValue" Style="{StaticResource ResultValueStyle}" />
-        </StackPanel>
-
-        <StackPanel Style="{StaticResource ResultRowStyle}">
-            <TextBlock Text="{DynamicResource Res_PacketLoss}" Style="{StaticResource ResultLabelStyle}" />
-            <TextBlock x:Name="PacketLossValue" Style="{StaticResource ResultValueStyle}" />
-        </StackPanel>
-
-        <Border x:Name="NicResultsPanel" Background="{DynamicResource GlassFillBrush}" CornerRadius="8"
-                BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
-                Padding="10,8" Margin="0,14,0,10" Visibility="Collapsed">
-            <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto">
-                <ItemsControl x:Name="NicResultsList">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Orientation="Horizontal" Margin="0,3">
-                                <TextBlock Text="{Binding NetworkAdapterName}" FontSize="14" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" Width="130"
-                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding NetworkAdapterName}" />
-                                <TextBlock Text="{Binding DownloadMbps, StringFormat={}{0:F1} Mbps, TargetNullValue=--}"
-                                           FontSize="14" Foreground="{DynamicResource DownloadChartStroke}" Width="92" />
-                                <TextBlock Text="{Binding UploadMbps, StringFormat={}{0:F1} Mbps, TargetNullValue=--}"
-                                           FontSize="14" Foreground="{DynamicResource UploadChartStroke}" Width="92" />
-                                <TextBlock Text="{Binding LatencyMs, StringFormat={}{0:F0} ms, TargetNullValue=--}"
-                                           FontSize="14" Foreground="{DynamicResource SuccessBrush}" Width="70" />
-                                <TextBlock Text="{Binding WanLatencyMs, StringFormat={}{0:F0} ms, TargetNullValue=--}"
-                                           FontSize="14" Foreground="{DynamicResource WarningBrush}" Width="70" />
-                                <TextBlock Text="{Binding JitterMs, StringFormat={}{0:F1} ms, TargetNullValue=--}"
-                                           FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" Width="70" />
-                                <TextBlock Text="{Binding ErrorMessage, TargetNullValue=''}"
-                                           FontSize="14" Foreground="{DynamicResource ErrorBrush}" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
-        </Border>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
-            <Button Content="{DynamicResource Copy}" MinWidth="80" Click="Copy_Click" />
-            <Button Content="{DynamicResource Export}" MinWidth="80" Margin="8,0,0,0" Click="Export_Click" />
-            <Button Content="{DynamicResource OK}" MinWidth="80" Margin="8,0,0,0"
-                    Style="{StaticResource AccentButtonStyle}" Click="Close_Click" />
-        </StackPanel>
-    </StackPanel>
+    <Grid Margin="24,20,24,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBlock Text="{DynamicResource Res_Title}" Style="{StaticResource NstPageTitle}" Margin="0,0,0,16" />
+        <ScrollViewer x:Name="ResultScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <!-- One row shares all available width among only the measured directions. -->
+                <Border Style="{StaticResource CardStyle}" Padding="16">
+                    <UniformGrid Rows="1">
+                        <StackPanel x:Name="DownloadRow" Margin="0,0,8,0">
+                            <TextBlock Text="{DynamicResource Res_Download}" Style="{StaticResource NstCaption}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="DlValue" Style="{StaticResource RateValue}" Foreground="{DynamicResource DownloadChartStroke}" />
+                        </StackPanel>
+                        <StackPanel x:Name="UploadRow" Margin="0,0,8,0">
+                            <TextBlock Text="{DynamicResource Res_Upload}" Style="{StaticResource NstCaption}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="UlValue" Style="{StaticResource RateValue}" Foreground="{DynamicResource UploadChartStroke}" />
+                        </StackPanel>
+                        <StackPanel x:Name="TotalAvgRow">
+                            <TextBlock Text="{DynamicResource Res_TotalAvg}" Style="{StaticResource NstCaption}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="TotalAvgValue" Style="{StaticResource RateValue}" />
+                        </StackPanel>
+                    </UniformGrid>
+                </Border>
+                <TextBlock Text="{DynamicResource Dlg_Quality}" Style="{StaticResource NstSectionTitle}" Margin="0,16,0,8" />
+                <Border Style="{StaticResource CardStyle}" Padding="16">
+                    <UniformGrid Columns="3">
+                        <StackPanel Margin="0,0,8,12">
+                            <TextBlock Text="{DynamicResource Res_Lan}" Style="{StaticResource NstCaption}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="LanValue" Style="{StaticResource QualityValue}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,8,12">
+                            <TextBlock Text="{DynamicResource Res_Wan}" Style="{StaticResource NstCaption}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="WanValue" Style="{StaticResource QualityValue}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,0,12">
+                            <TextBlock Text="{DynamicResource Res_Jitter}" Style="{StaticResource NstCaption}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="JitterValue" Style="{StaticResource QualityValue}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="{DynamicResource Res_PacketLoss}" Style="{StaticResource NstCaption}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="PacketLossValue" Style="{StaticResource QualityValue}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="{DynamicResource Res_Duration}" Style="{StaticResource NstCaption}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="ElapsedValue" Style="{StaticResource QualityValue}" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Res_TotalTraffic}" Style="{StaticResource NstCaption}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="TotalBytesValue" Style="{StaticResource QualityValue}" />
+                        </StackPanel>
+                    </UniformGrid>
+                </Border>
+                <StackPanel x:Name="NicResultsPanel" Margin="0,16,0,0" Visibility="Collapsed">
+                    <TextBlock Text="{DynamicResource Dlg_Adapters}" Style="{StaticResource NstSectionTitle}" />
+                    <ItemsControl x:Name="NicResultsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource CardStyle}" Margin="0,8,0,0" Padding="16">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding NetworkAdapterName}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding ErrorMessage}" Visibility="{Binding ErrorMessage, Converter={StaticResource HasError}}"
+                                                   Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                        <UniformGrid Columns="5" Margin="0,8,0,0">
+                                            <UniformGrid.Style>
+                                                <Style TargetType="UniformGrid">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ErrorMessage, Converter={StaticResource HasError}}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </UniformGrid.Style>
+                                            <StackPanel Margin="0,0,8,0">
+                                                <TextBlock Style="{StaticResource NstCaption}" Text="{DynamicResource Metric_Download}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding DownloadMbps, Converter={StaticResource Rate}}" Style="{StaticResource AdapterValue}" Foreground="{DynamicResource DownloadChartStroke}" />
+                                            </StackPanel>
+                                            <StackPanel Margin="0,0,8,0">
+                                                <TextBlock Style="{StaticResource NstCaption}" Text="{DynamicResource Metric_Upload}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding UploadMbps, Converter={StaticResource Rate}}" Style="{StaticResource AdapterValue}" Foreground="{DynamicResource UploadChartStroke}" />
+                                            </StackPanel>
+                                            <StackPanel Margin="0,0,8,0">
+                                                <TextBlock Style="{StaticResource NstCaption}" Text="{DynamicResource Metric_Lan}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding LatencyMs, Converter={StaticResource Latency}}" Style="{StaticResource AdapterValue}" />
+                                            </StackPanel>
+                                            <StackPanel Margin="0,0,8,0">
+                                                <TextBlock Style="{StaticResource NstCaption}" Text="{DynamicResource Metric_Wan}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding WanLatencyMs, Converter={StaticResource Latency}}" Style="{StaticResource AdapterValue}" />
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource NstCaption}" Text="{DynamicResource Metric_Jitter}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding JitterMs, Converter={StaticResource Latency}}" Style="{StaticResource AdapterValue}" />
+                                            </StackPanel>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+        <DockPanel x:Name="ResultActions" Grid.Row="2" Margin="0,16,0,0">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                <Button Content="{DynamicResource Copy}" MinWidth="88" Click="Copy_Click" />
+                <Button Content="{DynamicResource Export}" MinWidth="88" Margin="8,0,0,0" Click="Export_Click" />
+                <Button Content="{DynamicResource OK}" MinWidth="88" Margin="8,0,0,0" IsCancel="True"
+                        Style="{StaticResource AccentButtonStyle}" Click="Close_Click" />
+            </StackPanel>
+            <TextBlock x:Name="CopyStatus" Style="{StaticResource NstCaption}" TextWrapping="Wrap" VerticalAlignment="Center"
+                       Margin="0,0,12,0" AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
+    </Grid>
 </Window>

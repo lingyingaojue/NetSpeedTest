@@ -1,0 +1,35 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="Util_Result">结果</sys:String>
+    <sys:String x:Key="Util_NoResult">运行工具后，结果会显示在这里。</sys:String>
+    <sys:String x:Key="Util_Busy">运行中…</sys:String>
+    <sys:String x:Key="Util_Target">目标地址</sys:String>
+    <sys:String x:Key="Util_Count">次数</sys:String>
+    <sys:String x:Key="Util_Ping">开始 Ping</sys:String>
+    <sys:String x:Key="Util_Domain">域名</sys:String>
+    <sys:String x:Key="Util_Trace">开始追踪</sys:String>
+    <sys:String x:Key="Util_Host">主机</sys:String>
+    <sys:String x:Key="Util_Port">端口</sys:String>
+    <sys:String x:Key="Util_Probe">开始探测</sys:String>
+    <sys:String x:Key="Util_Compare">对比延迟</sys:String>
+    <sys:String x:Key="Util_IpAddress">IP 地址</sys:String>
+    <sys:String x:Key="Util_PublicIpHint">通过多个来源核对当前的公网 IPv4 地址。</sys:String>
+    <sys:String x:Key="Util_CheckIp">查询公网 IP</sys:String>
+    <sys:String x:Key="Util_ViewCertificate">查看证书</sys:String>
+    <sys:String x:Key="Util_ViewHeaders">查看响应头</sys:String>
+    <sys:String x:Key="Util_SubnetMask">子网掩码</sys:String>
+    <sys:String x:Key="Util_Convert">转换</sys:String>
+    <sys:String x:Key="Util_InputText">输入文本</sys:String>
+    <sys:String x:Key="Util_Hash">计算哈希</sys:String>
+    <sys:String x:Key="Util_Encode">编码 / 解码</sys:String>
+    <sys:String x:Key="Util_Quantity">数量</sys:String>
+    <sys:String x:Key="Util_Stun">自定义 STUN 服务器（可选）</sys:String>
+    <sys:String x:Key="Util_Detect">开始检测</sys:String>
+    <sys:String x:Key="Util_ServerStatus">运行状态</sys:String>
+    <sys:String x:Key="Util_PortSettings">端口设置</sys:String>
+    <sys:String x:Key="Util_PortAuto">自动选择可用端口</sys:String>
+    <sys:String x:Key="Util_PortCustom">自定义端口</sys:String>
+    <sys:String x:Key="Util_PortCurrent">当前端口</sys:String>
+    <sys:String x:Key="Util_Apply">应用</sys:String>
+</ResourceDictionary>

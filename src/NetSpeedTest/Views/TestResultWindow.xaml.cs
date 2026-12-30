@@ -19,11 +19,13 @@ public partial class TestResultWindow : Window
     {
         _exportAction = exportAction;
         InitializeComponent();
+        MaxHeight = Math.Min(MaxHeight, SystemParameters.WorkArea.Height * 0.94);
+        MaxWidth = SystemParameters.WorkArea.Width * 0.94;
+        SourceInitialized += (_, _) => WindowHelper.ApplyWindowChrome(this);
 
         NicResultsList.ItemsSource = nicResults;
         var hasNicResults = nicResults != null && nicResults.Any();
         NicResultsPanel.Visibility = hasNicResults ? Visibility.Visible : Visibility.Collapsed;
-        NicResultsList.Visibility = hasNicResults ? Visibility.Visible : Visibility.Collapsed;
         Logger.Log($"[D-DLG] received: lanLat={lanLat:F1} wanLat={wanLat:F1} jitter={jitter:F1}");
 
         if (testMode == TestMode.Upload)
@@ -63,13 +65,23 @@ public partial class TestResultWindow : Window
             sb.AppendLine($"丢包率: {PacketLossValue.Text}");
             sb.AppendLine($"测速时长: {ElapsedValue.Text}");
             Clipboard.SetText(sb.ToString().TrimEnd());
+            CopyStatus.Text = LocalizationService.Get("Dlg_ResultCopied");
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Logger.Log($"Copy test result failed: {ex.Message}");
+            CopyStatus.Text = LocalizationService.Get("Dlg_CopyFailed");
+        }
     }
 
     private void Export_Click(object sender, RoutedEventArgs e)
     {
-        try { _exportAction?.Invoke(); } catch (Exception ex) { MessageBox.Show($"导出失败: {ex.Message}", "NetSpeedTest", MessageBoxButton.OK, MessageBoxImage.Error); }
+        try { _exportAction?.Invoke(); }
+        catch (Exception ex)
+        {
+            MessageBox.Show(string.Format(LocalizationService.Get("Dlg_ExportFailed"), ex.Message),
+                "NetSpeedTest", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void Close_Click(object sender, RoutedEventArgs e)

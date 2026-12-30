@@ -1,9 +1,6 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Threading;
 using Microsoft.Extensions.Configuration;
 using NetSpeedTest.Services;
 
@@ -18,17 +15,12 @@ public partial class AboutPage : UserControl
     /// </summary>
     public string VersionBadge { get; } = NetSpeedTest.Helpers.AppVersion.Short;
 
-    private DispatcherTimer? _copyToastTimer;
-
     public AboutPage()
     {
         InitializeComponent();
-        DataContext = this;
-
-        var config = ((App)Application.Current).GetService<IConfiguration>();
-        var ad = config.GetSection("Advertising");
-        SponsorNameText.Text = ad["SponsorName"] ?? "暂无";
-        SponsorDetailText.Text = ad["SponsorDetail"] ?? "";
+        var ad = (Application.Current as App)?.GetService<IConfiguration>().GetSection("Advertising");
+        SponsorNameText.Text = ad?["SponsorName"] ?? LocalizationService.Get("Dlg_NoSponsor");
+        SponsorDetailText.Text = ad?["SponsorDetail"] ?? "";
 
         Changelog.Add(new ChangelogEntry("V1.4.6", "2026-12-05", new()
         {
@@ -41,7 +33,7 @@ public partial class AboutPage : UserControl
             "✅ 测试",
             "● 新增 DI、Web API、静态资源与安全校验回归测试，自动化用例达 446 个",
         }));
-
+        DataContext = this;
     }
 
     private void Close_Click(object sender, RoutedEventArgs e)
@@ -79,29 +71,14 @@ public partial class AboutPage : UserControl
 
     private void CopyContact(string value, string label)
     {
-        var message = $"{label} {LocalizationService.Get("About_Copied")}";
-        CopyResultText!.Text = message;
-        CopyToastText!.Text = $"{message} ✓";
-        CopyToast!.IsOpen = true;
-
-        if (_copyToastTimer == null)
-        {
-            _copyToastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            _copyToastTimer.Tick += (_, _) =>
-            {
-                _copyToastTimer.Stop();
-                CopyToast.IsOpen = false;
-            };
-        }
-        _copyToastTimer.Stop();
-        _copyToastTimer.Start();
-
         try
         {
             Clipboard.SetText(value);
+            CopyResultText.Text = $"{label} {LocalizationService.Get("About_Copied")}";
         }
         catch (Exception ex)
         {
+            CopyResultText.Text = LocalizationService.Get("Dlg_CopyFailed");
             Logger.Log($"Copy contact failed: {ex.Message}");
         }
     }
@@ -111,29 +88,29 @@ public partial class AboutPage : UserControl
         CheckUpdateButton.IsEnabled = false;
         try
         {
-            UpdateResultText.Text = "检查中...";
+            UpdateResultText.Text = LocalizationService.Get("Dlg_Checking");
             var config = ((App)Application.Current).GetService<IConfiguration>();
             var (status, info) = await Helpers.UpdateChecker.CheckAsync(config);
             switch (status)
             {
                 case Helpers.CheckStatus.NoUpdate:
-                    UpdateResultText.Text = "已是最新版本";
+                    UpdateResultText.Text = LocalizationService.Get("Dlg_Current");
                     break;
                 case Helpers.CheckStatus.HasUpdate when info != null:
-                    UpdateResultText.Text = $"发现新版本 {info.Version}";
+                    UpdateResultText.Text = string.Format(LocalizationService.Get("Dlg_NewVersion"), info.Version);
                     ShowUpdateWindow(info);
                     break;
                 case Helpers.CheckStatus.NotConfigured:
-                    UpdateResultText.Text = "未配置更新源";
+                    UpdateResultText.Text = LocalizationService.Get("Dlg_NotConfigured");
                     break;
                 default:
-                    UpdateResultText.Text = "检查更新失败";
+                    UpdateResultText.Text = LocalizationService.Get("Dlg_CheckFailed");
                     break;
             }
         }
         catch (Exception ex)
         {
-            UpdateResultText.Text = "检查更新失败";
+            UpdateResultText.Text = LocalizationService.Get("Dlg_CheckFailed");
             Logger.Log($"Check update error: {ex.Message}");
         }
         finally

@@ -43,6 +43,7 @@ public partial class WebServerViewModel : ObservableObject
     private ObservableCollection<AdapterSubnetGroup> _lanSubnetGroups = new();
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Url))]
     private int _currentPort = 8080;
 
     [ObservableProperty]

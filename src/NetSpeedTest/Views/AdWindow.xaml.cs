@@ -9,12 +9,10 @@ public partial class AdWindow : Window
     {
         InitializeComponent();
 
-        Loaded += (_, _) =>
-        {
-            var work = SystemParameters.WorkArea.Height;
-            var maxH = work - 260;
-            AdImage.MaxHeight = Math.Clamp(maxH, 300, 600);
-        };
+        MaxHeight = SystemParameters.WorkArea.Height * 0.94;
+        MaxWidth = SystemParameters.WorkArea.Width * 0.94;
+        AdImage.MaxHeight = Math.Clamp(MaxHeight - 216, 180, 520);
+        SourceInitialized += (_, _) => Helpers.WindowHelper.ApplyWindowChrome(this);
 
         var section = config.GetSection("Advertising");
         SponsorNameText.Text = section["SponsorName"] ?? "";

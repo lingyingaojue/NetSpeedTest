@@ -1,0 +1,16 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="Mg_RecordCount">Total tests</sys:String>
+    <sys:String x:Key="Mg_HistoryLoading">Loading history…</sys:String>
+    <sys:String x:Key="Mg_HistoryEmpty">No test results yet</sys:String>
+    <sys:String x:Key="Mg_HistoryHint">Double-click a row or press Enter for details</sys:String>
+    <sys:String x:Key="Mg_RecordDetails">Test details</sys:String>
+    <sys:String x:Key="Mg_NewProfile">New profile</sys:String>
+    <sys:String x:Key="Mg_DeleteProfile">Delete this profile</sys:String>
+    <sys:String x:Key="Mg_PickProfile">Select a profile on the left or create a new one.</sys:String>
+    <sys:String x:Key="Mg_ProfileName">Profile name</sys:String>
+    <sys:String x:Key="Mg_UrlHint">Use public HTTP or HTTPS URLs. Adding or removing a URL saves it automatically.</sys:String>
+    <sys:String x:Key="Mg_Remove">Remove</sys:String>
+    <sys:String x:Key="Mg_Categories">Settings categories</sys:String>
+</ResourceDictionary>

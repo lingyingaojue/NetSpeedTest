@@ -1,0 +1,36 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="Launch_Ready">Ready</sys:String>
+    <sys:String x:Key="Launch_NoAdapters">No adapters available. Check your network connection.</sys:String>
+    <sys:String x:Key="Launch_SelectAdapter">Select at least one network adapter.</sys:String>
+    <sys:String x:Key="Launch_SelectProfile">Select a profile or create one in Profiles.</sys:String>
+    <sys:String x:Key="Launch_NoDownload">Add a download URL in Profiles.</sys:String>
+    <sys:String x:Key="Launch_NoUpload">Add an upload URL in Profiles.</sys:String>
+    <sys:String x:Key="Launch_NoUrls">Add a download or upload URL in Profiles.</sys:String>
+    <sys:String x:Key="Launch_AllAdapters">Combined</sys:String>
+    <sys:String x:Key="Launch_Physical">Physical</sys:String>
+    <sys:String x:Key="Launch_Virtual">Virtual</sys:String>
+    <sys:String x:Key="Launch_InitFailed">Initialization failed: {0}</sys:String>
+    <sys:String x:Key="Launch_RefreshFailed">Could not refresh adapters: {0}</sys:String>
+    <sys:String x:Key="Launch_Refreshed">Adapters refreshed · {0} available</sys:String>
+    <sys:String x:Key="Launch_Switched">Switched to an available adapter</sys:String>
+    <sys:String x:Key="Launch_Preparing">Preparing speed test</sys:String>
+    <sys:String x:Key="Launch_Resolving">Resolving server addresses…</sys:String>
+    <sys:String x:Key="Launch_Connecting">Connecting to test servers…</sys:String>
+    <sys:String x:Key="Launch_Starting">Ready to start the test…</sys:String>
+    <sys:String x:Key="Launch_Cancelled">Cancelled</sys:String>
+    <sys:String x:Key="Launch_TimedOut">Preparation timed out. Check your connection and try again.</sys:String>
+    <sys:String x:Key="Launch_StartFailed">Could not start the test: {0}</sys:String>
+    <sys:String x:Key="Launch_Failed">Test failed: {0}</sys:String>
+    <sys:String x:Key="Launch_Running">{1} test in progress · URLs: {0}</sys:String>
+    <sys:String x:Key="Launch_Testing">Testing…</sys:String>
+    <sys:String x:Key="Launch_Partial">Test complete · {0} succeeded · {1} failed or timed out</sys:String>
+    <sys:String x:Key="Launch_Done">Test complete · {0} succeeded</sys:String>
+    <sys:String x:Key="Launch_NoResults">No results from the selected adapters</sys:String>
+    <sys:String x:Key="Launch_AdaptersPartial">Adapters tested · {0} succeeded / {1} failed</sys:String>
+    <sys:String x:Key="Launch_AdaptersDone">Test complete · Adapters: {0}</sys:String>
+    <sys:String x:Key="Launch_NothingToExport">No results to export yet</sys:String>
+    <sys:String x:Key="Launch_Exported">Exported to: {0}</sys:String>
+    <sys:String x:Key="Launch_ExportFailed">Export failed: {0}</sys:String>
+</ResourceDictionary>

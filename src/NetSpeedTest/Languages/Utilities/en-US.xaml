@@ -1,0 +1,35 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="Util_Result">Results</sys:String>
+    <sys:String x:Key="Util_NoResult">Run the tool to see results here.</sys:String>
+    <sys:String x:Key="Util_Busy">Running…</sys:String>
+    <sys:String x:Key="Util_Target">Target address</sys:String>
+    <sys:String x:Key="Util_Count">Count</sys:String>
+    <sys:String x:Key="Util_Ping">Start ping</sys:String>
+    <sys:String x:Key="Util_Domain">Domain</sys:String>
+    <sys:String x:Key="Util_Trace">Start trace</sys:String>
+    <sys:String x:Key="Util_Host">Host</sys:String>
+    <sys:String x:Key="Util_Port">Port</sys:String>
+    <sys:String x:Key="Util_Probe">Start probe</sys:String>
+    <sys:String x:Key="Util_Compare">Compare latency</sys:String>
+    <sys:String x:Key="Util_IpAddress">IP address</sys:String>
+    <sys:String x:Key="Util_PublicIpHint">Check your public IPv4 address with multiple providers.</sys:String>
+    <sys:String x:Key="Util_CheckIp">Check public IP</sys:String>
+    <sys:String x:Key="Util_ViewCertificate">View certificate</sys:String>
+    <sys:String x:Key="Util_ViewHeaders">View headers</sys:String>
+    <sys:String x:Key="Util_SubnetMask">Subnet mask</sys:String>
+    <sys:String x:Key="Util_Convert">Convert</sys:String>
+    <sys:String x:Key="Util_InputText">Input text</sys:String>
+    <sys:String x:Key="Util_Hash">Calculate hash</sys:String>
+    <sys:String x:Key="Util_Encode">Encode / decode</sys:String>
+    <sys:String x:Key="Util_Quantity">Quantity</sys:String>
+    <sys:String x:Key="Util_Stun">Custom STUN server (optional)</sys:String>
+    <sys:String x:Key="Util_Detect">Detect</sys:String>
+    <sys:String x:Key="Util_ServerStatus">Service status</sys:String>
+    <sys:String x:Key="Util_PortSettings">Port settings</sys:String>
+    <sys:String x:Key="Util_PortAuto">Choose an available port</sys:String>
+    <sys:String x:Key="Util_PortCustom">Custom port</sys:String>
+    <sys:String x:Key="Util_PortCurrent">Current port</sys:String>
+    <sys:String x:Key="Util_Apply">Apply</sys:String>
+</ResourceDictionary>

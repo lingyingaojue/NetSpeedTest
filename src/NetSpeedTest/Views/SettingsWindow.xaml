@@ -8,21 +8,27 @@
         <converters:BoolInverterConverter x:Key="BoolInverter" />
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <Style x:Key="SettingCard" TargetType="ui:CardControl" BasedOn="{StaticResource {x:Type ui:CardControl}}">
-            <Setter Property="Margin" Value="0,0,0,12" />
-            <Setter Property="Padding" Value="16,12" />
+            <Style.Resources>
+                <CornerRadius x:Key="ControlCornerRadius">10</CornerRadius>
+            </Style.Resources>
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Padding" Value="16" />
         </Style>
         <Style x:Key="SettingTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13.5" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Margin" Value="0,0,16,0" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="15" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="Margin" Value="0,0,0,12" />
+        <Style TargetType="Slider" BasedOn="{StaticResource {x:Type Slider}}">
+            <Setter Property="AutomationProperties.LabeledBy" Value="{Binding Header, RelativeSource={RelativeSource AncestorType=ui:CardControl}}" />
+        </Style>
+        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <Setter Property="AutomationProperties.LabeledBy" Value="{Binding Header, RelativeSource={RelativeSource AncestorType=ui:CardControl}}" />
         </Style>
         <Style x:Key="ReadOnlyValue" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13" />
@@ -32,48 +38,61 @@
     </UserControl.Resources>
 
     <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="160" />
-            <ColumnDefinition Width="1" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 左侧分类列表：整行命中、明确选中态 -->
-        <Border Grid.Row="0" Grid.RowSpan="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="10" Padding="8">
+        <TextBlock Text="{DynamicResource Nav_Settings}" Style="{StaticResource NstPageTitle}" Margin="0,0,0,16" />
+        <!-- 分类横排，避免出现双重侧栏；每个分类的整块区域均可点击。 -->
+        <Border Grid.Row="1" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderBrush}" Margin="0,0,0,16">
             <ListBox ItemsSource="{Binding Categories}"
+                     AutomationProperties.Name="{DynamicResource Mg_Categories}"
+                     SelectionChanged="Categories_SelectionChanged"
                      SelectedIndex="{Binding SelectedCategoryIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                      Background="Transparent"
                      BorderThickness="0"
-                     FontSize="13.5"
+                     Padding="0"
+                     FontSize="14"
                      Foreground="{DynamicResource TextPrimaryBrush}"
                      HorizontalContentAlignment="Stretch"
+                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="5" />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="Margin" Value="0,2" />
-                        <Setter Property="Padding" Value="14,10" />
+                        <Setter Property="Padding" Value="8,10" />
                         <Setter Property="Cursor" Value="Hand" />
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="Border" Background="Transparent" CornerRadius="8"
-                                            Padding="{TemplateBinding Padding}">
-                                        <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
-                                    </Border>
+                                    <Grid>
+                                        <Border x:Name="Tile" Background="Transparent" CornerRadius="6,6,0,0"
+                                                BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                                        </Border>
+                                        <Border x:Name="Underline" VerticalAlignment="Bottom" Height="3" CornerRadius="1.5"
+                                                Margin="12,0" IsHitTestVisible="False" />
+                                    </Grid>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Border" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource CardHoverBrush}" />
                                         </Trigger>
                                         <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Border" Property="Background" Value="{DynamicResource AccentBrush}" />
-                                            <Setter Property="Foreground" Value="{DynamicResource BackgroundBrush}" />
+                                            <Setter TargetName="Underline" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
                                             <Setter Property="FontWeight" Value="SemiBold" />
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -85,21 +104,18 @@
                     <DataTemplate>
                         <TextBlock Text="{Binding}"
                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}"
-                                   FontSize="13.5"
+                                   TextAlignment="Center"
                                    TextWrapping="Wrap" />
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
         </Border>
 
-        <Border Background="{DynamicResource BorderBrush}" Grid.Column="1" Grid.Row="0" Grid.RowSpan="2" />
-
-        <!-- 右侧内容区：独立滚动，不与底部按钮栏重叠 -->
-        <ScrollViewer Grid.Column="2" Grid.Row="0"
-                      Margin="28,20,28,0"
+        <!-- 仅内容区滚动，分类与底部操作始终可见。 -->
+        <ScrollViewer x:Name="SettingsScroll" Grid.Row="2"
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
-            <Grid Margin="0,0,12,20">
+            <Grid>
                 <!-- 分类 0：测速参数 -->
                 <StackPanel>
                     <StackPanel.Style>
@@ -112,8 +128,6 @@
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
-
-                    <TextBlock Text="{DynamicResource Set_Cat_Params}" Style="{StaticResource SectionTitle}" />
 
                     <ui:CardControl Style="{StaticResource SettingCard}">
                         <ui:CardControl.Header>
@@ -135,7 +149,7 @@
                         </ui:CardControl.Header>
                         <StackPanel MaxWidth="270">
                             <CheckBox IsChecked="{Binding AdaptiveThreadsEnabled}" HorizontalAlignment="Left" />
-                            <TextBlock Text="{DynamicResource Set_AdaptiveHint}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                            <TextBlock Text="{DynamicResource Set_AdaptiveHint}" Style="{StaticResource NstCaption}"
                                        Margin="0,4,0,0" TextWrapping="Wrap"
                                        Visibility="{Binding AdaptiveThreadsEnabled, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
@@ -207,8 +221,6 @@
                         </Style>
                     </StackPanel.Style>
 
-                    <TextBlock Text="{DynamicResource Set_Cat_Network}" Style="{StaticResource SectionTitle}" />
-
                     <ui:CardControl Style="{StaticResource SettingCard}">
                         <ui:CardControl.Header>
                             <TextBlock Text="{DynamicResource Set_IncludeVirtualAdapters}" Style="{StaticResource SettingTitle}" />
@@ -259,7 +271,8 @@
                         <ui:CardControl.Header>
                             <TextBlock Text="{DynamicResource Set_JitterHost}" Style="{StaticResource SettingTitle}" />
                         </ui:CardControl.Header>
-                        <TextBox Width="220" Text="{Binding JitterTargetHost, UpdateSourceTrigger=PropertyChanged}"
+                        <TextBox Width="270" AutomationProperties.Name="{DynamicResource Set_JitterHost}"
+                                 Text="{Binding JitterTargetHost, UpdateSourceTrigger=PropertyChanged}"
                                  HorizontalAlignment="Right" />
                     </ui:CardControl>
 
@@ -267,7 +280,8 @@
                         <ui:CardControl.Header>
                             <TextBlock Text="{DynamicResource Set_PacketLossHost}" Style="{StaticResource SettingTitle}" />
                         </ui:CardControl.Header>
-                        <TextBox Width="220" Text="{Binding PacketLossTargetHost, UpdateSourceTrigger=PropertyChanged}"
+                        <TextBox Width="270" AutomationProperties.Name="{DynamicResource Set_PacketLossHost}"
+                                 Text="{Binding PacketLossTargetHost, UpdateSourceTrigger=PropertyChanged}"
                                  HorizontalAlignment="Right" />
                     </ui:CardControl>
 
@@ -297,8 +311,6 @@
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
-
-                    <TextBlock Text="{DynamicResource Set_Cat_Comp}" Style="{StaticResource SectionTitle}" />
 
                     <ui:CardControl Style="{StaticResource SettingCard}">
                         <ui:CardControl.Header>
@@ -349,8 +361,6 @@
                         </Style>
                     </StackPanel.Style>
 
-                    <TextBlock Text="{DynamicResource Set_AdTitle}" Style="{StaticResource SectionTitle}" />
-
                     <ui:CardControl Style="{StaticResource SettingCard}">
                         <ui:CardControl.Header>
                             <TextBlock Text="{DynamicResource Set_Sponsor}" Style="{StaticResource SettingTitle}" />
@@ -366,7 +376,7 @@
                                    Foreground="{DynamicResource AccentBrush}" />
                     </ui:CardControl>
 
-                    <Button Content="{DynamicResource Set_CloseAd}" Width="140" HorizontalAlignment="Left"
+                    <Button Content="{DynamicResource Set_CloseAd}" MinWidth="140" HorizontalAlignment="Left"
                             Command="{Binding CloseAdCommand}" Margin="0,4,0,0" />
                 </StackPanel>
 
@@ -383,13 +393,11 @@
                         </Style>
                     </StackPanel.Style>
 
-                    <TextBlock Text="{DynamicResource Set_Appearance}" Style="{StaticResource SectionTitle}" />
-
                     <ui:CardControl Style="{StaticResource SettingCard}">
                         <ui:CardControl.Header>
                             <TextBlock Text="{DynamicResource Set_Theme}" Style="{StaticResource SettingTitle}" />
                         </ui:CardControl.Header>
-                        <ComboBox Width="180" ItemsSource="{Binding ThemeOptions}"
+                        <ComboBox Width="200" ItemsSource="{Binding ThemeOptions}" AutomationProperties.Name="{DynamicResource Set_Theme}"
                                   SelectedIndex="{Binding ThemeIndex, Mode=TwoWay}" />
                     </ui:CardControl>
 
@@ -397,20 +405,20 @@
                         <ui:CardControl.Header>
                             <TextBlock Text="{DynamicResource Set_Language}" Style="{StaticResource SettingTitle}" />
                         </ui:CardControl.Header>
-                        <ComboBox Width="180" ItemsSource="{Binding LanguageOptions}"
+                        <ComboBox Width="200" ItemsSource="{Binding LanguageOptions}" AutomationProperties.Name="{DynamicResource Set_Language}"
                                   SelectedIndex="{Binding LanguageIndex, Mode=TwoWay}" />
                     </ui:CardControl>
                 </StackPanel>
             </Grid>
         </ScrollViewer>
 
-        <Border Grid.Column="2" Grid.Row="1" Background="{DynamicResource BackgroundBrush}"
+        <Border Grid.Row="3" Background="{DynamicResource BackgroundBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
-                Padding="28,12,28,16">
+                Padding="0,12,0,0">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="{DynamicResource Save}" Width="80" Style="{StaticResource AccentButtonStyle}"
+                <Button Content="{DynamicResource Save}" MinWidth="96" Style="{StaticResource AccentButtonStyle}"
                         Command="{Binding SaveCommand}" />
-                <Button Content="{DynamicResource Cancel}" Width="60" Margin="8,0,0,0"
+                <Button Content="{DynamicResource Cancel}" MinWidth="96" Margin="8,0,0,0"
                         Command="{Binding CancelCommand}" />
             </StackPanel>
         </Border>

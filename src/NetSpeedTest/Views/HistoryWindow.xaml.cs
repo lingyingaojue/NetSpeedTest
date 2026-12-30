@@ -1,7 +1,11 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using NetSpeedTest.Helpers;
+using NetSpeedTest.Models;
+using NetSpeedTest.Services;
 
 namespace NetSpeedTest.Views;
 
@@ -14,15 +18,56 @@ public partial class HistoryPage : UserControl
 
     private void DataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (DataContext is ViewModels.HistoryViewModel vm && vm.SelectedRecord != null)
-        {
-            var r = vm.SelectedRecord;
-            MessageBox.Show(
-                $"测速详情\n\n时间: {r.Timestamp:yyyy-MM-dd HH:mm:ss}\n类型: {r.TestType}\n下载平均: {FormatHelper.FormatRate(r.DownloadMbps)}\n上传平均: {FormatHelper.FormatRate(r.UploadMbps)}\n"
-                + $"内网平均延迟: {FormatHelper.FormatLatency(r.LatencyMs)}\n外网平均延迟: {FormatHelper.FormatLatency(r.WanLatencyMs)}\n"
-                + $"总均速: {FormatHelper.FormatRate(r.AverageTotalMbps)}\n总流量: {FormatHelper.FormatBytes(r.TotalBytes)}\n"
-                + $"耗时: {FormatHelper.FormatDuration(r.DurationSeconds)}\n网卡: {r.NetworkAdapterName}",
-                "测速详情", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
+        if (e.ChangedButton == MouseButton.Left) ShowRowDetails(e);
     }
+
+    private void DataGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None) ShowRowDetails(e);
+    }
+
+    private void ShowRowDetails(RoutedEventArgs e)
+    {
+        // Only the originating row can open details. A header/scrollbar click must not reuse a stale selection.
+        if (e.OriginalSource is not DependencyObject origin ||
+            HistoryGrid.ContainerFromElement(origin) is not DataGridRow { Item: SpeedTestResult r } ||
+            DataContext is ViewModels.HistoryViewModel { IsLoading: true }) return;
+
+        e.Handled = true;
+        var details = new[]
+        {
+            Field("Hist_Time", r.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")),
+            Field("Hist_Type", HistoryModeConverter.Display(r.TestType)),
+            Field("Hist_DlAvg", FormatHelper.FormatRate(r.DownloadMbps)),
+            Field("Hist_UlAvg", FormatHelper.FormatRate(r.UploadMbps)),
+            Field("Hist_WanAvg", FormatHelper.FormatLatency(r.WanLatencyMs)),
+            Field("Hist_LanAvg", FormatHelper.FormatLatency(r.LatencyMs)),
+            Field("Hist_Loss", $"{r.PacketLoss:F1}%"),
+            Field("Hist_TotalAvg", FormatHelper.FormatRate(r.AverageTotalMbps)),
+            Field("Hist_Traffic", FormatHelper.FormatBytes(r.TotalBytes)),
+            Field("Hist_Duration", FormatHelper.FormatDuration(r.DurationSeconds)),
+            Field("Hist_Adapter", r.NetworkAdapterName),
+            Field("Hist_Profile", r.NodeName),
+            Field("Hist_Threads", r.ThreadCount.ToString())
+        };
+        MessageBox.Show(Window.GetWindow(this), string.Join(Environment.NewLine, details),
+            LocalizationService.Get("Mg_RecordDetails"), MessageBoxButton.OK, MessageBoxImage.Information);
+
+        static string Field(string key, string value) => $"{LocalizationService.Get(key)}: {value}";
+    }
+}
+
+/// <summary>Localize known modes only for display; preserve legacy record values and CSV data.</summary>
+public sealed class HistoryModeConverter : IValueConverter
+{
+    internal static string Display(string value)
+    {
+        var mode = TestModeExtensions.FromTestType(value);
+        return mode.ToTestType() == value ? LocalizationService.Get(mode.DisplayNameKey()) : value;
+    }
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is string mode ? Display(mode) : string.Empty;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }

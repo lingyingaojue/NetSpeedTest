@@ -1,164 +1,171 @@
 <UserControl x:Class="NetSpeedTest.Views.WebServerPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid Margin="24">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel MaxWidth="720" HorizontalAlignment="Center">
-
-                <!-- 标题 -->
-                <TextBlock Text="{DynamicResource WebServer_Title}" FontSize="22" FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
-                <TextBlock Text="{DynamicResource WebServer_Desc}" FontSize="13"
-                           Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
-                           TextAlignment="Center" Margin="0,10,0,0" />
-
-                <!-- 开关卡 -->
-                <Border Style="{StaticResource GlassCardStyle}" Margin="0,20,0,0" Padding="20,16">
+    <UserControl.Resources>
+        <Style x:Key="ServiceSection" TargetType="Border" BasedOn="{StaticResource CardStyle}">
+            <Setter Property="Margin" Value="0,0,0,12" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style x:Key="ServiceDetail" TargetType="TextBlock" BasedOn="{StaticResource NstCaption}">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Resources>
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+            <Button DockPanel.Dock="Right" Content="{DynamicResource WebServer_Back}" Command="{Binding CloseCommand}" VerticalAlignment="Center" />
+            <TextBlock Style="{StaticResource NstPageTitle}" Text="{DynamicResource WebServer_Title}" />
+        </DockPanel>
+        <!-- 反馈不随长列表滚出视野，复制网段、端口应用失败时同样可见。 -->
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding CopyResultText}" TextWrapping="Wrap" Margin="0,8,0,0"
+                   AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource AccentBrush}">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource NstCaption}">
+                    <Style.Triggers>
+                        <Trigger Property="Text" Value="">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
+            <StackPanel Margin="0,0,8,0">
+                <Border Style="{StaticResource ServiceSection}">
                     <StackPanel>
-                        <TextBlock Text="{DynamicResource WebServer_Control}" FontSize="15" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <CheckBox Content="{DynamicResource WebServer_Enable}" IsChecked="{Binding Enabled, Mode=TwoWay}"
-                                  Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" Margin="0,14,0,0" />
-                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <TextBlock Text="{DynamicResource WebServer_Status}" FontSize="12"
-                                       Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                            <Ellipse Width="8" Height="8" Margin="10,0,6,0" VerticalAlignment="Center">
-                                <Ellipse.Style>
-                                    <Style TargetType="Ellipse">
-                                        <Setter Property="Fill" Value="{DynamicResource ErrorBrush}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Enabled}" Value="True">
-                                                <Setter Property="Fill" Value="{DynamicResource SuccessBrush}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Ellipse.Style>
-                            </Ellipse>
-                            <TextBlock Text="{Binding StatusText}" FontSize="13"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                        <CheckBox Content="{DynamicResource WebServer_LanEnable}" IsChecked="{Binding AllowLanAccess, Mode=TwoWay}"
-                                  Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" Margin="0,12,0,0" />
-                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <TextBlock Text="端口" FontSize="13"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                            <ComboBox SelectedIndex="{Binding PortModeIndex, Mode=TwoWay}" Width="150" Margin="10,0,0,0">
-                                <ComboBoxItem Content="自动选择空闲端口" />
-                                <ComboBoxItem Content="自定义端口" />
-                            </ComboBox>
-                            <TextBox Text="{Binding CustomPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="80"
-                                     Margin="8,0,0,0" VerticalContentAlignment="Center" />
-                            <Button Content="应用" Width="70" Margin="8,0,0,0"
-                                    Command="{Binding ApplyPortCommand}" />
-                            <TextBlock Text="{Binding CurrentPort, StringFormat=当前端口: {0}}" FontSize="12"
-                                       Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"
-                                       Margin="12,0,0,0" />
-                        </StackPanel>                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <TextBlock Text="{DynamicResource WebServer_LanStatus}" FontSize="12"
-                                       Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                            <Ellipse Width="8" Height="8" Margin="10,0,6,0" VerticalAlignment="Center">
-                                <Ellipse.Style>
-                                    <Style TargetType="Ellipse">
-                                        <Setter Property="Fill" Value="{DynamicResource ErrorBrush}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding AllowLanAccess}" Value="False">
-                                                <Setter Property="Fill" Value="{DynamicResource TextMutedBrush}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding LanReady}" Value="True">
-                                                <Setter Property="Fill" Value="{DynamicResource SuccessBrush}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Ellipse.Style>
-                            </Ellipse>
-                            <TextBlock Text="{Binding LanStatusText}" FontSize="13"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
+                        <TextBlock Text="{DynamicResource Util_ServerStatus}" Style="{StaticResource NstSectionTitle}" />
+                        <TextBlock Text="{DynamicResource WebServer_Desc}" Style="{StaticResource ServiceDetail}" Margin="0,4,0,12" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <CheckBox Content="{DynamicResource WebServer_Enable}" IsChecked="{Binding Enabled, Mode=TwoWay}" FontSize="14" />
+                            <DockPanel Grid.Column="1" Margin="24,0,0,0" VerticalAlignment="Center">
+                                <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Margin="0,0,8,0">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="{DynamicResource TextMutedBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Enabled}" Value="True">
+                                                    <Setter Property="Fill" Value="{DynamicResource SuccessBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <TextBlock Text="{Binding StatusText}" Style="{StaticResource ServiceDetail}" AutomationProperties.LiveSetting="Polite" />
+                            </DockPanel>
+                            <CheckBox Grid.Row="1" Content="{DynamicResource WebServer_LanEnable}" IsChecked="{Binding AllowLanAccess, Mode=TwoWay}"
+                                      FontSize="14" Margin="0,8,0,0" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LanStatusText}" Style="{StaticResource ServiceDetail}"
+                                       Margin="24,8,0,0" AutomationProperties.LiveSetting="Polite" />
+                        </Grid>
                     </StackPanel>
                 </Border>
 
-                <!-- 访问地址卡 -->
-                <Border Style="{StaticResource GlassCardStyle}" Margin="0,12,0,0" Padding="20,16">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource ServiceSection}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <Button Content="{DynamicResource WebServer_Open}" Command="{Binding OpenBrowserCommand}" IsEnabled="{Binding Enabled}" />
+                            <Button Content="{DynamicResource WebServer_Copy}" Command="{Binding CopyUrlCommand}" Margin="8,0,0,0" />
+                        </StackPanel>
                         <StackPanel>
-                            <TextBlock Text="{DynamicResource WebServer_Address}" FontSize="15" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <Border Background="{DynamicResource GlassFillBrush}" CornerRadius="8"
-                                    BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
-                                    Padding="12,8" Margin="0,10,0,0">
-                                <TextBlock Text="{Binding Url, Mode=OneWay}" FontSize="14" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis" />
-                            </Border>
+                            <TextBlock Text="{DynamicResource WebServer_Address}" Style="{StaticResource NstSectionTitle}" />
+                            <TextBlock Text="{Binding Url, Mode=OneWay}" FontFamily="Cascadia Mono, Consolas" FontSize="14" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="12,0,0,0">
-                            <Button Content="{DynamicResource WebServer_Open}" Width="120"
-                                    Command="{Binding OpenBrowserCommand}"
-                                    IsEnabled="{Binding Enabled}" />
-                            <Button Content="{DynamicResource WebServer_Copy}" Width="90" Margin="8,0,0,0"
-                                    Command="{Binding CopyUrlCommand}" />
-                        </StackPanel>
-                    </Grid>
+                    </DockPanel>
                 </Border>
 
-                <!-- 网卡网段映射卡 -->
-                <Border Style="{StaticResource GlassCardStyle}" Margin="0,12,0,0" Padding="20,16">
+                <Border Style="{StaticResource ServiceSection}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,12">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{DynamicResource Util_PortCurrent}" Style="{StaticResource ServiceDetail}" />
+                                <TextBlock Text="{Binding CurrentPort}" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0" />
+                            </StackPanel>
+                            <TextBlock Text="{DynamicResource Util_PortSettings}" Style="{StaticResource NstSectionTitle}" />
+                        </DockPanel>
+                        <WrapPanel>
+                            <ComboBox SelectedIndex="{Binding PortModeIndex, Mode=TwoWay}" MinWidth="220" VerticalAlignment="Center"
+                                      AutomationProperties.Name="{DynamicResource Util_PortSettings}">
+                                <ComboBoxItem Content="{DynamicResource Util_PortAuto}" />
+                                <ComboBoxItem Content="{DynamicResource Util_PortCustom}" />
+                            </ComboBox>
+                            <TextBox Text="{Binding CustomPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="104"
+                                     Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource Util_PortCustom}">
+                                <TextBox.Style>
+                                    <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                        <Setter Property="IsEnabled" Value="False" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PortModeIndex}" Value="1">
+                                                <Setter Property="IsEnabled" Value="True" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBox.Style>
+                            </TextBox>
+                            <Button Content="{DynamicResource Util_Apply}" MinWidth="82" Command="{Binding ApplyPortCommand}"
+                                    Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource ServiceSection}">
                     <StackPanel>
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="{DynamicResource WebServer_CopyLan}" Width="130"
-                                    Command="{Binding CopyLanAddressesCommand}" />
-                            <TextBlock Text="{DynamicResource WebServer_LanAddresses}" FontSize="15" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            <Button DockPanel.Dock="Right" Content="{DynamicResource WebServer_CopyLan}" Command="{Binding CopyLanAddressesCommand}" />
+                            <TextBlock Text="{DynamicResource WebServer_LanAddresses}" Style="{StaticResource NstSectionTitle}" VerticalAlignment="Center" />
                         </DockPanel>
-
-                        <TextBlock Text="{Binding LanStatusText}" FontSize="12"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
-
-                        <ItemsControl ItemsSource="{Binding LanSubnetGroups}" Margin="0,10,0,0">
+                        <TextBlock Text="{DynamicResource WebServer_LanNote}" Style="{StaticResource ServiceDetail}" Margin="0,6,0,0" />
+                        <ItemsControl ItemsSource="{Binding LanSubnetGroups}">
+                            <ItemsControl.Style>
+                                <Style TargetType="ItemsControl">
+                                    <Style.Triggers>
+                                        <Trigger Property="HasItems" Value="False">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ItemsControl">
+                                                        <TextBlock Text="{DynamicResource WebServer_NoBindings}" Margin="0,12,0,0" Style="{StaticResource ServiceDetail}" />
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ItemsControl.Style>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background="{DynamicResource GlassFillBrush}" CornerRadius="8"
-                                            BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
-                                            Padding="12,10" Margin="0,0,0,8">
+                                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,12,0,0">
                                         <StackPanel>
                                             <DockPanel>
-                                                <Button DockPanel.Dock="Right"
-                                                        Content="{DynamicResource WebServer_CopySubnet}"
-                                                        MinWidth="96" Padding="8,2" Margin="8,0,0,0"
+                                                <Button DockPanel.Dock="Right" Content="{DynamicResource WebServer_CopySubnet}"
                                                         Command="{Binding DataContext.CopySubnetAddressesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                        CommandParameter="{Binding}" />
-                                                <TextBlock Text="{Binding Subnet}"
-                                                           FontSize="13" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                                           VerticalAlignment="Center" />
+                                                        CommandParameter="{Binding}" Padding="12,4" Margin="8,0,0,0" />
+                                                <TextBlock Text="{Binding Subnet}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                                             </DockPanel>
-
-                                            <ItemsControl ItemsSource="{Binding Bindings}" Margin="0,8,0,0">
+                                            <ItemsControl ItemsSource="{Binding Bindings}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
-                                                        <Grid Margin="0,3">
+                                                        <Grid Margin="0,12,0,0">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*" />
-                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
-                                                            <StackPanel Grid.Column="0">
-                                                                <TextBlock Text="{Binding AdapterName}" FontSize="12" FontWeight="SemiBold"
-                                                                           Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                                                                <TextBlock Text="{Binding DisplayText}" FontSize="11"
-                                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding AdapterName}" FontSize="13" FontWeight="SemiBold"
+                                                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding AdapterName}" />
+                                                                <TextBlock Text="{Binding DisplayText}" Style="{StaticResource ServiceDetail}" />
                                                             </StackPanel>
-                                                            <TextBlock Grid.Column="1" Text="{Binding Url}" FontSize="12"
-                                                                       Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"
-                                                                       Margin="12,0,0,0" MaxWidth="260" TextTrimming="CharacterEllipsis"
-                                                                       ToolTip="{Binding Url}" />
-                                                            <Button Grid.Column="2" Content="{DynamicResource WebServer_CopyAddress}"
-                                                                    MinWidth="56" Padding="8,2" Margin="8,0,0,0"
+                                                            <TextBlock Grid.Column="1" Text="{Binding Url}" FontFamily="Cascadia Mono, Consolas" FontSize="13"
+                                                                       Foreground="{DynamicResource AccentBrush}" Margin="12,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                            <Button Grid.Column="2" Content="{DynamicResource WebServer_CopyAddress}" Padding="12,4" VerticalAlignment="Center"
                                                                     Command="{Binding DataContext.CopyLanAddressCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                     CommandParameter="{Binding}" />
                                                         </Grid>
@@ -170,50 +177,32 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Text="{DynamicResource WebServer_LanNote}" FontSize="12"
-                                   Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
 
-                <!-- 网页文件卡 -->
-                <Border Style="{StaticResource GlassCardStyle}" Margin="0,12,0,0" Padding="20,16">
+                <Border Style="{StaticResource ServiceSection}">
                     <StackPanel>
-                        <TextBlock Text="{DynamicResource WebServer_FileTitle}" FontSize="15" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="{Binding WwwRootPath, Mode=OneWay}" FontSize="12"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,10,0,0" />
-                        <TextBlock Text="{DynamicResource WebServer_Note}" FontSize="12"
-                                   Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                        <Button Content="{DynamicResource WebServer_OpenFolder}" Width="150" Margin="0,12,0,0"
-                                HorizontalAlignment="Left" Command="{Binding OpenWwwRootCommand}" />
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="{DynamicResource WebServer_OpenFolder}" Command="{Binding OpenWwwRootCommand}" />
+                            <TextBlock Text="{DynamicResource WebServer_FileTitle}" Style="{StaticResource NstSectionTitle}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding WwwRootPath, Mode=OneWay}" TextWrapping="Wrap" FontSize="13" Margin="0,8,0,0" />
+                        <TextBlock Text="{DynamicResource WebServer_Note}" Style="{StaticResource ServiceDetail}" Margin="0,6,0,0" />
                     </StackPanel>
                 </Border>
-
-                <!-- API 卡 -->
-                <Border Style="{StaticResource GlassCardStyle}" Margin="0,12,0,0" Padding="20,16">
-                    <StackPanel>
-                        <TextBlock Text="{DynamicResource WebServer_ApiList}" FontSize="15" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <ItemsControl ItemsSource="{Binding ApiEndpoints}" Margin="0,10,0,0">
+                <Border Style="{StaticResource ServiceSection}" Margin="0">
+                    <Expander Header="{DynamicResource WebServer_ApiList}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="15">
+                        <ItemsControl ItemsSource="{Binding ApiEndpoints}" Margin="0,8,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="12"
-                                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                    <TextBlock Text="{Binding}" FontFamily="Cascadia Mono, Consolas" FontSize="13" FontWeight="Normal"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </StackPanel>
+                    </Expander>
                 </Border>
-
-                <!-- 操作结果 -->
-                <TextBlock Text="{Binding CopyResultText}" FontSize="12"
-                           Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center"
-                           Margin="0,10,0,0" />
-
-                <Button Content="{DynamicResource WebServer_Back}" Width="110" Margin="0,16,0,0"
-                        HorizontalAlignment="Center" Style="{StaticResource AccentButtonStyle}"
-                        Command="{Binding CloseCommand}" />
             </StackPanel>
         </ScrollViewer>
-    </Grid>
+    </DockPanel>
 </UserControl>

@@ -260,27 +260,17 @@ public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
                      })
             {
                 ThemeService.Apply(mode);
-                foreach (var (resourceKey, expectedText) in new[]
-                         {
-                             ("Btn_Download", "下载测速"),
-                             ("Btn_Upload", "上传测速"),
-                             ("Btn_Both", "双向测速"),
-                         })
-                {
-                    var (button, label) = CreateLabelButton(app, "NstHeroButtonStyle", resourceKey);
-                    Realize(button, 150, 64);
-
-                    Assert.Contains(label, FindVisualChildren<TextBlock>(button));
-                    Assert.Equal(expectedText, label.Text);
-                    Assert.True(label.ActualWidth > 0 && label.ActualHeight > 0, "文字应完成真实布局，而不是仅存在于逻辑树");
-                    Assert.Equal(150, button.ActualWidth, 3);
-                    Assert.Equal(64, button.ActualHeight, 3);
-                    Assert.Equal(green, ColorOf(button.Background));
-                    Assert.Equal(foreground, ColorOf(button.Foreground));
-                    Assert.Equal(foreground, ColorOf(label.Foreground));
-                    Assert.Equal(16, label.FontSize);
-                    Assert.Equal(FontWeights.SemiBold, label.FontWeight);
-                }
+                var (button, label) = CreateLabelButton(app, "NstHeroButtonStyle", "Start");
+                Realize(button, 180, 48);
+                Assert.Contains(label, FindVisualChildren<TextBlock>(button));
+                Assert.Equal("开始", label.Text);
+                Assert.True(label.ActualWidth > 0 && label.ActualHeight > 0);
+                Assert.True(button.ActualWidth >= 168 && button.ActualHeight >= 48);
+                Assert.Equal(green, ColorOf(button.Background));
+                Assert.Equal(foreground, ColorOf(button.Foreground));
+                Assert.Equal(foreground, ColorOf(label.Foreground));
+                Assert.Equal(16, label.FontSize);
+                Assert.Equal(FontWeights.SemiBold, label.FontWeight);
             }
         });
     }
@@ -300,21 +290,25 @@ public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
             {
                 ThemeService.Apply(mode);
 
-                // 与 MainWindow 选中“测速”项一致：本地 Foreground 动态资源 AccentBrush + SemiBold。
-                var (speedButton, speedLabel) = CreateLabelButton(app, "NstSidebarButtonStyle", "Nav_SpeedTest",
-                    useAccentBrush: true, semiBold: true);
+                var (speedButton, speedLabel) = CreateLabelButton(app, "NstSidebarButtonStyle", "Nav_SpeedTest");
+                speedButton.Tag = true;
                 Realize(speedButton, 190, 42);
                 Assert.Contains(speedLabel, FindVisualChildren<TextBlock>(speedButton));
                 Assert.Equal("测速", speedLabel.Text);
                 Assert.Equal(accent, ColorOf(speedButton.Foreground));
                 Assert.Equal(accent, ColorOf(speedLabel.Foreground));
                 Assert.Equal(FontWeights.SemiBold, speedLabel.FontWeight);
+                Assert.Equal(ColorOf((Brush)app.TryFindResource("AccentSoftBrush")), ColorOf(speedButton.Background));
+                speedButton.Tag = false;
+                FlushLayout(speedButton);
+                Assert.Equal(primary, ColorOf(speedLabel.Foreground));
 
                 // 其余 7 项不写局部 Foreground/FontWeight，由 NstSidebarButtonStyle 的 TextPrimaryBrush 驱动文字。
                 foreach (var (resourceKey, expectedText) in new[]
                          {
                              ("Nav_History", "历史记录"), ("Nav_Profiles", "配置管理"), ("Nav_Settings", "设置"),
-                             ("Nav_WebServer", "Web服务器（测试版）"), ("Nav_More", "更多功能"),
+                              ("Nav_WebServer", "Web 服务"), ("Nav_More", "网络工具箱"),
+                              ("Nav_Licenses", "开源许可"),
                              ("Nav_Eula", "用户协议"), ("Nav_About", "关于"),
                          })
                 {
@@ -378,21 +372,21 @@ public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
     }
 
     [Fact]
-    public void Legacy_implicit_TextBlock_style_is_still_active_and_still_hijacks_bare_string_ui_button_content()
+    public void Text_inherits_button_foreground_for_both_string_and_explicit_content()
     {
         _wpf.Run(() =>
         {
             var app = _wpf.Application;
             using var language = new PreviewLanguageScope(app);
 
-            // 旧的全局 NST 隐式 TextBlock 样式仍在且仍是最后合并的 Styles.xaml 自己的那个实例，没有为修复 F1 删除/放宽它。
+            // 保留全局字体，但不允许全局文本前景盖住控件状态色。
             var stylesDictionary = app.Resources.MergedDictionaries.Last(dictionary =>
                 dictionary.Source?.OriginalString.Contains("/Resources/Styles.xaml", StringComparison.OrdinalIgnoreCase) == true);
             var nstImplicit = Assert.IsType<Style>(stylesDictionary[typeof(TextBlock)]);
             var appImplicit = Assert.IsType<Style>(app.TryFindResource(typeof(TextBlock)));
             Assert.Same(nstImplicit, appImplicit);
             Assert.Equal(typeof(TextBlock), nstImplicit.TargetType);
-            Assert.Contains(nstImplicit.Setters.OfType<Setter>(), setter => setter.Property == TextBlock.ForegroundProperty);
+            Assert.DoesNotContain(nstImplicit.Setters.OfType<Setter>(), setter => setter.Property == TextBlock.ForegroundProperty);
             Assert.Contains(nstImplicit.Setters.OfType<Setter>(), setter => setter.Property == TextBlock.FontFamilyProperty);
 
             foreach (var (mode, primary) in new[]
@@ -404,21 +398,18 @@ public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
                 ThemeService.Apply(mode);
                 var style = Assert.IsType<Style>(app.TryFindResource("NstHeroButtonStyle"));
 
-                // 阴性对照：仍用字符串 Content 的 ui:Button 生成的原生 TextBlock 依旧被 NST 隐式样式写成主文字色。
-                // 这既证明旧样式没有退化，也证明本测试真的在看模板生成文字子级的实际 Foreground。
                 var bare = new WpfButton { Style = style, Content = "下载测速" };
-                Realize(bare, 150, 64);
+                Realize(bare, 180, 48);
                 var generated = Assert.Single(FindVisualChildren<TextBlock>(bare));
                 Assert.Equal(primary, ColorOf((Brush)app.TryFindResource("TextPrimaryBrush")));
-                Assert.Equal(primary, ColorOf(generated.Foreground));
-                Assert.NotEqual(Colors.White, ColorOf(generated.Foreground));
+                Assert.Equal(Colors.White, ColorOf(generated.Foreground));
 
                 // 阳性：MainWindow 现在使用的显式 TextBlock + 本地 Foreground 绑定不再被上述隐式样式劫持。
                 var (button, label) = CreateLabelButton(app, "NstHeroButtonStyle", "Btn_Download");
-                Realize(button, 150, 64);
+                Realize(button, 180, 48);
                 Assert.Contains(label, FindVisualChildren<TextBlock>(button));
                 Assert.Equal(Colors.White, ColorOf(label.Foreground));
-                Assert.NotEqual(ColorOf(generated.Foreground), ColorOf(label.Foreground));
+                Assert.Equal(ColorOf(generated.Foreground), ColorOf(label.Foreground));
             }
         });
     }
@@ -594,8 +585,12 @@ public partial class ThemeIntegrationTests : IClassFixture<WpfThemeStaFixture>
 
         // NST Styles.xaml 中每个键（隐式样式按类型键）仍优先解析回 NST 自己的对象。
         var nstKeys = nstStyles.Keys.Cast<object>().ToList();
-        // 源代码共 24 个样式键：15 个隐式样式（按类型为键）+ 9 个显式 x:Key；少一个都说明旧样式被误删或未加载。
-        Assert.Equal(24, nstKeys.Count);
+        foreach (var (key, size) in new[] { ("NstPageTitle", 26d), ("NstSectionTitle", 16d), ("NstCaption", 12d) })
+        {
+            var title = new TextBlock { Style = Assert.IsType<Style>(app.TryFindResource(key)) };
+            Assert.Equal(size, title.FontSize);
+            Assert.True(ContrastRatio(ColorOf(title.Foreground), expected.NstBackground) >= 4.5, key);
+        }
         foreach (var key in nstKeys)
         {
             Assert.Same(nstStyles[key], app.TryFindResource(key));

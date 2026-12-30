@@ -1,0 +1,24 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="Dlg_Quality">Network quality and usage</sys:String>
+    <sys:String x:Key="Dlg_Adapters">Results by adapter</sys:String>
+    <sys:String x:Key="Dlg_ResultCopied">Results copied</sys:String>
+    <sys:String x:Key="Dlg_CopyFailed">Copy failed. Try again.</sys:String>
+    <sys:String x:Key="Dlg_ExportFailed">Export failed: {0}</sys:String>
+    <sys:String x:Key="Dlg_Agreement">User Agreement and Notices</sys:String>
+    <sys:String x:Key="Dlg_ReadAgreement">Read and accept the agreement below to use this software.</sys:String>
+    <sys:String x:Key="Dlg_Accepted">Accepted</sys:String>
+    <sys:String x:Key="Dlg_Revoke">Revoke consent and exit</sys:String>
+    <sys:String x:Key="Dlg_ConfirmRevoke">Revoking consent closes the app. You will need to accept the agreement again the next time you open it. Revoke consent?</sys:String>
+    <sys:String x:Key="Dlg_Agree">Agree</sys:String>
+    <sys:String x:Key="Dlg_Disagree">Disagree</sys:String>
+    <sys:String x:Key="Dlg_MitTerms">MIT License — General terms</sys:String>
+    <sys:String x:Key="Dlg_Advertisement">Sponsor advertisement</sys:String>
+    <sys:String x:Key="Dlg_NoSponsor">None</sys:String>
+    <sys:String x:Key="Dlg_Checking">Checking for updates…</sys:String>
+    <sys:String x:Key="Dlg_Current">You're up to date</sys:String>
+    <sys:String x:Key="Dlg_NewVersion">New version available: {0}</sys:String>
+    <sys:String x:Key="Dlg_NotConfigured">No update source configured</sys:String>
+    <sys:String x:Key="Dlg_CheckFailed">Unable to check for updates</sys:String>
+</ResourceDictionary>

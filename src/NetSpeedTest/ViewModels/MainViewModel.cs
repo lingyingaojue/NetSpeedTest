@@ -10,6 +10,8 @@ using NetSpeedTest.Services.Contracts;
 using NetSpeedTest.Helpers;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -37,10 +39,11 @@ public partial class MainViewModel : ObservableObject, IAppHost
     private bool _pendingAdapterRefresh;
     private bool _suppressDefaultUrlSelection;
     private bool _adapterSelectionInitialized;
-    /// <summary>已受理但尚未进入运行态的测速启动请求（位于准备阶段）。</summary>
-    private bool _pendingTestStart;
-    /// <summary>准备阶段收到的取消请求，进入运行态时立即生效。</summary>
-    private bool _cancelPending;
+    private bool _profilesInitialized;
+    private SelectionObserver<AdapterSelectionItem>? _adapterObserver;
+    private SelectionObserver<UrlSelectionItem>? _urlObserver;
+    // 只有准备阶段持有此令牌；运行中仍由 _cts / IsTesting 驱动，Web 状态语义不变。
+    private CancellationTokenSource? _preparation;
     /// <summary>
     /// 本次测速由 Web API 发起时为 true：结束时不再弹出模态结果窗口。
     /// 模态窗口会占住 UI 线程直到用户关闭，导致 IsTesting 长期为 true、
@@ -101,6 +104,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
     private bool _showTotalMetrics = true;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartSelectedTestCommand))]
     private object? _currentPage;
 
     [RelayCommand]
@@ -111,6 +115,36 @@ public partial class MainViewModel : ObservableObject, IAppHost
     }
 
     // ==================== 可绑定属性 ====================
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProfileError))]
+    [NotifyCanExecuteChangedFor(nameof(StartSelectedTestCommand))]
+    private TestMode _selectedMode = TestMode.Download;
+
+    public bool IsBusy => IsTestStartPending || IsTesting;
+
+    public int SelectedAdapterCount => AdapterSelectionItems.Count(item => item.IsSelected);
+
+    public string? AdapterError => !_adapterSelectionInitialized || SelectedAdapterCount > 0 ? null
+        : LocalizationService.Get(AdapterSelectionItems.Count == 0 ? "Launch_NoAdapters" : "Launch_SelectAdapter");
+
+    public string? ProfileError
+    {
+        get
+        {
+            if (!_profilesInitialized) return null;
+            if (SelectedProfile == null) return LocalizationService.Get("Launch_SelectProfile");
+            var hasDownload = UrlSelectionItems.Any(item => item.IsSelected);
+            var hasUpload = SelectedProfile.UploadUrls.Count > 0;
+            return SelectedMode switch
+            {
+                TestMode.Download when !hasDownload => LocalizationService.Get("Launch_NoDownload"),
+                TestMode.Upload when !hasUpload => LocalizationService.Get("Launch_NoUpload"),
+                TestMode.Full when !hasDownload && !hasUpload => LocalizationService.Get("Launch_NoUrls"),
+                _ => null // 双向模式只有一侧地址时仍可按另一侧测速。
+            };
+        }
+    }
 
     [ObservableProperty]
     private ObservableCollection<NetworkAdapterInfo> _adapters = new();
@@ -130,7 +164,8 @@ public partial class MainViewModel : ObservableObject, IAppHost
     /// 当前图表显示的网卡曲线
     /// </summary>
     [ObservableProperty]
-    private string _selectedChartAdapter = "合计";
+    private string _selectedChartAdapter = AllAdaptersLabel;
+    private static string AllAdaptersLabel => LocalizationService.Get("Launch_AllAdapters");
 
     /// <summary>
     /// 全部网卡实时速率
@@ -166,13 +201,31 @@ public partial class MainViewModel : ObservableObject, IAppHost
     /// 是否正在测速
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBusy))]
+    [NotifyCanExecuteChangedFor(nameof(StartSelectedTestCommand))]
     private bool _isTesting;
 
     /// <summary>
     /// 状态文字
     /// </summary>
     [ObservableProperty]
-    private string _statusText = "就绪";
+    private string _statusText = LocalizationService.Get("Launch_Ready");
+    private string _statusKey = "Launch_Ready";
+    private object[] _statusArgs = [];
+
+    private void SetStatus(string key, params object[] args)
+    {
+        _statusKey = key;
+        _statusArgs = args;
+        RefreshStatusText();
+    }
+
+    private void RefreshStatusText()
+    {
+        var text = LocalizationService.Get(_statusKey);
+        StatusText = _statusArgs.Length == 0 ? text : string.Format(text,
+            _statusArgs.Select(arg => arg is TestMode mode ? LocalizationService.Get(mode.DisplayNameKey()) : arg).ToArray());
+    }
 
     [ObservableProperty]
     private double? _downloadMbps;
@@ -322,22 +375,88 @@ public partial class MainViewModel : ObservableObject, IAppHost
 
     // ==================== 回调方法 ====================
 
+    partial void OnAdapterSelectionItemsChanged(ObservableCollection<AdapterSelectionItem> value)
+    {
+        _adapterSelectionInitialized = true;
+        (_adapterObserver ??= new(NotifyAdapterSelection)).Bind(value);
+    }
+
+    private void NotifyAdapterSelection()
+    {
+        OnPropertyChanged(nameof(SelectedAdapterCount));
+        OnPropertyChanged(nameof(AdapterError));
+        StartSelectedTestCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnUrlSelectionItemsChanged(ObservableCollection<UrlSelectionItem> value)
+    {
+        _profilesInitialized = true;
+        (_urlObserver ??= new(NotifyProfileValidation)).Bind(value);
+    }
+
+    private void NotifyProfileValidation()
+    {
+        OnPropertyChanged(nameof(ProfileError));
+        StartSelectedTestCommand.NotifyCanExecuteChanged();
+    }
+
+    // ObservableCollection 不转发项目的属性变化。保留已订阅项目的快照，以便 Clear/Reset 时也能解除旧订阅。
+    private sealed class SelectionObserver<T>(Action changed) where T : INotifyPropertyChanged
+    {
+        private ObservableCollection<T>? _items;
+        private T[] _subscribed = [];
+
+        public void Bind(ObservableCollection<T> items)
+        {
+            if (_items != null) _items.CollectionChanged -= OnCollectionChanged;
+            _items = items;
+            _items.CollectionChanged += OnCollectionChanged;
+            SubscribeItems();
+        }
+
+        private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => SubscribeItems();
+
+        private void SubscribeItems()
+        {
+            foreach (var item in _subscribed) item.PropertyChanged -= OnSelectionChanged;
+            _subscribed = _items!.ToArray();
+            foreach (var item in _subscribed) item.PropertyChanged += OnSelectionChanged;
+            changed();
+        }
+
+        private void OnSelectionChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(AdapterSelectionItem.IsSelected)) changed();
+        }
+    }
+
+    private void OnLanguageChanged()
+    {
+        RefreshStatusText();
+        NotifyAdapterSelection();
+        NotifyProfileValidation();
+        foreach (var item in AdapterSelectionItems) item.RefreshLanguage();
+        foreach (var item in AllAdapterRates) item.RefreshLanguage();
+        if (ChartAdapterOptions.Count == 0) return;
+        var selected = SelectedChartAdapter;
+        var wasTotal = selected == ChartAdapterOptions[0];
+        ChartAdapterOptions[0] = AllAdaptersLabel;
+        SelectedChartAdapter = wasTotal ? AllAdaptersLabel : selected;
+    }
+
     partial void OnSelectedProfileChanged(SpeedTestProfile? value)
     {
-        UpdateUrlSelectionItems();
-        if (_suppressDefaultUrlSelection) return;
-
-        // 默认全选
-        foreach (var item in UrlSelectionItems)
-            item.IsSelected = true;
+        if (!_suppressDefaultUrlSelection) UpdateUrlSelectionItems();
     }
 
     partial void OnSelectedChartAdapterChanged(string value)
     {
         if (DownloadChartSeries.Count == 0 || UploadChartSeries.Count == 0) return;
 
-        var dlPoints = value == "合计" ? DownloadRatePoints : (_downloadPointsByNic.TryGetValue(value, out var p) ? p : DownloadRatePoints);
-        var ulPoints = value == "合计" ? UploadRatePoints : (_uploadPointsByNic.TryGetValue(value, out var up) ? up : UploadRatePoints);
+        // 组合框重新绑定时会暂时清空 SelectedItem，不能把 null 传给字典。
+        var total = string.IsNullOrEmpty(value) || value == AllAdaptersLabel;
+        var dlPoints = !total && _downloadPointsByNic.TryGetValue(value, out var p) ? p : DownloadRatePoints;
+        var ulPoints = !total && _uploadPointsByNic.TryGetValue(value, out var up) ? up : UploadRatePoints;
 
         DownloadChartSeries[0].Values = dlPoints;
         UploadChartSeries[0].Values = ulPoints;
@@ -367,6 +486,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         _profileService.ProfilesChanged += OnProfilesChanged;
         _networkMonitorService.NetworkChanged += OnNetworkChanged;
         _options.AdapterFilterChanged += OnAdapterFilterChanged;
+        LocalizationService.LanguageChanged += OnLanguageChanged;
 
         DownloadChartSeries.Add(new LineSeries<ObservablePoint>
         {
@@ -388,11 +508,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
             LineSmoothness = 0.3
         });
 
-        Application.Current.Dispatcher.InvokeAsync(async () =>
-        {
-            try { await LoadInitialDataAsync(); }
-            catch (Exception ex) { StatusText = $"初始化失败: {ex.Message}"; }
-        });
+        Application.Current.Dispatcher.InvokeAsync(LoadInitialDataAsync);
     }
 
     // ==================== 初始化 ====================
@@ -402,19 +518,13 @@ public partial class MainViewModel : ObservableObject, IAppHost
         try
         {
             await RefreshAdaptersAsync();
-
-
-
-
-
             RefreshProfiles();
             await RefreshHistoryAsync();
-
-            StatusText = "就绪";
+            if (!IsBusy && _adapterSelectionInitialized) SetStatus("Launch_Ready");
         }
         catch (Exception ex)
         {
-            StatusText = $"初始化失败: {ex.Message}";
+            SetStatus("Launch_InitFailed", ex.Message);
         }
     }
 
@@ -423,7 +533,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
     /// </summary>
     public async Task RefreshAdaptersAsync(bool userInitiated = false)
     {
-        if (IsTesting)
+        if (IsBusy)
         {
             _pendingAdapterRefresh = true;
             return;
@@ -440,7 +550,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
                 return _networkInfoService.GetAdapters(_options.IncludeVirtualAdapters);
             });
 
-            if (IsTesting)
+            if (IsBusy)
             {
                 _pendingAdapterRefresh = true;
                 return;
@@ -454,7 +564,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         catch (Exception ex)
         {
             Logger.Log($"[NIC] refresh failed: {ex.Message}");
-            if (userInitiated) StatusText = $"刷新网卡失败: {ex.Message}";
+            if (userInitiated || !_adapterSelectionInitialized) SetStatus("Launch_RefreshFailed", ex.Message);
         }
         finally
         {
@@ -489,15 +599,13 @@ public partial class MainViewModel : ObservableObject, IAppHost
         Adapters = new ObservableCollection<NetworkAdapterInfo>(adapters);
         AdapterSelectionItems = new ObservableCollection<AdapterSelectionItem>(
             adapters.Select(a => new AdapterSelectionItem { Adapter = a, IsSelected = selectedIds.Contains(a.Id) }));
-        _adapterSelectionInitialized = true;
-
         if (!IsTesting)
         {
             var previousChart = SelectedChartAdapter;
             ChartAdapterOptions.Clear();
-            ChartAdapterOptions.Add("合计");
+            ChartAdapterOptions.Add(AllAdaptersLabel);
             foreach (var a in adapters) ChartAdapterOptions.Add(a.Name ?? "");
-            SelectedChartAdapter = ChartAdapterOptions.Contains(previousChart) ? previousChart : "合计";
+            SelectedChartAdapter = ChartAdapterOptions.Contains(previousChart) ? previousChart : AllAdaptersLabel;
 
             var currentNames = adapters.Select(a => a.Name ?? "").ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var key in _downloadPointsByNic.Keys.Where(k => !currentNames.Contains(k)).ToList())
@@ -515,11 +623,11 @@ public partial class MainViewModel : ObservableObject, IAppHost
         }
 
         if (adapters.Count == 0)
-            StatusText = "未检测到可用网卡";
+            SetStatus("Launch_NoAdapters");
         else if (userInitiated)
-            StatusText = $"网卡列表已刷新 · {adapters.Count} 张可用";
+            SetStatus("Launch_Refreshed", adapters.Count);
         else if (autoSwitched)
-            StatusText = "检测到网卡变化，已自动切换到可用网卡";
+            SetStatus("Launch_Switched");
     }
 
     [RelayCommand]
@@ -548,30 +656,44 @@ public partial class MainViewModel : ObservableObject, IAppHost
 
     // ==================== 命令 ====================
 
+    internal IAsyncRelayCommand GetStartCommand(TestMode mode) => mode switch
+    {
+        TestMode.Upload => StartUploadTestCommand,
+        TestMode.Full => StartFullTestCommand,
+        _ => StartDownloadTestCommand
+    };
+
+    private bool CanStartSelectedTest() => CurrentPage == null && !IsBusy && _profilesInitialized &&
+        _adapterSelectionInitialized && ProfileError == null && AdapterError == null;
+
+    [RelayCommand(CanExecute = nameof(CanStartSelectedTest))]
+    private Task StartSelectedTestAsync()
+    {
+        var command = GetStartCommand(SelectedMode);
+        return CanStartSelectedTest() && command.CanExecute(null) ? command.ExecuteAsync(null) : Task.CompletedTask;
+    }
+
     [RelayCommand]
     private async Task StartDownloadTestAsync()
     {
-        if (IsTesting) return;
+        if (IsBusy) return;
         if (System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return;
 
         var selectedUrls = UrlSelectionItems.Where(i => i.IsSelected).Select(i => i.Url).ToList();
         if (selectedUrls.Count == 0)
         {
-            StatusText = "请至少选择一个下载地址";
+            SetStatus("Launch_NoDownload");
             return;
         }
 
         var selectedAdapters = GetSelectedAdapters();
         if (selectedAdapters.Count == 0)
         {
-            StatusText = "请至少选择一张网卡";
+            SetStatus("Launch_SelectAdapter");
             return;
         }
 
-        _startUrlCount = selectedUrls.Count;
-        if (!await PrepareWithCancelTrackingAsync(selectedUrls)) return;
-        StartTestCommon(selectedUrls.Count, TestMode.Download);
-        _pendingTestStart = false;
+        if (!await PrepareAndStartAsync(selectedUrls, TestMode.Download)) return;
         try
         {
             var svc = _speedTestFactory.Create();
@@ -615,25 +737,23 @@ public partial class MainViewModel : ObservableObject, IAppHost
                 FinishMultiNicTest(results);
             }
         }
-        catch (OperationCanceledException) { StatusText = "已取消"; FinishTestCancelled(); }
-        catch (Exception ex) { Logger.Log($"测速失败: {ex}"); StatusText = $"测速失败: {ex.Message}"; }
+        catch (OperationCanceledException) { FinishTestCancelled(); }
+        catch (Exception ex) { Logger.Log($"测速失败: {ex}"); SetStatus("Launch_Failed", ex.Message); }
         finally { CleanupTest(); }
     }
 
     [RelayCommand]
     private async Task StartUploadTestAsync()
     {
-        if (IsTesting) return;
+        if (IsBusy) return;
         if (System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return;
 
         var selectedUrls = SelectedProfile?.UploadUrls ?? new();
-        if (selectedUrls.Count == 0) { StatusText = "无上传地址，请在配置管理中添加上传 URL"; return; }
+        if (selectedUrls.Count == 0) { SetStatus("Launch_NoUpload"); return; }
         var selectedAdapters = GetSelectedAdapters();
-        if (selectedAdapters.Count == 0) { StatusText = "请至少选择一张网卡"; return; }
+        if (selectedAdapters.Count == 0) { SetStatus("Launch_SelectAdapter"); return; }
 
-        if (!await PrepareWithCancelTrackingAsync(selectedUrls)) return;
-        StartTestCommon(selectedUrls.Count, TestMode.Upload);
-        _pendingTestStart = false;
+        if (!await PrepareAndStartAsync(selectedUrls, TestMode.Upload)) return;
         try
         {
             var svc = _speedTestFactory.Create();
@@ -675,34 +795,31 @@ public partial class MainViewModel : ObservableObject, IAppHost
                 FinishMultiNicTest(results);
             }
         }
-        catch (OperationCanceledException) { StatusText = "已取消"; FinishTestCancelled(); }
-        catch (Exception ex) { Logger.Log($"测速失败: {ex}"); StatusText = $"测速失败: {ex.Message}"; }
+        catch (OperationCanceledException) { FinishTestCancelled(); }
+        catch (Exception ex) { Logger.Log($"测速失败: {ex}"); SetStatus("Launch_Failed", ex.Message); }
         finally { CleanupTest(); }
     }
 
     [RelayCommand]
     private async Task StartFullTestAsync()
     {
-        if (IsTesting) return;
+        if (IsBusy) return;
         if (System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return;
         var dlUrls = UrlSelectionItems.Where(i => i.IsSelected).Select(i => i.Url).ToList();
         var ulUrls = SelectedProfile?.UploadUrls ?? new();
-        if (dlUrls.Count == 0 && ulUrls.Count == 0) { StatusText = "无可用测速地址"; return; }
+        if (dlUrls.Count == 0 && ulUrls.Count == 0) { SetStatus("Launch_NoUrls"); return; }
         var selectedAdapters = GetSelectedAdapters();
-        if (selectedAdapters.Count == 0) { StatusText = "请至少选择一张网卡"; return; }
+        if (selectedAdapters.Count == 0) { SetStatus("Launch_SelectAdapter"); return; }
 
         var effectiveMode = dlUrls.Count > 0 && ulUrls.Count > 0
             ? TestMode.Full
             : dlUrls.Count > 0 ? TestMode.Download : TestMode.Upload;
-        if (!await PrepareWithCancelTrackingAsync(dlUrls.Concat(ulUrls).Distinct().ToList())) return;
-        StartTestCommon(dlUrls.Count + ulUrls.Count, effectiveMode);
-        _pendingTestStart = false;
+        if (!await PrepareAndStartAsync(dlUrls.Concat(ulUrls).Distinct().ToList(), effectiveMode,
+                dlUrls.Count + ulUrls.Count)) return;
         try
         {
             var svc = _speedTestFactory.Create();
             var gw = _networkInfoService.FindPingableGateway(selectedAdapters);
-            (Application.Current.MainWindow as Views.MainWindow)?.SetChartFocus(null);
-
             if (effectiveMode == TestMode.Upload)
             {
                 if (selectedAdapters.Count == 1)
@@ -795,89 +912,98 @@ public partial class MainViewModel : ObservableObject, IAppHost
                 FinishMultiNicTest(results);
             }
         }
-        catch (OperationCanceledException) { StatusText = "已取消"; FinishTestCancelled(); }
-        catch (Exception ex) { Logger.Log($"测速失败: {ex}"); StatusText = $"测速失败: {ex.Message}"; }
+        catch (OperationCanceledException) { FinishTestCancelled(); }
+        catch (Exception ex) { Logger.Log($"测速失败: {ex}"); SetStatus("Launch_Failed", ex.Message); }
         finally { CleanupTest(); }
     }
 
 
     // ==================== 共用辅助 ====================
 
+    private Task<bool> PrepareAndStartAsync(List<string> urls, TestMode mode, int? urlCount = null) =>
+        PrepareAndStartAsync(urlCount ?? urls.Count, mode, token => ShowPreparingDialogAsync(urls, token));
+
     /// <summary>
-    /// 显示准备对话框并跟踪“已受理但尚未进入运行态”的状态，
-    /// 使准备阶段收到的停止请求不会被丢弃。
+    /// 准备与启动在同一个忙碌区间内：准备被取消时绝不短暂进入运行态，
+    /// 也不产生一条没有实际测速的取消记录。
     /// </summary>
-    private async Task<bool> PrepareWithCancelTrackingAsync(List<string> urls)
+    internal async Task<bool> PrepareAndStartAsync(int urlCount, TestMode mode, Func<CancellationToken, Task> prepare)
     {
-        _pendingTestStart = true;
-        _cancelPending = false;
+        if (IsBusy) return false;
+        using var request = new CancellationTokenSource();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        _preparation = request;
         try
         {
-            var ok = await ShowPreparingDialogAsync(urls);
-            if (!ok) _pendingTestStart = false;
-            return ok;
+            NotifyPreparationChanged();
+            SetStatus("Launch_Preparing");
+            await prepare(timeout.Token);
+            // 服务的最后一帧进度可能晚于取消请求，必须以令牌而非进度百分比为准。
+            timeout.Token.ThrowIfCancellationRequested();
+            StartTestCommon(urlCount, mode);
+            return true;
         }
-        catch
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
-            _pendingTestStart = false;
-            throw;
+            SetStatus(request.IsCancellationRequested ? "Launch_Cancelled" : "Launch_TimedOut");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Logger.Log($"Test preparation failed: {ex}");
+            SetStatus("Launch_StartFailed", ex.Message);
+            if (IsTesting) CleanupTest();
+            return false;
+        }
+        finally
+        {
+            _preparation = null;
+            NotifyPreparationChanged();
+            if (!IsTesting)
+            {
+                ClearApiInitiatedTest();
+                ApplyPendingAdapterRefresh();
+            }
         }
     }
 
-    private async Task<bool> ShowPreparingDialogAsync(List<string> urls)
+    private void NotifyPreparationChanged()
+    {
+        OnPropertyChanged(nameof(IsBusy));
+        StartSelectedTestCommand.NotifyCanExecuteChanged();
+    }
+
+    private async Task ShowPreparingDialogAsync(List<string> urls, CancellationToken token)
     {
         var dlg = new Views.PreparingWindow { Owner = Application.Current.MainWindow };
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        var disp = Application.Current.Dispatcher;
-        bool completed = false;
-
-        var prepTask = Task.Run(async () =>
+        void CancelOnClose(object? sender, EventArgs args) => _preparation?.Cancel();
+        dlg.Closed += CancelOnClose;
+        try
         {
-            var svc = _speedTestFactory.Create();
-            try
-            {
-                await svc.PrepareUrlsAsync(urls, cts.Token, (p, s) =>
-                    { _ = disp.InvokeAsync(() => dlg.UpdateProgress(p, s)); });
-                completed = true;
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) { Logger.Log($"Prepare failed: {ex.Message}"); }
-        });
-
-        dlg.Show();
-        while (dlg.IsVisible && !prepTask.IsCompleted)
-            await Task.Delay(50);
-
-        if (prepTask.IsCompleted)
-            await Task.Delay(300);
-        try { dlg.Close(); } catch { }
-
-        bool userClosed = !prepTask.IsCompleted;
-        try { cts.Cancel(); } catch { }
-        await prepTask;
-        return completed && !userClosed;
+            dlg.Show();
+            IProgress<int> progress = new Progress<int>(dlg.UpdateProgress);
+            await Task.Run(() => _speedTestFactory.Create().PrepareUrlsAsync(urls, token,
+                (percent, _) => progress.Report(percent)), token);
+        }
+        finally
+        {
+            dlg.Closed -= CancelOnClose;
+            if (dlg.IsVisible) dlg.Close();
+        }
     }
 
     private void StartTestCommon(int urlCount, TestMode mode)
     {
-        try
-        {
-            IsTesting = true;
+        _cts = new CancellationTokenSource();
+        IsTesting = true;
+        _startUrlCount = urlCount;
         _currentTestMode = mode;
         ShowDownloadMetrics = mode is TestMode.Download or TestMode.Full;
         ShowUploadMetrics = mode is TestMode.Upload or TestMode.Full;
         ShowTotalMetrics = mode == TestMode.Full;
         (Application.Current.MainWindow as Views.MainWindow)?.SetChartFocus(mode);
-        StatusText = $"{urlCount} 个 URL · {mode.ToTestType()}测速中...";
-        _cts = new CancellationTokenSource();
-
-        // 准备阶段收到过停止请求：立即取消，避免“停止无效、测速照跑”。
-        if (_cancelPending)
-        {
-            _cancelPending = false;
-            StatusText = "已取消";
-            _cts.Cancel();
-        }
+        SetStatus("Launch_Running", urlCount, mode);
         ActiveThreadCount = 0;
         ElapsedSeconds = null;
         _elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.2) };
@@ -929,7 +1055,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         _downloadPointsByNic.Clear();
         _uploadPointsByNic.Clear();
         ChartAdapterOptions.Clear();
-        ChartAdapterOptions.Add("合计");
+        ChartAdapterOptions.Add(AllAdaptersLabel);
 
         _nicQuality.Clear();
         AllAdapterRates.Clear();
@@ -939,17 +1065,9 @@ public partial class MainViewModel : ObservableObject, IAppHost
             ChartAdapterOptions.Add(a.Name);
             _downloadPointsByNic[a.Name] = new ObservableCollection<ObservablePoint>();
             _uploadPointsByNic[a.Name] = new ObservableCollection<ObservablePoint>();
-            AllAdapterRates.Add(new AdapterRateItem { AdapterId = a.Id, Name = a.Name, IpAddress = a.IPAddress, IsVirtual = a.IsVirtual, StatusText = "测速中..." });
+            AllAdapterRates.Add(new AdapterRateItem { AdapterId = a.Id, Name = a.Name, IpAddress = a.IPAddress, IsVirtual = a.IsVirtual, StatusText = LocalizationService.Get("Launch_Testing") });
         }
-        SelectedChartAdapter = "合计";
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"StartTestCommon failed: {ex.Message}");
-            IsTesting = false;
-            try { _cts?.Cancel(); } catch { }
-            StatusText = "启动测速失败";
-        }
+        SelectedChartAdapter = AllAdaptersLabel;
     }
 
     private void FinishTestCancelled()
@@ -972,7 +1090,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         // BUG-D10：取消结果手工构造时只带 TotalBytes，需补填分方向字节与峰值，否则落库历史三列为 0。
         ApplyCancelledTrafficCounters(result, _lastDownloadBytes, _lastUploadBytes, _peakDownloadMbps, _peakUploadMbps);
         FinishTest(result, showDialog: true);
-        StatusText = "已取消";
+        SetStatus("Launch_Cancelled");
     }
 
     /// <summary>
@@ -1030,17 +1148,9 @@ public partial class MainViewModel : ObservableObject, IAppHost
 
         var ok = result.UrlDetails.Count(d => !d.IsFailed);
         var fail = result.UrlDetails.Count(d => d.IsFailed);
-        StatusText = _currentTestMode switch
-        {
-            // 上传与下载共用同一套结果语义：都要能看出失败/超时的 URL 数，
-            // 否则服务器全部拒收时仍显示“测速完成”，等同于假成功。
-            TestMode.Download => $"测速完成 · {ok}/{_startUrlCount} 成功{(fail > 0 ? $" · {fail} 失败/超时" : "")}",
-            TestMode.Upload => $"测速完成 · {ok}/{_startUrlCount} 成功{(fail > 0 ? $" · {fail} 失败/超时" : "")}",
-            TestMode.Full => fail > 0
-                ? $"测速完成 · {ok} 成功 · {fail} 失败/超时"
-                : $"测速完成 · {ok} 成功",
-            _ => $"测速完成 · {ok} 成功{(fail > 0 ? $" · {fail} 失败/超时" : "")}"
-        };
+        // 单向测速保留总地址数；所有模式都明确显示失败或超时的数量。
+        var succeeded = _currentTestMode is TestMode.Download or TestMode.Upload ? $"{ok}/{_startUrlCount}" : ok.ToString();
+        SetStatus(fail > 0 ? "Launch_Partial" : "Launch_Done", succeeded, fail);
 
         if (showDialog)
         {
@@ -1090,7 +1200,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
 
     private void FinishMultiNicTest(List<SpeedTestResult> results)
     {
-        if (results == null || results.Count == 0) { StatusText = "多网卡测速无结果"; return; }
+        if (results == null || results.Count == 0) { SetStatus("Launch_NoResults"); return; }
         var apiInitiated = ConsumeApiInitiatedTest();
 
         var batchId = Guid.NewGuid().ToString("N");
@@ -1149,9 +1259,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         OnPropertyChanged(nameof(RecentPacketLossDisplay));
         var successCount = results.Count(r => string.IsNullOrEmpty(r.ErrorMessage));
         var failCount = results.Count - successCount;
-        StatusText = failCount > 0
-            ? $"多网卡测速完成 · {successCount} 成功 / {failCount} 失败"
-            : $"多网卡测速完成 · {successCount} 张网卡";
+        SetStatus(failCount > 0 ? "Launch_AdaptersPartial" : "Launch_AdaptersDone", successCount, failCount);
 
         var dlg = new Views.TestResultWindow(
             _currentTestMode ?? TestMode.Download, ElapsedSeconds ?? 0,
@@ -1184,11 +1292,8 @@ public partial class MainViewModel : ObservableObject, IAppHost
         _stopwatch?.Stop();
         _stopwatch = null;
         IsTesting = false;
-        if (_pendingAdapterRefresh)
-        {
-            _pendingAdapterRefresh = false;
-            _ = RefreshAdaptersAsync();
-        }
+        ClearApiInitiatedTest();
+        ApplyPendingAdapterRefresh();
 
         Logger.Log($"[D-END] VM final: LatencyMs={LatencyMs:F1} WanLatencyMs={WanLatencyMs:F1} JitterMs={JitterMs:F1}");
         _cts?.Cancel();
@@ -1197,6 +1302,13 @@ public partial class MainViewModel : ObservableObject, IAppHost
         ShowDownloadMetrics = true;
         ShowUploadMetrics = true;
         ShowTotalMetrics = true;
+    }
+
+    private void ApplyPendingAdapterRefresh()
+    {
+        if (!_pendingAdapterRefresh || IsBusy) return;
+        _pendingAdapterRefresh = false;
+        _ = RefreshAdaptersAsync();
     }
 
     // ==================== 回调（避免 lambda 重复分配） ====================
@@ -1485,43 +1597,26 @@ public partial class MainViewModel : ObservableObject, IAppHost
         // 否则 Web UI 在此期间发出的停止请求会被静默丢弃。
         if (!IsTesting)
         {
-            if (_pendingTestStart) RequestPendingTestCancel();
+            _preparation?.Cancel();
             return;
         }
         _elapsedTimer?.Stop();
         Application.Current.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
         if (_elapsedTimer != null && _elapsedTickHandler != null)
             _elapsedTimer.Tick -= _elapsedTickHandler;
-        StatusText = "已取消";
+        SetStatus("Launch_Cancelled");
         _cts?.Cancel();
-    }
-
-    /// <summary>
-    /// 前置准备阶段请求取消：让 StartTestCommon 在真正开始前中止本次测速。
-    /// </summary>
-    private void RequestPendingTestCancel()
-    {
-        _cancelPending = true;
-        StatusText = "已取消";
     }
 
     /// <summary>
     /// 供 Web API 使用：在准备阶段也能请求取消（内部测试钩子）。
     /// </summary>
-    internal void RequestTestStopForTest()
-    {
-        if (IsTesting)
-        {
-            if (CancelTestCommand.CanExecute(null)) CancelTestCommand.Execute(null);
-            return;
-        }
-        if (_pendingTestStart) RequestPendingTestCancel();
-    }
+    internal void RequestTestStopForTest() => CancelTest();
 
     /// <summary>
     /// 供 Web API 使用：是否存在“已受理但尚未进入运行态”的测速启动请求。
     /// </summary>
-    internal bool IsTestStartPending => _pendingTestStart;
+    internal bool IsTestStartPending => _preparation != null;
 
     [RelayCommand]
     private void OpenHistory()
@@ -1577,7 +1672,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
     {
         if (_lastResult == null)
         {
-            StatusText = "暂无测速结果可导出";
+            SetStatus("Launch_NothingToExport");
             return;
         }
 
@@ -1607,11 +1702,11 @@ public partial class MainViewModel : ObservableObject, IAppHost
                 }
                 var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(dlg.FileName, json);
-                StatusText = $"已导出: {dlg.FileName}";
+                SetStatus("Launch_Exported", dlg.FileName);
             }
             catch (Exception ex)
             {
-                StatusText = $"导出失败: {ex.Message}";
+                SetStatus("Launch_ExportFailed", ex.Message);
             }
         }
     }
@@ -1628,11 +1723,12 @@ public partial class MainViewModel : ObservableObject, IAppHost
         AdapterSelectionItems.Where(x => x.IsSelected).Select(x => x.Adapter).ToList();
     // ==================== 辅助方法 ====================
 
-    private void UpdateUrlSelectionItems()
+    private void UpdateUrlSelectionItems(Func<string, bool>? isSelected = null)
     {
+        // 一次性应用勾选状态，避免先显示“缺少地址”，再为每条地址触发一次校验。
         if (SelectedProfile != null)
             UrlSelectionItems = new ObservableCollection<UrlSelectionItem>(
-                SelectedProfile.DownloadUrls.Select(u => new UrlSelectionItem { Url = u, IsSelected = false }));
+                SelectedProfile.DownloadUrls.Select(u => new UrlSelectionItem { Url = u, IsSelected = isSelected?.Invoke(u) ?? true }));
         else
             UrlSelectionItems = new ObservableCollection<UrlSelectionItem>();
     }
@@ -1666,19 +1762,8 @@ public partial class MainViewModel : ObservableObject, IAppHost
             _suppressDefaultUrlSelection = false;
         }
 
-        if (target == null)
-        {
-            UrlSelectionItems.Clear();
-            return;
-        }
-
-        UpdateUrlSelectionItems();
         var preserveSelection = sameProfile != null && previousUrls.Count > 0;
-        foreach (var item in UrlSelectionItems)
-            item.IsSelected = !preserveSelection || previousSelectedUrls.Contains(item.Url) || !previousUrls.Contains(item.Url);
-
-
-
+        UpdateUrlSelectionItems(url => !preserveSelection || previousSelectedUrls.Contains(url) || !previousUrls.Contains(url));
     }
 
     private async Task RefreshHistoryAsync()
@@ -1792,7 +1877,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
 
         var applied = UiThread.Invoke(() =>
         {
-            if (IsTesting)
+            if (IsBusy)
             {
                 outcome = WebTestStartOutcome.AlreadyRunning;
                 return;
@@ -1809,6 +1894,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
                 if (mode == TestMode.Upload && SelectedProfile != null)
                 {
                     SelectedProfile.UploadUrls = urls.ToList();
+                    NotifyProfileValidation();
                 }
                 else
                 {
@@ -1818,14 +1904,8 @@ public partial class MainViewModel : ObservableObject, IAppHost
                 }
             }
 
-            IRelayCommand? command = mode switch
-            {
-                TestMode.Upload => StartUploadTestCommand,
-                TestMode.Full => StartFullTestCommand,
-                _ => StartDownloadTestCommand
-            };
-
-            if (command?.CanExecute(null) == true)
+            var command = GetStartCommand(mode);
+            if (command.CanExecute(null))
             {
                 // 标记为 API 发起：结束时跳过模态结果窗，保持 UI 线程可响应。
                 MarkApiInitiatedTest();
@@ -1849,7 +1929,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
         {
             // 运行态与前置于准备阶段的启动请求都要能取消，否则停止请求会被静默忽略。
             RequestTestStopForTest();
-            if (CancelTestCommand.CanExecute(null)) CancelTestCommand.Execute(null);
         });
 
         return Task.FromResult(applied);
@@ -1933,7 +2012,9 @@ public partial class AdapterSelectionItem : ObservableObject
 
     public bool IsVirtual => Adapter.IsVirtual;
 
-    public string KindText => IsVirtual ? "虚拟" : "物理";
+    public string KindText => LocalizationService.Get(IsVirtual ? "Launch_Virtual" : "Launch_Physical");
+
+    internal void RefreshLanguage() => OnPropertyChanged(nameof(KindText));
 
     [ObservableProperty]
     private bool _isSelected = true;
@@ -1949,7 +2030,13 @@ public partial class AdapterRateItem : ObservableObject
 
     public bool IsVirtual { get; set; }
 
-    public string KindText => IsVirtual ? "虚拟" : "物理";
+    public string KindText => LocalizationService.Get(IsVirtual ? "Launch_Virtual" : "Launch_Physical");
+
+    internal void RefreshLanguage()
+    {
+        OnPropertyChanged(nameof(KindText));
+        StatusText = LocalizationService.Get("Launch_Testing");
+    }
 
     [ObservableProperty] private double? _latencyMs;
 
