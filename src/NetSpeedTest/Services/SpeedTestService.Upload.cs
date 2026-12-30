@@ -39,7 +39,7 @@ public partial class SpeedTestService
         if (adapters == null || adapters.Count == 0) throw new ArgumentException("至少需要一个活跃网卡");
         threadCount = Math.Clamp(threadCount, 2, 1024);
         ct.ThrowIfCancellationRequested();
-        var overall = Stopwatch.StartNew(); int activeThreads = 0;
+        var overall = Stopwatch.StartNew();
         var traffic = new TrafficState();
         var http = CreateEgressClient(adapters, client, out _, out var ownsHttpClient);
         using var ownedClient = ownsHttpClient ? http : null;
@@ -52,13 +52,10 @@ public partial class SpeedTestService
             ? (adaptiveThreadCap > 0 ? Math.Max(8, adaptiveThreadCap) : Math.Max(8, GetAutomaticAdaptiveMax()))
             : 0;
         var useAdaptive = adaptiveMaxBase > 0;
-        var workerCount = useAdaptive ? adaptiveMaxBase : threadCount;
         var startThreads = useAdaptive ? Math.Clamp(_options.AdaptiveStartThreads, 1, adaptiveMaxBase) : 0;
         AdaptiveController? adaptive = useAdaptive
             ? new AdaptiveController(adaptiveMaxBase, startThreads, _options.TestTimeoutSec, onActiveThreadCount)
             : null;
-        using var semaphore = new SemaphoreSlim(workerCount, workerCount);
-
         var nicMonitorUpload = StartNicMonitor(overall, internalCts.Token, adapters, traffic,
             onDownloadProgress, onUploadProgress, onAdapterRates, onAverageDownload, onAverageUpload,
             onAverageTotal, null, onTotalBytes, uploadAdaptive: adaptive, mode: TestMode.Upload);
@@ -66,48 +63,17 @@ public partial class SpeedTestService
 
         var upload = new DirectionRequests(TestMode.Upload, urls, http, traffic, timeoutCts.Token);
 
-        var tasks = new List<Task>(); var rampBatch = Math.Max(1, threadCount / 256);
-        if (adaptive != null)
-        {
-            adaptive.StartWorkers(ctLinked, upload.RunAsync);
-        }
-        else
-        {
-            for (int i = 0; i < threadCount; i++)
-            {
-                var idx = i;
-                if (ct.IsCancellationRequested) break;
-
-                tasks.Add(Task.Run(async () =>
-                {
-                    try { await semaphore.WaitAsync(ctLinked); } catch { return; }
-                    var c = Interlocked.Increment(ref activeThreads);
-                    try
-                    {
-                        onActiveThreadCount?.Invoke(c);
-                        while (!ctLinked.IsCancellationRequested)
-                        {
-                            try { await upload.RunAsync(idx, ctLinked); }
-                            catch (OperationCanceledException) { break; }
-                        }
-                    }
-                    finally
-                    {
-                        try { semaphore.Release(); } catch (SemaphoreFullException) { } catch (ObjectDisposedException) { }
-                        onActiveThreadCount?.Invoke(Interlocked.Decrement(ref activeThreads));
-                    }
-                }));
-
-                if (_options.ThreadRampUpMs > 0 && (i + 1) % rampBatch == 0 && i + 1 < threadCount)
-                {
-                    try { await Task.Delay(_options.ThreadRampUpMs, ctLinked); } catch { break; }
-                }
-            }
-        }
         try
         {
-            if (adaptive != null) await adaptive.WaitAsync();
-            await Task.WhenAll(tasks);
+            if (useAdaptive)
+            {
+                adaptive!.StartWorkers(ctLinked, upload.RunAsync);
+                await adaptive.WaitAsync();
+            }
+            else
+            {
+                await RunFixedWorkersAsync(threadCount, upload, null, onActiveThreadCount, ctLinked);
+            }
         }
         finally
         {

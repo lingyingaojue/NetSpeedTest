@@ -101,6 +101,55 @@ public partial class SpeedTestService
         }
     }
 
+    // 固定并发每个任务占一个名额。计数与通知须按同一顺序执行，否则较慢的回调
+    // 会把已归零的计数覆盖为旧值，使下一批网卡看起来超出预算。
+    private async Task RunFixedWorkersAsync(int count, DirectionRequests primary, DirectionRequests? secondary,
+        Action<int>? onActive, CancellationToken ct)
+    {
+        var sync = new object();
+        var active = 0;
+        void ReportChange(int delta)
+        {
+            lock (sync)
+            {
+                active += delta;
+                onActive?.Invoke(active);
+            }
+        }
+
+        async Task RunWorkerAsync(int index, DirectionRequests requests)
+        {
+            if (ct.IsCancellationRequested) return;
+            try
+            {
+                ReportChange(1);
+                while (!ct.IsCancellationRequested)
+                    await requests.RunAsync(index, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            finally { ReportChange(-1); }
+        }
+
+        var tasks = new List<Task>(count);
+        var rampBatch = Math.Max(1, count / 256);
+        for (var i = 0; i < count && !ct.IsCancellationRequested; i++)
+        {
+            int index = i;
+            var requests = secondary != null && index % 2 == 1 ? secondary : primary;
+            tasks.Add(Task.Run(() => RunWorkerAsync(index, requests)));
+
+            // 双向成对启动，最后一个奇数名额分给下载。
+            var started = index + 1;
+            if (secondary != null && started % 2 != 0) continue;
+            if (_options.ThreadRampUpMs > 0 && started % rampBatch == 0 && started < count)
+            {
+                try { await Task.Delay(_options.ThreadRampUpMs, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            }
+        }
+        await Task.WhenAll(tasks).ConfigureAwait(false);
+    }
+
     private static SpeedTestResult BuildResult(TrafficState traffic, double elapsed, string profileName,
         List<NetworkAdapterInfo> adapters, int threadCount, DirectionRequests? download = null, DirectionRequests? upload = null)
     {
@@ -141,7 +190,7 @@ public partial class SpeedTestService
     /// 多 URL 并发下载测速
     /// </summary>
     /// <param name="urls">要测速的 URL 列表</param>
-    /// <param name="threadCount">并发线程数 (1~256)</param>
+    /// <param name="threadCount">并发线程数 (2~1024)</param>
     /// <param name="adapterName">网卡名称</param>
     /// <param name="profileName">配置名称</param>
     /// <param name="gateway">网关 IP</param>
@@ -188,7 +237,6 @@ public partial class SpeedTestService
         threadCount = Math.Clamp(threadCount, 2, 1024);
 
         var overall = Stopwatch.StartNew();
-        int activeThreads = 0;
         var traffic = new TrafficState();
 
         // 内部取消令牌：方法返回时取消所有后台任务
@@ -201,14 +249,10 @@ public partial class SpeedTestService
             ? (adaptiveThreadCap > 0 ? Math.Max(8, adaptiveThreadCap) : Math.Max(8, GetAutomaticAdaptiveMax()))
             : 0;
         var useAdaptive = adaptiveMaxBase > 0;
-        var workerCount = useAdaptive ? adaptiveMaxBase : threadCount;
         var startThreads = useAdaptive ? Math.Clamp(_options.AdaptiveStartThreads, 1, adaptiveMaxBase) : 0;
         AdaptiveController? adaptive = useAdaptive
             ? new AdaptiveController(adaptiveMaxBase, startThreads, _options.TestTimeoutSec, onActiveThreadCount)
             : null;
-
-        // 信号量控制并发度
-        using var semaphore = new SemaphoreSlim(workerCount, workerCount);
 
         var http = CreateEgressClient(adapters, client, out _, out var ownsHttpClient);
         using var ownedClient = ownsHttpClient ? http : null;
@@ -222,53 +266,17 @@ public partial class SpeedTestService
 
         var download = new DirectionRequests(TestMode.Download, urls, http, traffic, timeoutCts.Token, onUrlProgress);
 
-        // 线程池：固定模式每线程循环下载；自适应模式由控制器动态放行
-        var tasks = new List<Task>(); var rampBatch = Math.Max(1, threadCount / 256);
-        if (adaptive != null)
-        {
-            adaptive.StartWorkers(ctLinked, download.RunAsync);
-        }
-        else
-        {
-            for (int i = 0; i < threadCount; i++)
-            {
-                var idx = i;
-                if (ct.IsCancellationRequested) break;
-
-                tasks.Add(Task.Run(async () =>
-                {
-                    try { await semaphore.WaitAsync(ctLinked); } catch { return; }
-                    var current = Interlocked.Increment(ref activeThreads);
-                    try
-                    {
-                        onActiveThreadCount?.Invoke(current);
-                        while (!ctLinked.IsCancellationRequested)
-                        {
-                            try { await download.RunAsync(idx, ctLinked); }
-                            catch (OperationCanceledException) { break; }
-                        }
-                    }
-                    finally
-                    {
-                        try { semaphore.Release(); } catch (SemaphoreFullException) { } catch (ObjectDisposedException) { }
-                        current = Interlocked.Decrement(ref activeThreads);
-                        onActiveThreadCount?.Invoke(current);
-                    }
-                }));
-
-                if (_options.ThreadRampUpMs > 0 && (i + 1) % rampBatch == 0 && i + 1 < threadCount)
-                {
-                    try { await Task.Delay(_options.ThreadRampUpMs, ctLinked); }
-                    catch (OperationCanceledException) { break; }
-                }
-            }
-        }
-
-        // 超时先停止下载，等工作线程交付尾段数据后再做网卡最终采样。
         try
         {
-            if (adaptive != null) await adaptive.WaitAsync();
-            await Task.WhenAll(tasks);
+            if (useAdaptive)
+            {
+                adaptive!.StartWorkers(ctLinked, download.RunAsync);
+                await adaptive.WaitAsync();
+            }
+            else
+            {
+                await RunFixedWorkersAsync(threadCount, download, null, onActiveThreadCount, ctLinked);
+            }
         }
         finally
         {

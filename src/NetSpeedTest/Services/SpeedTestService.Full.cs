@@ -26,7 +26,7 @@ public partial class SpeedTestService
 
         ct.ThrowIfCancellationRequested();
         threadCount = Math.Clamp(threadCount, 2, 1024);
-        var overall = Stopwatch.StartNew(); int activeThreads = 0;
+        var overall = Stopwatch.StartNew();
         var traffic = new TrafficState();
         var http = CreateEgressClient(adapters, client, out _, out var ownsHttpClient);
         using var ownedClient = ownsHttpClient ? http : null;
@@ -43,14 +43,13 @@ public partial class SpeedTestService
         var activeLock = new object();
         void ReportAdaptiveActive(int direction, int count)
         {
-            int total;
             lock (activeLock)
             {
                 if (direction == 0) dlAdaptiveActive = count; else ulAdaptiveActive = count;
-                total = dlAdaptiveActive + ulAdaptiveActive;
+                var total = dlAdaptiveActive + ulAdaptiveActive;
                 if (total > combinedActivePeak) combinedActivePeak = total;
+                onActiveThreadCount?.Invoke(total);
             }
-            onActiveThreadCount?.Invoke(total);
         }
 
         AdaptiveController? downloadAdaptive = null, uploadAdaptive = null;
@@ -60,8 +59,6 @@ public partial class SpeedTestService
             downloadAdaptive = new AdaptiveController(adaptiveMaxBase, startDl, _options.TestTimeoutSec, c => ReportAdaptiveActive(0, c));
             uploadAdaptive = new AdaptiveController(adaptiveMaxBase, startUl, _options.TestTimeoutSec, c => ReportAdaptiveActive(1, c));
         }
-        using var semaphore = new SemaphoreSlim(threadCount, threadCount);
-
         var nicMonitorFull = StartNicMonitor(overall, internalCts.Token, adapters, traffic,
             onDownloadProgress, onUploadProgress, onAdapterRates, onAverageDownload, onAverageUpload,
             onAverageTotal, null, onTotalBytes, downloadAdaptive, uploadAdaptive, mode: TestMode.Full);
@@ -70,56 +67,18 @@ public partial class SpeedTestService
         var download = new DirectionRequests(TestMode.Download, dlUrls, http, traffic, timeoutCts.Token);
         var upload = new DirectionRequests(TestMode.Upload, ulUrls, http, traffic, timeoutCts.Token);
 
-        var tasks = new List<Task>(); var rampBatch = Math.Max(1, threadCount / 256);
-        if (downloadAdaptive != null && uploadAdaptive != null)
-        {
-            downloadAdaptive.StartWorkers(ctLinked, download.RunAsync);
-            uploadAdaptive.StartWorkers(ctLinked, upload.RunAsync);
-        }
-        else
-        {
-            for (int i = 0; i < threadCount; i += 2)
-            {
-                if (ct.IsCancellationRequested) break;
-
-                for (int j = 0; j < 2; j++)
-                {
-                    int idx = i + j;
-                    if (idx >= threadCount) break;
-                    var requests = j == 0 ? download : upload;
-
-                    tasks.Add(Task.Run(async () =>
-                    {
-                        try { await semaphore.WaitAsync(ctLinked); } catch { return; }
-                        var c = Interlocked.Increment(ref activeThreads);
-                        try
-                        {
-                            onActiveThreadCount?.Invoke(c);
-                            while (!ctLinked.IsCancellationRequested)
-                            {
-                                try { await requests.RunAsync(idx, ctLinked); }
-                                catch (OperationCanceledException) { break; }
-                            }
-                        }
-                        finally
-                        {
-                            try { semaphore.Release(); } catch (SemaphoreFullException) { } catch (ObjectDisposedException) { }
-                            onActiveThreadCount?.Invoke(Interlocked.Decrement(ref activeThreads));
-                        }
-                    }));
-                }
-
-                if (_options.ThreadRampUpMs > 0 && (i + 2) % rampBatch == 0 && i + 2 < threadCount)
-                {
-                    try { await Task.Delay(_options.ThreadRampUpMs, ctLinked); } catch { break; }
-                }
-            }
-        }
-
         try
         {
-            if (useAdaptive) await Task.WhenAll(downloadAdaptive!.WaitAsync(), uploadAdaptive!.WaitAsync());
-            await Task.WhenAll(tasks);
+            if (useAdaptive)
+            {
+                downloadAdaptive!.StartWorkers(ctLinked, download.RunAsync);
+                uploadAdaptive!.StartWorkers(ctLinked, upload.RunAsync);
+                await Task.WhenAll(downloadAdaptive.WaitAsync(), uploadAdaptive.WaitAsync());
+            }
+            else
+            {
+                await RunFixedWorkersAsync(threadCount, download, upload, onActiveThreadCount, ctLinked);
+            }
         }
         finally
         {
