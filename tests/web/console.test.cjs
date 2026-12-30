@@ -41,7 +41,10 @@ async function consolePage(respond, preferences = {}) {
       const method = opts.method || 'GET';
       calls.push(`${method} ${url}`);
       const data = await respond(url, method, opts) ?? (url === '/api/adapters' ? [] : {});
-      return { ok: !data.error, status: data.error ? 409 : 200, text: async () => JSON.stringify(data) };
+      const { preparing, ...payload } = data;
+      return { ok: !data.error, status: data.error ? 409 : 200,
+        headers: { get: name => name === 'X-NST-Preparing' && preparing ? '1' : null },
+        text: async () => JSON.stringify(Array.isArray(data) ? data : payload) };
     },
   });
   await tick();
@@ -122,4 +125,41 @@ test('offline defaults do not prevent a future initial sync', async () => {
   const prefs = {};
   await consolePage(() => { throw new Error('offline'); }, prefs);
   assert.deepEqual(prefs, {});
+});
+
+test('preparation permits stopping but not a second start, even after a poll', async () => {
+  let finish;
+  const page = await consolePage(url => {
+    if (url === '/api/test/start') return new Promise(resolve => { finish = resolve; });
+    if (url === '/api/status') return { running: false };
+  });
+  const pending = page.element('startBtn').click();
+  await page.poll();
+  assert.ok(page.element('startBtn').disabled);
+  assert.equal(page.element('stopBtn').disabled, false);
+  const duplicate = page.element('startBtn').click();
+  assert.equal(page.calls.filter(x => x === 'POST /api/test/start').length, 1);
+  await page.element('stopBtn').click();
+  assert.ok(page.calls.includes('POST /api/test/stop'));
+  finish({ error: 'test did not start' });
+  await Promise.all([pending, duplicate]);
+  await tick();
+  assert.equal(page.element('startBtn').disabled, false);
+  assert.equal(page.element('stopBtn').disabled, true);
+  assert.doesNotMatch(page.element('toast').textContent, /启动失败/);
+});
+
+test('another tab can cancel the preparation without reporting a running test', async () => {
+  const page = await consolePage(url => url === '/api/status' ? { running: false, preparing: true } : null);
+  assert.equal(page.element('startBtn').disabled, true);
+  assert.equal(page.element('stopBtn').disabled, false);
+});
+
+test('a refused start releases the pending command and shows the failure', async () => {
+  const page = await consolePage(url => url === '/api/test/start' ? { error: 'rejected' } : null);
+  await page.element('startBtn').click();
+  await tick();
+  assert.match(page.element('toast').textContent, /rejected/);
+  assert.equal(page.element('startBtn').disabled, false);
+  assert.equal(page.element('stopBtn').disabled, true);
 });

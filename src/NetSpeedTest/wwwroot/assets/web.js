@@ -6,6 +6,8 @@
   var statusTimer = null;
   var statusRequest = 0;
   var lastStatusResponse = 0;
+  var starting = null;
+  var stopping = false;
   var wasRunning = false;
   var currentMode = "download";
   var currentView = "speed";
@@ -261,6 +263,9 @@
     if (!res.ok) {
       throw new Error((data && data.error) || ("HTTP " + res.status));
     }
+    if (path === "/api/status" && data && res.headers) {
+      data.preparing = res.headers.get("X-NST-Preparing") === "1";
+    }
     return data;
   }
 
@@ -398,8 +403,9 @@
     $("mThreads").textContent = (s.activeThreads == null ? "--" : s.activeThreads);
     $("chartElapsed").textContent = fmtElapsed(s.elapsedSeconds);
     $("currentProfile").textContent = s.currentProfile || "默认配置";
-    $("startBtn").disabled = running;
-    $("stopBtn").disabled = !running;
+    var busy = running || !!starting || s.preparing;
+    $("startBtn").disabled = busy || stopping;
+    $("stopBtn").disabled = !busy || stopping;
 
     if (s.recentResult) {
       $("recentResult").textContent =
@@ -605,30 +611,45 @@
   });
 
   $("startBtn").addEventListener("click", async function () {
+    if (starting || stopping || $("startBtn").disabled) return;
     var ids = selectedAdapterIds();
     if (!ids.length) {
       toast("请至少选择一张网卡", "err");
       return;
     }
+    var command = starting = { cancelled: false };
+    $("startBtn").disabled = true;
+    $("stopBtn").disabled = false;
     try {
       await api("/api/test/start", {
         method: "POST",
         body: JSON.stringify({ mode: currentMode, adapterIds: ids })
       });
-      toast(t("测速已启动"), "ok");
-      setTimeout(refreshStatus, 500);
+      if (!command.cancelled) toast(t("测速已启动"), "ok");
     } catch (err) {
-      toast(t("启动失败：") + err.message, "err");
+      if (!command.cancelled) toast(t("启动失败：") + err.message, "err");
+    } finally {
+      starting = null;
+      lastStatusResponse = ++statusRequest;
+      refreshStatus();
     }
   });
 
   $("stopBtn").addEventListener("click", async function () {
+    if (stopping || $("stopBtn").disabled) return;
+    stopping = true;
+    $("stopBtn").disabled = true;
+    if (starting) starting.cancelled = true;
     try {
       await api("/api/test/stop", { method: "POST" });
       toast(t("已发送停止指令"), "ok");
-      setTimeout(refreshStatus, 500);
     } catch (err) {
+      if (starting) starting.cancelled = false;
       toast(t("停止失败：") + err.message, "err");
+    } finally {
+      stopping = false;
+      lastStatusResponse = ++statusRequest;
+      refreshStatus();
     }
   });
 

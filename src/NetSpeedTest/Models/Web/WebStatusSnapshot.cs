@@ -31,6 +31,9 @@ public sealed class WebRecentResult
 /// </summary>
 public sealed class WebStatusSnapshot
 {
+    // 只用于响应头，保持线上 JSON 的 25 个键和 running 的含义。
+    internal bool Preparing { get; init; }
+
     public bool Running { get; init; }
 
     public string Status { get; init; } = "";

@@ -21,6 +21,18 @@ public class WebApiContractTests : IDisposable
     public void Dispose() => _ctx.Dispose();
 
     [Fact]
+    public async Task Preparation_does_not_publish_a_running_test_or_change_the_status_schema()
+    {
+        _ctx.Host.Status = new WebStatusSnapshot { Preparing = true };
+        var response = await _ctx.DispatchAsync("GET", "/api/status");
+        var snapshot = Assert.IsType<WebStatusSnapshot>(response.Payload);
+        Assert.True(snapshot.Preparing);
+        var json = WebApiTestContext.JsonOf(snapshot);
+        Assert.False(json.GetProperty("running").GetBoolean());
+        Assert.False(json.TryGetProperty("preparing", out _));
+    }
+
+    [Fact]
     public async Task Status_payload_has_exactly_25_keys()
     {
         _ctx.Host.Status = new WebStatusSnapshot

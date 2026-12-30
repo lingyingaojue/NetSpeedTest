@@ -411,6 +411,8 @@ public partial class WebServerService : IWebServerControl
                     ctx.Request.Headers[WebSecurity.TokenHeaderName]);
 
                 var response = await _dispatcher.DispatchAsync(request, requestCt);
+                if (response.Payload is WebStatusSnapshot { Preparing: true })
+                    ctx.Response.Headers["X-NST-Preparing"] = "1";
                 await WriteJsonAsync(ctx, response.Status, response.Payload, requestCt);
 
                 // F-11：关闭服务器必须在响应写出之后执行，否则客户端拿到的是连接重置。

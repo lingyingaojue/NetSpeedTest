@@ -1675,6 +1675,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
             var loss = _packetLoss.Snapshot;
             return new WebStatusSnapshot
         {
+            Preparing = IsTestStartPending,
             Running = IsTesting,
             Status = StatusText,
             ElapsedSeconds = ElapsedSeconds,
