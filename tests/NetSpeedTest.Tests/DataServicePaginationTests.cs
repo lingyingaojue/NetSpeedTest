@@ -145,6 +145,60 @@ public sealed class DataServicePaginationTests : IDisposable
     }
 
     [Fact]
+    public void Failed_adapter_write_rolls_back_the_entire_batch_and_retains_cached_statistics()
+    {
+        _data.SaveResult(MakeResult(1));
+        Assert.Equal(1, _data.GetRecordCount());
+        Assert.Equal(101, _data.GetStatistics().AvgDownloadMbps);
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = Path.Combine(_tempDir.Path, "history.db"), Pooling = false }.ToString());
+        db.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = """
+            CREATE TRIGGER reject_one BEFORE INSERT ON SpeedTestRecords
+            WHEN NEW.NetworkAdapterName = 'offline'
+            BEGIN SELECT RAISE(ABORT, 'write failed'); END;
+            """;
+        command.ExecuteNonQuery();
+        var rows = new[] { MakeResult(2), MakeResult(3), MakeResult(4) };
+        rows[1].NetworkAdapterName = "offline";
+        int notifications = 0;
+        _data.HistoryChanged += (_, _) => notifications++;
+        Assert.Throws<SqliteException>(() => _data.SaveResults(rows));
+        Assert.Equal(1, Assert.Single(_data.GetRecords()).Id);
+        Assert.Equal(1, _data.GetRecordCount());
+        Assert.Equal(101, _data.GetStatistics().AvgDownloadMbps);
+        Assert.Equal(0, notifications);
+        command.CommandText = "DROP TRIGGER reject_one";
+        command.ExecuteNonQuery();
+        _data.SaveResults(rows);
+        Assert.Equal(1, notifications);
+        Assert.Equal(4, _data.GetRecordCount());
+        Assert.Equal(102.5, _data.GetStatistics().AvgDownloadMbps);
+        Assert.Equal(4, _data.GetStatistics().TotalCount);
+    }
+
+    [Fact]
+    public void A_batch_notifies_readers_once_with_every_adapter_and_statistics_committed()
+    {
+        var snapshots = new List<(int Total, int Stats, int Rows)>();
+        _data.HistoryChanged += (_, _) =>
+            snapshots.Add((_data.GetRecordCount(), _data.GetStatistics().TotalCount, _data.GetRecords().Count));
+        _data.SaveResults([]);
+        Assert.Empty(snapshots);
+        var rows = new[] { MakeResult(1), MakeResult(2), MakeResult(3) };
+        foreach (var row in rows)
+        {
+            row.Timestamp = rows[0].Timestamp;
+            row.BatchId = "qa-batch";
+        }
+        _data.SaveResults(rows);
+        Assert.Equal((3, 3, 3), Assert.Single(snapshots));
+        Assert.Equal(rows.Reverse().Select(r => r.NodeName), _data.GetRecords().Select(r => r.NodeName));
+        Assert.All(_data.GetRecords(), r => Assert.Equal("qa-batch", r.BatchId));
+    }
+
+    [Fact]
     public void DeleteRecord_ReducesCount_AndRemovesRow()
     {
         for (var i = 0; i < 5; i++)

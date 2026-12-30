@@ -79,7 +79,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
     }
 
     /// <summary>
-    /// 结果落库动作的可替换缝（仅测试用）。生产为 null 时走 <see cref="DataService.SaveResult"/>；
+    /// 结果落库动作的可替换缝（仅测试用）。生产为 null 时走 <see cref="DataService.SaveResults"/>；
     /// 单元测试注入委托以截获落库，从而无需构造完整 VM、也不写真实 SQLite。
     /// </summary>
     internal Action<SpeedTestResult>? PersistHook;
@@ -717,7 +717,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
                     onAverageSpeed: OnAverageSpeed, onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                     onTotalBytes: OnTotalBytes,
                     ct: _cts!.Token);
-                FinishTest(result);
+                await FinishTestAsync(result);
             }
             else
             {
@@ -733,10 +733,10 @@ public partial class MainViewModel : ObservableObject, IAppHost
                     onTotalBytes: OnTotalBytes,
                     metricCallbacks: _multiNicMetricCallbacks,
                     ct: _cts!.Token);
-                FinishMultiNicTest(results);
+                await FinishMultiNicTestAsync(results);
             }
         }
-        catch (OperationCanceledException) { FinishTestCancelled(); }
+        catch (OperationCanceledException) { await FinishTestCancelledAsync(); }
         catch (Exception ex) { Logger.Log($"测速失败: {ex}"); SetStatus("Launch_Failed", ex.Message); }
         finally { CleanupTest(); }
     }
@@ -772,7 +772,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
                     onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                     onTotalBytes: OnTotalBytes,
                     ct: _cts!.Token);
-                FinishTest(result);
+                await FinishTestAsync(result);
             }
             else
             {
@@ -789,10 +789,10 @@ public partial class MainViewModel : ObservableObject, IAppHost
                     onTotalBytes: OnTotalBytes,
                     metricCallbacks: _multiNicMetricCallbacks,
                     ct: _cts!.Token);
-                FinishMultiNicTest(results);
+                await FinishMultiNicTestAsync(results);
             }
         }
-        catch (OperationCanceledException) { FinishTestCancelled(); }
+        catch (OperationCanceledException) { await FinishTestCancelledAsync(); }
         catch (Exception ex) { Logger.Log($"测速失败: {ex}"); SetStatus("Launch_Failed", ex.Message); }
         finally { CleanupTest(); }
     }
@@ -832,7 +832,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
                         onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                         onTotalBytes: OnTotalBytes,
                         ct: _cts!.Token);
-                    FinishTest(result);
+                    await FinishTestAsync(result);
                 }
                 else
                 {
@@ -846,7 +846,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
                         onTotalBytes: OnTotalBytes,
                         metricCallbacks: _multiNicMetricCallbacks,
                         ct: _cts!.Token);
-                    FinishMultiNicTest(results);
+                    await FinishMultiNicTestAsync(results);
                 }
             }
             else if (effectiveMode == TestMode.Download)
@@ -865,7 +865,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
                         onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                         onTotalBytes: OnTotalBytes,
                         ct: _cts!.Token);
-                    FinishTest(result);
+                    await FinishTestAsync(result);
                 }
                 else
                 {
@@ -879,7 +879,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
                         onTotalBytes: OnTotalBytes,
                         metricCallbacks: _multiNicMetricCallbacks,
                         ct: _cts!.Token);
-                    FinishMultiNicTest(results);
+                    await FinishMultiNicTestAsync(results);
                 }
             }
             else if (selectedAdapters.Count == 1)
@@ -895,7 +895,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
                     onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                     onTotalBytes: OnTotalBytes,
                     ct: _cts!.Token);
-                FinishTest(result);
+                await FinishTestAsync(result);
             }
             else
             {
@@ -909,10 +909,10 @@ public partial class MainViewModel : ObservableObject, IAppHost
                     onTotalBytes: OnTotalBytes,
                     metricCallbacks: _multiNicMetricCallbacks,
                     ct: _cts!.Token);
-                FinishMultiNicTest(results);
+                await FinishMultiNicTestAsync(results);
             }
         }
-        catch (OperationCanceledException) { FinishTestCancelled(); }
+        catch (OperationCanceledException) { await FinishTestCancelledAsync(); }
         catch (Exception ex) { Logger.Log($"测速失败: {ex}"); SetStatus("Launch_Failed", ex.Message); }
         finally { CleanupTest(); }
     }
@@ -1082,7 +1082,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         SelectedChartAdapter = AllAdaptersLabel;
     }
 
-    private void FinishTestCancelled()
+    private async Task FinishTestCancelledAsync()
     {
         var result = new SpeedTestResult
         {
@@ -1100,7 +1100,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         // BUG-D10：取消结果手工构造时只带 TotalBytes，需补填分方向字节与峰值，否则落库历史三列为 0。
         ApplyCancelledTrafficCounters(result, _lastDownloadBytes, _lastUploadBytes, _peakDownloadMbps, _peakUploadMbps);
         if (_currentTestMode == TestMode.Full) result.PeakMbps = _peakCombinedMbps;
-        FinishTest(result, cancelled: true);
+        await FinishTestAsync(result, cancelled: true);
     }
 
     /// <summary>
@@ -1130,7 +1130,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         }
     }
 
-    private void FinishTest(SpeedTestResult result, bool showDialog = true, bool cancelled = false)
+    private async Task FinishTestAsync(SpeedTestResult result, bool showDialog = true, bool cancelled = false)
     {
         // API 发起的测速不弹模态结果窗：模态窗口会阻塞 UI 线程直到用户关闭，
         // 期间 IsTesting 保持 true、Dispatcher 无法响应，Web API 全部超时。
@@ -1142,7 +1142,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
 
         // 落库与“最近结果/历史列表”属于数据正确性，与是否弹模态窗无关：GUI 与 Web API 两条路径都必须执行。
         // 只有下方的结果窗（ShowDialog）才允许受 showDialog/API 标记门控。修复 BUG-API-SAVE-008。
-        PersistResultAndUpdateRecent(result);
+        var saved = await PersistResultAndUpdateRecentAsync(result);
 
         var ok = result.UrlDetails.Count(d => !d.IsFailed);
         var fail = result.UrlDetails.Count(d => d.IsFailed);
@@ -1153,32 +1153,48 @@ public partial class MainViewModel : ObservableObject, IAppHost
         else if (MeasurementSummary.MissingDirection(result, mode)) SetStatus("Launch_Incomplete");
         else SetStatus(fail > 0 ? "Launch_Partial" : "Launch_Done", succeeded, fail);
 
+        if (!saved) SetStatus("Launch_HistorySaveFailed");
         if (showDialog) ShowResultDialog(mode, result, cancelled: cancelled);
     }
 
     /// <summary>
-    /// 落库本次结果并刷新“最近结果/历史列表”。不触碰任何 WPF 模态窗口，故 GUI 与 Web API
-    /// （showDialog=false）路径都必须无条件调用（修复 BUG-API-SAVE-008：此前整段被误置于弹窗门控内，
-    /// API 发起的测速既不落库也不更新最近结果）。落库走后台线程、失败只记日志，不反杀 UI 状态；
-    /// _lastResult/RecentRecords 在调用线程同步赋值，使 /api/status.recentResult 结束即可读、不等 DB flush。
+    /// 先发布最近结果，后台写入整批记录。调用者在结束运行态前等待提交，避免 Web 查到半批数据。
+    /// 保存失败仍允许从界面导出报告。
     /// </summary>
-    internal void PersistResultAndUpdateRecent(SpeedTestResult result)
+    internal Task<bool> PersistResultAndUpdateRecentAsync(SpeedTestResult result, List<SpeedTestResult>? adapters = null)
     {
-        var persist = PersistHook ?? _dataService.SaveResult;
-        _ = Task.Run(() => { try { persist(result); } catch (Exception ex) { Logger.Log($"SaveResult failed: {ex.Message}"); } });
-        _lastMultiNicResults = null;
+        _lastMultiNicResults = adapters?.ToList();
         _lastResult = result;
         OnPropertyChanged(nameof(HasRecentResult));
         OnPropertyChanged(nameof(RecentDownloadMbps));
         OnPropertyChanged(nameof(RecentUploadMbps));
         OnPropertyChanged(nameof(RecentLatencyMs));
         OnPropertyChanged(nameof(RecentPacketLossDisplay));
-        RecentRecords.Insert(0, result);
-        while (RecentRecords.Count > 20)
-            RecentRecords.RemoveAt(RecentRecords.Count - 1);
+
+        var rows = _lastMultiNicResults ?? [result];
+        foreach (var row in rows) RecentRecords.Insert(0, row);
+        while (RecentRecords.Count > 20) RecentRecords.RemoveAt(RecentRecords.Count - 1);
+
+        return Task.Run(() =>
+        {
+            try
+            {
+                if (PersistHook is { } persist)
+                {
+                    foreach (var row in rows) persist(row);
+                }
+                else _dataService.SaveResults(rows);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"SaveResults failed: {ex.Message}");
+                return false;
+            }
+        });
     }
 
-    private void FinishMultiNicTest(List<SpeedTestResult> results)
+    private async Task FinishMultiNicTestAsync(List<SpeedTestResult> results)
     {
         if (results == null || results.Count == 0) { SetStatus("Launch_NoResults"); return; }
         var apiInitiated = ConsumeApiInitiatedTest();
@@ -1189,21 +1205,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         aggregate.ThreadCount = _maxActiveThreadCount;
         QualitySummary.ApplyFinal(_nicQuality, _packetLoss, aggregate, results);
         PublishFinalMetrics(aggregate, results);
-        var persist = PersistHook ?? _dataService.SaveResult;
-        foreach (var r in results)
-        {
-            _ = Task.Run(() => { try { persist(r); } catch (Exception ex) { Logger.Log($"SaveResult failed: {ex.Message}"); } });
-            RecentRecords.Insert(0, r);
-        }
-        while (RecentRecords.Count > 20) RecentRecords.RemoveAt(RecentRecords.Count - 1);
-
-        _lastMultiNicResults = results.ToList();
-        _lastResult = aggregate;
-        OnPropertyChanged(nameof(HasRecentResult));
-        OnPropertyChanged(nameof(RecentDownloadMbps));
-        OnPropertyChanged(nameof(RecentUploadMbps));
-        OnPropertyChanged(nameof(RecentLatencyMs));
-        OnPropertyChanged(nameof(RecentPacketLossDisplay));
+        var saved = await PersistResultAndUpdateRecentAsync(aggregate, results);
         var successCount = results.Count(r => string.IsNullOrEmpty(r.ErrorMessage));
         var failCount = results.Count - successCount;
         if (successCount == 0) SetStatus("Launch_AdaptersFailed", failCount);
@@ -1211,6 +1213,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         else if (results.Any(r => MeasurementSummary.MissingDirection(r, mode))) SetStatus("Launch_Incomplete");
         else SetStatus("Launch_AdaptersDone", successCount);
 
+        if (!saved) SetStatus("Launch_HistorySaveFailed");
         if (!apiInitiated) ShowResultDialog(mode, aggregate, results);
     }
 

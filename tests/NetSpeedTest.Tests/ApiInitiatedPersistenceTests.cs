@@ -12,7 +12,7 @@ namespace NetSpeedTest.Tests;
 /// <summary>
 /// BUG-API-SAVE-008 回归：经 Web API 发起的测速（不弹结果窗）也必须落库并刷新“最近结果/历史”。
 /// MainViewModel 构造函数依赖 WPF Application/Dispatcher、真实网卡枚举与 SQLite，无头 xUnit 无法完整构造；
-/// 这里用 GetUninitializedObject 取得未运行构造函数的裸实例，只注入被测方法 PersistResultAndUpdateRecent
+/// 这里用 GetUninitializedObject 取得未运行构造函数的裸实例，只注入被测方法 PersistResultAndUpdateRecentAsync
 /// 实际触碰的 _recentRecords 字段与 internal PersistHook 落库缝，从而在不写真实库、不弹窗的前提下验证
 /// “持久化不受 showDialog/API 标记门控”。模态结果窗（ShowDialog）本身只能由 GUI/真机回归覆盖。
 /// </summary>
@@ -43,10 +43,11 @@ public class ApiInitiatedPersistenceTests
         var calls = 0;
         vm.PersistHook = r => { calls++; tcs.TrySetResult(r); };
 
-        vm.PersistResultAndUpdateRecent(result);         // 持久化已与弹窗解耦，应无条件执行
+        var saving = vm.PersistResultAndUpdateRecentAsync(result);         // 持久化已与弹窗解耦，应无条件执行
 
         var persisted = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Same(result, persisted);                 // 恰好落库一次，落的就是本次结果
+        Assert.True(await saving);
         Assert.Equal(1, calls);
         Assert.True(vm.HasRecentResult);                // 最近结果同步更新，不等 DB flush
         Assert.NotNull(vm.RecentDownloadMbps);
@@ -64,9 +65,10 @@ public class ApiInitiatedPersistenceTests
         var calls = 0;
         vm.PersistHook = r => { calls++; tcs.TrySetResult(r); };
 
-        vm.PersistResultAndUpdateRecent(result);
+        var saving = vm.PersistResultAndUpdateRecentAsync(result);
 
         await tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(await saving);
         Assert.Equal(1, calls);                         // GUI 路径仍落库，不回归
         Assert.True(vm.HasRecentResult);
         Assert.Single(vm.RecentRecords);
@@ -85,12 +87,41 @@ public class ApiInitiatedPersistenceTests
             finally { tcs.TrySetResult(r); }            // 证明落库委托确实在后台被调到
         };
 
-        vm.PersistResultAndUpdateRecent(result);        // 落库异常由后台 try/catch 吞掉并记日志，不得外溢
+        var saving = vm.PersistResultAndUpdateRecentAsync(result);        // 落库异常由后台 try/catch 吞掉并记日志，不得外溢
 
         await tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await Task.Delay(100);                          // 留出后台 catch 记录日志时间
+        Assert.False(await saving);
         Assert.True(vm.HasRecentResult);                // 落库失败不影响“最近结果/历史”UI 状态
         Assert.Single(vm.RecentRecords);
         Assert.Same(result, vm.RecentRecords[0]);
+    }
+
+    [Fact]
+    public async Task Multi_adapter_result_is_immediately_exportable_but_completion_waits_for_all_rows()
+    {
+        var vm = NewBareViewModel();
+        var rows = new List<SpeedTestResult> { SampleResult(), SampleResult(), SampleResult() };
+        var aggregate = MeasurementSummary.CreateBatch(rows, TestMode.Download);
+        using var release = new ManualResetEventSlim();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var persisted = new List<SpeedTestResult>();
+        vm.PersistHook = row =>
+        {
+            started.TrySetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+            persisted.Add(row);
+        };
+        var saving = vm.PersistResultAndUpdateRecentAsync(aggregate, rows);
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(saving.IsCompleted);
+            Assert.Equal(aggregate.DownloadMbps, vm.RecentDownloadMbps);
+            Assert.Equal(rows.AsEnumerable().Reverse(), vm.RecentRecords);
+        }
+        finally { release.Set(); }
+        Assert.True(await saving.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(rows, persisted);
+        Assert.DoesNotContain(aggregate, persisted);
     }
 }

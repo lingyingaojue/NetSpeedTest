@@ -242,14 +242,31 @@ public class DataService
         }
     }
 
-    /// <summary>
-    /// 保存测速结果
-    /// </summary>
-    public void SaveResult(SpeedTestResult result)
-    {
-        using var connection = OpenConnection();
+    public void SaveResult(SpeedTestResult result) => SaveResults([result]);
 
+    /// <summary>一次测速只提交一次，读取方不会看到部分网卡的结果。</summary>
+    internal void SaveResults(IReadOnlyList<SpeedTestResult> rows)
+    {
+        if (rows.Count == 0) return;
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        foreach (var row in rows)
+            InsertRecord(connection, transaction, row);
+
+        // 提交和更新缓存之间不能插入一次冷查询，否则可能重复计数。
+        lock (_cacheLock)
+        {
+            transaction.Commit();
+            foreach (var row in rows)
+                UpdateCachesAfterInsertLocked(row);
+        }
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static void InsertRecord(SqliteConnection connection, SqliteTransaction transaction, SpeedTestResult result)
+    {
         using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
         cmd.CommandText = """
             INSERT INTO SpeedTestRecords (Timestamp, DownloadMbps, UploadMbps, LatencyMs, JitterMs,
                 PacketLoss, NodeName, NetworkAdapterName, BytesDownloaded, BytesUploaded, DurationSeconds, ThreadCount, PeakMbps,
@@ -278,8 +295,6 @@ public class DataService
         cmd.Parameters.AddWithValue("@err", (object?)result.ErrorMessage ?? DBNull.Value);
 
         cmd.ExecuteNonQuery();
-        UpdateCachesAfterInsert(result);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
@@ -524,43 +539,40 @@ public class DataService
         return new SpeedTestStats();
     }
 
-    private void UpdateCachesAfterInsert(SpeedTestResult result)
+    private void UpdateCachesAfterInsertLocked(SpeedTestResult result)
     {
-        lock (_cacheLock)
+        _recordCountVersion++;
+        _statsVersion++;
+
+        if (_recordCountCache is int cachedCount)
+            _recordCountCache = cachedCount + 1;
+
+        if (_statsCache == null) return;
+
+        var stats = _statsCache;
+        stats.TotalCount++;
+
+        if (TryGetFinite(result.DownloadMbps, out var downloadMbps))
         {
-            _recordCountVersion++;
-            _statsVersion++;
+            if (!stats.MaxDownloadMbps.HasValue || downloadMbps > stats.MaxDownloadMbps.Value)
+                stats.MaxDownloadMbps = downloadMbps;
 
-            if (_recordCountCache is int cachedCount)
-                _recordCountCache = cachedCount + 1;
+            _downloadSumMbps += downloadMbps;
+            _downloadSampleCount++;
+            stats.AvgDownloadMbps = _downloadSampleCount > 0
+                ? _downloadSumMbps / _downloadSampleCount
+                : null;
+        }
 
-            if (_statsCache == null) return;
+        if (TryGetFinite(result.UploadMbps, out var uploadMbps)
+            && (!stats.MaxUploadMbps.HasValue || uploadMbps > stats.MaxUploadMbps.Value))
+        {
+            stats.MaxUploadMbps = uploadMbps;
+        }
 
-            var stats = _statsCache;
-            stats.TotalCount++;
-
-            if (TryGetFinite(result.DownloadMbps, out var downloadMbps))
-            {
-                if (!stats.MaxDownloadMbps.HasValue || downloadMbps > stats.MaxDownloadMbps.Value)
-                    stats.MaxDownloadMbps = downloadMbps;
-
-                _downloadSumMbps += downloadMbps;
-                _downloadSampleCount++;
-                stats.AvgDownloadMbps = _downloadSampleCount > 0
-                    ? _downloadSumMbps / _downloadSampleCount
-                    : null;
-            }
-
-            if (TryGetFinite(result.UploadMbps, out var uploadMbps)
-                && (!stats.MaxUploadMbps.HasValue || uploadMbps > stats.MaxUploadMbps.Value))
-            {
-                stats.MaxUploadMbps = uploadMbps;
-            }
-
-            if (result.LatencyMs is > 0 && (!stats.MinLatencyMs.HasValue || result.LatencyMs < stats.MinLatencyMs.Value))
-            {
-                stats.MinLatencyMs = result.LatencyMs;
-            }
+        if (result.LatencyMs is > 0 && (!stats.MinLatencyMs.HasValue || result.LatencyMs < stats.MinLatencyMs.Value))
+        {
+            stats.MinLatencyMs = result.LatencyMs;
         }
     }
 

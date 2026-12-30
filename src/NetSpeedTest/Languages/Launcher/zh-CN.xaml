@@ -41,5 +41,6 @@
     <sys:String x:Key="Launch_AdapterFailed">失败</sys:String>
     <sys:String x:Key="Launch_NothingToExport">暂无测速结果可导出</sys:String>
     <sys:String x:Key="Launch_Exported">已导出：{0}</sys:String>
+    <sys:String x:Key="Launch_HistorySaveFailed">无法保存到历史记录，仍可导出本次测速结果</sys:String>
     <sys:String x:Key="Launch_ExportFailed">导出失败：{0}</sys:String>
 </ResourceDictionary>

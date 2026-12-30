@@ -41,5 +41,6 @@
     <sys:String x:Key="Launch_AdapterFailed">Failed</sys:String>
     <sys:String x:Key="Launch_NothingToExport">No results to export yet</sys:String>
     <sys:String x:Key="Launch_Exported">Exported to: {0}</sys:String>
+    <sys:String x:Key="Launch_HistorySaveFailed">Could not save to history. You can still export this result.</sys:String>
     <sys:String x:Key="Launch_ExportFailed">Export failed: {0}</sys:String>
 </ResourceDictionary>
