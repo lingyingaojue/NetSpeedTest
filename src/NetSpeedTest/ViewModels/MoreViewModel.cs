@@ -56,14 +56,26 @@ public partial class MoreViewModel : ObservableObject
             $"最短={FormatPingTime(times.Min())} 最长={FormatPingTime(times.Max())} 平均={FormatPingTime(times.Average(), average: true)}";
     }
 
+    internal Func<string, Task<(IPStatus Status, IPAddress? Address, long RoundtripTime, int? Ttl)>> PingProbe { get; init; }
+        = async host =>
+        {
+            using var ping = new Ping();
+            var reply = await ping.SendPingAsync(host, 3000);
+            return (reply.Status, reply.Address, reply.RoundtripTime, reply.Options?.Ttl);
+        };
+
     [RelayCommand]
     private async Task StartPing()
     {
         if (IsPinging) return; IsPinging = true; PingResult = "";
         try
         {
-            using var ping = new Ping();
-            var host = PingHost;
+            var host = PingHost.Trim();
+            if (host.Length == 0)
+            {
+                PingResult = "发送失败: 请输入目标主机" + Environment.NewLine + FormatPingSummary(0, []);
+                return;
+            }
             var count = Math.Clamp(PingCount, 1, 100);
             var sb = new StringBuilder();
             sb.AppendLine($"Ping {host} ({count} 次)");
@@ -74,12 +86,13 @@ public partial class MoreViewModel : ObservableObject
             {
                 try
                 {
-                    var reply = await ping.SendPingAsync(host, 3000);
+                    var reply = await PingProbe(host);
                     sent++; // 发送异常不进入分母；已发送但超时则计丢失。
                     if (reply.Status == IPStatus.Success)
                     {
                         times.Add(reply.RoundtripTime);
-                        sb.AppendLine($"来自 {reply.Address}: 时间={FormatPingTime(reply.RoundtripTime)} TTL={reply.Options?.Ttl}");
+                        var ttl = reply.Ttl.HasValue ? $" TTL={reply.Ttl}" : "";
+                        sb.AppendLine($"来自 {reply.Address}: 时间={FormatPingTime(reply.RoundtripTime)}{ttl}");
                     }
                     else { sb.AppendLine($"来自 {reply.Address}: {reply.Status}"); }
                 }
@@ -137,22 +150,27 @@ public partial class MoreViewModel : ObservableObject
     [ObservableProperty] private string _httpResult = "";
     [ObservableProperty] private bool _isHttpTesting;
 
+    private static bool IsHttpUrl(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+        (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) && uri.Host.Length > 0 && uri.Port > 0;
+
     [RelayCommand]
     private async Task StartHttp()
     {
         if (IsHttpTesting) return; IsHttpTesting = true; HttpResult = "";
         try
         {
-            var sb = new StringBuilder(); sb.AppendLine($"HTTP 测速: {HttpUrl}"); sb.AppendLine(new string('-', 40));
+            var url = HttpUrl.Trim();
+            if (!IsHttpUrl(url)) { HttpResult = "请输入有效的 HTTP 或 HTTPS 地址"; return; }
+            var sb = new StringBuilder(); sb.AppendLine($"HTTP 测速: {url}"); sb.AppendLine(new string('-', 40));
             try
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                using var req = new HttpRequestMessage(HttpMethod.Head, HttpUrl); var sw = System.Diagnostics.Stopwatch.StartNew();
+                using var req = new HttpRequestMessage(HttpMethod.Head, url); var sw = System.Diagnostics.Stopwatch.StartNew();
                 using var resp = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token); sw.Stop();
                 sb.AppendLine($"状态码: {(int)resp.StatusCode} {resp.ReasonPhrase}"); sb.AppendLine($"响应时间: {sw.ElapsedMilliseconds}ms"); sb.AppendLine($"服务器: {resp.Headers.Server}"); sb.AppendLine($"Content-Type: {resp.Content.Headers.ContentType}");
                 if (resp.Content.Headers.ContentLength.HasValue) sb.AppendLine($"Content-Length: {resp.Content.Headers.ContentLength} bytes");
             }
-            catch (TaskCanceledException) { sb.AppendLine("请求超时 (10s)"); }
+            catch (OperationCanceledException) { sb.AppendLine("请求超时"); }
             catch (Exception ex) { sb.AppendLine($"请求失败: {ex.Message}"); }
             HttpResult = sb.ToString();
         }
@@ -218,13 +236,15 @@ public partial class MoreViewModel : ObservableObject
         try
         {
             if (!int.TryParse(Port, out var pn) || pn < 1 || pn > 65535) { PortResult = "端口号无效 (1-65535)"; return; }
-            var sb = new StringBuilder(); sb.AppendLine($"TCP 连接测试: {PortHost}:{pn}"); sb.AppendLine(new string('-', 40));
+            var host = PortHost.Trim();
+            if (host.Length == 0) { PortResult = "请输入目标主机"; return; }
+            var sb = new StringBuilder(); sb.AppendLine($"TCP 连接测试: {host}:{pn}"); sb.AppendLine(new string('-', 40));
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             var sw = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 using var tcp = new TcpClient();
-                await tcp.ConnectAsync(PortHost, pn, cts.Token); sw.Stop();
+                await tcp.ConnectAsync(host, pn, cts.Token); sw.Stop();
                 sb.AppendLine($"结果: 端口开放 (耗时 {sw.ElapsedMilliseconds}ms)");
             }
             catch (OperationCanceledException) { sb.AppendLine("结果: 连接超时"); }
@@ -526,11 +546,13 @@ public partial class MoreViewModel : ObservableObject
         if (IsHeaderChecking) return; IsHeaderChecking = true; HeaderResult = "";
         try
         {
-            var sb = new StringBuilder(); sb.AppendLine($"HTTP Header: {HeaderUrl}"); sb.AppendLine(new string('-', 40));
+            var url = HeaderUrl.Trim();
+            if (!IsHttpUrl(url)) { HeaderResult = "请输入有效的 HTTP 或 HTTPS 地址"; return; }
+            var sb = new StringBuilder(); sb.AppendLine($"HTTP Header: {url}"); sb.AppendLine(new string('-', 40));
             try
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                using var req = new HttpRequestMessage(HttpMethod.Head, HeaderUrl);
+                using var req = new HttpRequestMessage(HttpMethod.Head, url);
                 using var resp = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
                 sb.AppendLine($"{(int)resp.StatusCode} {resp.ReasonPhrase}  (HTTP {resp.Version})");
                 sb.AppendLine(new string('-', 40));
@@ -538,6 +560,7 @@ public partial class MoreViewModel : ObservableObject
                 foreach (var h in resp.Content.Headers) { foreach (var v in h.Value) sb.AppendLine($"{h.Key}: {v}"); }
                 sb.AppendLine(new string('-', 40)); sb.AppendLine($"共 {resp.Headers.Count() + resp.Content.Headers.Count()} 个响应头");
             }
+            catch (OperationCanceledException) { sb.AppendLine("请求超时"); }
             catch (Exception ex) { sb.AppendLine($"请求失败: {ex.Message}"); }
             HeaderResult = sb.ToString();
         }
