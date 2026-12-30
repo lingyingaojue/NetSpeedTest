@@ -7,12 +7,16 @@
     程序\NetSpeedTest. It does not extract anything into %TEMP% at startup.
     Existing portable user data in <output>\data and the .portable-data marker
     are preserved when the runtime files are refreshed.
+.PARAMETER Archive
+    Add startup instructions and create a clean ZIP next to the output directory.
+    Omit when building the runtime-only installer stage.
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('win-x64')]
     [string]$Runtime = 'win-x64',
-    [string]$Output = ''
+    [string]$Output = '',
+    [switch]$Archive
 )
 
 $ErrorActionPreference = 'Stop'
@@ -70,26 +74,13 @@ $declared = [regex]::Match([IO.File]::ReadAllText($project), '<Version>\s*([^<\s
 if ($version.FileVersion -ne "$declared.0") { throw "Unexpected FileVersion: $($version.FileVersion)" }
 $exeHash = (Get-FileHash -LiteralPath (Join-Path $stage 'NetSpeedTest.dll') -Algorithm SHA256).Hash
 
-$preserveNames = @('data', '.portable-data')
-if (Test-Path -LiteralPath $Output) {
-    foreach ($item in @(Get-ChildItem -LiteralPath $Output -Force)) {
-        if ($preserveNames -contains $item.Name) { continue }
-        Remove-Item -LiteralPath $item.FullName -Recurse -Force
+# Inventory and archive ONLY the fresh stage. Never enumerate or package a live data directory.
+$files = @(Get-ChildItem -LiteralPath $stage -Recurse -File -Force)
+foreach ($file in $files) {
+    if ($file.Extension -notin @('.exe', '.dll') -and $file.Name -notin @('NetSpeedTest.deps.json', 'NetSpeedTest.runtimeconfig.json')) {
+        throw "Unexpected non-runtime file: $($file.Name)"
     }
-} else {
-    New-Item -ItemType Directory -Path $Output -Force | Out-Null
 }
-
-# Copy from the already validated staging folder. Existing portable data is never touched.
-foreach ($item in @(Get-ChildItem -LiteralPath $stage -Force)) {
-    Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $Output $item.Name) -Recurse -Force
-}
-if (-not (Test-Path -LiteralPath (Join-Path $Output 'data'))) {
-    # No user data is created by publishing; the app creates it only when portable mode is needed.
-}
-Remove-Item -LiteralPath $stage -Recurse -Force
-
-$files = @(Get-ChildItem -LiteralPath $Output -Recurse -File -Force | Where-Object { $_.FullName -notmatch '\\data(\\|$)' })
 $bytes = ($files | Measure-Object -Property Length -Sum).Sum
 $manifest = [ordered]@{
     product = 'NetSpeedTest'
@@ -103,8 +94,31 @@ $manifest = [ordered]@{
     assemblySha256 = $exeHash
     productVersion = $version.ProductVersion
 }
-$manifestPath = Join-Path $Output 'publish-manifest.json'
+$manifestPath = Join-Path $stage 'publish-manifest.json'
 [IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding($false)))
+
+New-Item -ItemType Directory -Path $Output -Force | Out-Null
+if ($Archive) {
+    # Use code points for the Chinese guide name under Windows PowerShell 5.1.
+    $guideName = (-join [char[]](0x4F7F,0x7528,0x8BF4,0x660E)) + '.txt'
+    $guide = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'startup-guide.txt'))
+    [IO.File]::WriteAllText((Join-Path $stage $guideName), "NetSpeedTest v$declared`r`n`r`n$guide", (New-Object Text.UTF8Encoding($true)))
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archivePath = Join-Path (Split-Path -Parent $Output) "NetSpeedTest-$Runtime-folder.zip"
+    $tempZip = "$stage.zip"
+    [IO.Compression.ZipFile]::CreateFromDirectory($stage, $tempZip)
+    Copy-Item -LiteralPath $tempZip -Destination $archivePath -Force
+    Remove-Item -LiteralPath $tempZip -Force
+    Write-Host "Archive: $archivePath"
+    Write-Host "Archive SHA256: $((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash)"
+}
+
+# Refresh only files built in this run. Do not remove portable data, logs or unrelated files.
+foreach ($item in @(Get-ChildItem -LiteralPath $stage -Force)) {
+    Copy-Item -LiteralPath $item.FullName -Destination $Output -Recurse -Force
+}
+$manifestPath = Join-Path $Output 'publish-manifest.json'
+Remove-Item -LiteralPath $stage -Recurse -Force
 
 Write-Host 'Folder publish OK' -ForegroundColor Green
 Write-Host ("Output: {0}" -f $Output)

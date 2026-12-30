@@ -215,7 +215,7 @@
 | `theme.json` / `language.json` | 主题与界面语言选择 |
 
 > 程序内嵌一份默认 `appsettings.json`，与用户覆盖层合并生效，删除用户目录即恢复出厂设置。<br>
-> 以 `--debug` 启动参数运行，可在 exe 同级目录生成 `debug.log` 日志。
+> 启动诊断默认写入 `%LOCALAPPDATA%\NetSpeedTest\logs\startup.log`；若无法写入，依次尝试 `%TEMP%\NetSpeedTest\logs` 和程序目录。常规调试日志仍需 `--debug`，优先写入程序旁的 `debug.log`。
 
 > **安装版与便携回退：** 正常情况使用上面的 `%LOCALAPPDATA%\NetSpeedTest\`。如果启动时默认数据目录不可读写，程序会保持原目录不动，把数据复制到 exe 旁边的 `data\`，并写入 `.portable-data` 标记；此后固定使用该副本。安装版的这个位置是 `%ProgramFiles%\NetSpeedTest\data\`。备份前请以程序提示/实际使用的数据目录为准。安装、覆盖升级和卸载都不会删除 `data\` 或 `.portable-data`。
 
@@ -283,11 +283,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\build-installe
 ### 发布单文件版
 
 ```powershell
-dotnet publish src\NetSpeedTest\NetSpeedTest.csproj -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-singlefile.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-folder.ps1 -Archive
 ```
 
-产物为单个自包含 exe（约 170 MB），目标机器无需预装 .NET 运行时。
+第一条命令生成 `dist\NetSpeedTest.exe` 和使用说明。第二条生成完整文件夹及 `程序\NetSpeedTest-win-x64-folder.zip`，压缩包由干净的暂存目录生成，不含本机用户数据。两个版本都无需预装 .NET。
+
+**双击后没有窗口？** 先检查管理员授权提示和系统托盘。若没有本次启动日志，单文件宿主可能在运行应用代码前就因 `%TEMP%` 不可写或空间不足而退出。请将文件夹版 ZIP 全部解压到新目录，再运行其中的 `NetSpeedTest.exe`，不要只复制 exe。默认数据由两版共用；若原程序旁存在 `.portable-data`，先从托盘退出并备份，再将该标记与 `data` 一起迁移，不要覆盖已有数据。
 
 ### 端到端脚本
 

@@ -215,7 +215,7 @@ All user data lives under `%LOCALAPPDATA%\NetSpeedTest\`:
 | `theme.json` / `language.json` | Theme and UI language selection |
 
 > A default `appsettings.json` is embedded in the executable and merged with the user override, so deleting the user folder restores factory settings.<br>
-> Launch with the `--debug` argument to write `debug.log` next to the executable.
+> Startup diagnostics go to `%LOCALAPPDATA%\NetSpeedTest\logs\startup.log`, falling back to `%TEMP%\NetSpeedTest\logs` and then the application directory. Regular debug logging still requires `--debug` and prefers `debug.log` next to the executable.
 
 > **Installer and portable fallback:** Normally the app uses `%LOCALAPPDATA%\NetSpeedTest\` above. If that directory cannot be read and written safely at startup, the app leaves it untouched, copies the data to `data\` beside the exe and writes a `.portable-data` marker, then sticks to that copy. For the installer, this location is `%ProgramFiles%\NetSpeedTest\data\`. Back up the folder the app actually reports or uses. Installing, upgrading over an existing copy and uninstalling never delete `data\` or `.portable-data`.
 
@@ -283,11 +283,13 @@ The script first publishes a completely fresh self-contained folder, verifies it
 ### Publish a Single-File Build
 
 ```powershell
-dotnet publish src\NetSpeedTest\NetSpeedTest.csproj -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-singlefile.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-folder.ps1 -Archive
 ```
 
-The result is one self-contained executable (about 170 MB); the target machine needs no .NET runtime installed.
+The first command produces `dist\NetSpeedTest.exe` and instructions. The second produces a complete folder and `程序\NetSpeedTest-win-x64-folder.zip` from a clean stage without local user data. Neither version requires a separate .NET installation.
+
+**No window after launch?** Check the administrator prompt and system tray first. If there is no new startup log, the single-file host may have exited before running application code because `%TEMP%` is unwritable or out of space. Extract the entire folder ZIP to a new directory and run `NetSpeedTest.exe` there; do not copy just the executable. Both editions share the default data location. If `.portable-data` exists beside the old executable, exit from the tray and back up first. Move the marker and `data` together without overwriting existing data.
 
 ### End-to-End Scripts
 

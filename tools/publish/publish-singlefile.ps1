@@ -5,7 +5,7 @@
 .DESCRIPTION
     发布到仓库根目录的 dist\，产物必须是单个 NetSpeedTest.exe（无 dll/pdb/json），
     并校验大小、文件版本与 SHA256；同时生成中文使用说明。
-    只允许写入仓库内的 dist 目录，避免误删其它路径。
+    仅从独立暂存目录更新 exe 和使用说明，不清空 dist 中的便携数据或其他发布文件。
 .EXAMPLE
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-singlefile.ps1
 #>
@@ -46,12 +46,10 @@ if ($fs -and ($fs.Free -lt 5GB)) {
     throw ("磁盘可用空间不足 5 GB（当前约 {0:N1} GB）" -f ($fs.Free / 1GB))
 }
 
-# 清理旧产物（路径已校验在仓库 dist 内）
-if (Test-Path $Output) {
-    Get-ChildItem $Output -Force | Remove-Item -Recurse -Force
-} else {
-    New-Item -ItemType Directory -Path $Output -Force | Out-Null
-}
+# 暂存目录与目标同盘；即使发布或校验失败，也不碰旧版本和用户的便携数据。
+$stage = Join-Path $repo ('.dsh-dev\publish-single-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $stage -Force | Out-Null
+try {
 
 Write-Host "开始发布单文件版（$Runtime）..." -ForegroundColor Cyan
 $publishArgs = @(
@@ -65,17 +63,17 @@ $publishArgs = @(
     '-p:DebugSymbols=false',
     '-p:PublishTrimmed=false',
     '-p:EnableCompressionInSingleFile=false',
-    '-o', $Output
+    '-o', $stage
 )
 & dotnet @publishArgs
 if ($LASTEXITCODE -ne 0) {
     throw "发布失败，dotnet publish 退出码 $LASTEXITCODE"
 }
 
-$files = @(Get-ChildItem $Output -File -Force)
+$files = @(Get-ChildItem -LiteralPath $stage -Force)
 $exeName = 'NetSpeedTest.exe'
-$exe = Join-Path $Output $exeName
-if (-not (Test-Path $exe)) { throw "发布目录里没有 $exeName" }
+$exe = Join-Path $stage $exeName
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "发布目录里没有 $exeName" }
 if ($files.Count -ne 1 -or $files[0].Name -ne $exeName) {
     throw ("发布目录不是单文件：{0}" -f (($files | ForEach-Object { $_.Name }) -join ', '))
 }
@@ -97,35 +95,32 @@ if ($version.ProductVersion -notlike "$declared*") {
 
 $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
 
-# 使用说明（给非技术用户）
+# 两种免安装包共用同一份故障排查说明。
+$guide = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'startup-guide.txt'))
 $note = @"
 NetSpeedTest 单文件版（v$declared）
 ================================
 
-怎么打开
-  双击 NetSpeedTest.exe。程序需要管理员权限，弹出用户账户控制时点“是”。
-  首次运行如果出现 Windows 安全提示（SmartScreen）：
-  点“更多信息”→“仍要运行”（本程序未做代码签名）。
-
-数据在哪
-  C:\Users\<你的用户名>\AppData\Local\NetSpeedTest
-  里面是历史记录数据库（NetSpeedTest.db）和设置文件。
-
-怎么备份
-  完全退出程序后，把上面整个 NetSpeedTest 文件夹复制到别处即可。
-  恢复时同样先退出程序，再用备份覆盖回去。
-
-说明
-  - 这是一个自包含的单文件版本，目标电脑不需要安装 .NET。
-  - 文件约 170 MB；首次启动会稍慢（运行时把内置组件释放到临时目录）。
-  - 程序每次启动都会请求管理员权限，这是当前版本的既有设计。
+$guide
 
 发布信息
   文件大小：{0:N0} 字节（约 {1:N1} MB）
   SHA256：{2}
 "@ -f $size, ($size / 1MB), $hash
-$notePath = Join-Path $Output '使用说明.txt'
+$notePath = Join-Path $stage '使用说明.txt'
 [System.IO.File]::WriteAllText($notePath, $note.Replace("`r`n", "`n").Replace("`n", "`r`n"), (New-Object System.Text.UTF8Encoding($true)))
+
+New-Item -ItemType Directory -Path $Output -Force | Out-Null
+foreach ($file in @($exe, $notePath)) {
+    $target = Join-Path $Output ([IO.Path]::GetFileName($file))
+    if ([IO.File]::Exists($target)) { [IO.File]::Replace($file, $target, [NullString]::Value) }
+    else { [IO.File]::Move($file, $target) }
+}
+$exe = Join-Path $Output $exeName
+$notePath = Join-Path $Output '使用说明.txt'
+} finally {
+    Remove-Item -LiteralPath $stage -Recurse -Force
+}
 
 Write-Host ''
 Write-Host '发布成功' -ForegroundColor Green
