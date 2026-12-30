@@ -148,20 +148,28 @@ public partial class MoreViewModel : ObservableObject
     [ObservableProperty] private string _traceResult = "";
     [ObservableProperty] private bool _isTracing;
 
+    internal Func<string, int, Task<(IPStatus Status, IPAddress? Address, long RoundtripTime)>> TraceProbe { get; init; }
+        = async (host, ttl) =>
+        {
+            using var ping = new Ping();
+            var reply = await ping.SendPingAsync(host, 3000, new byte[32], new PingOptions(ttl, true));
+            return (reply.Status, reply.Address, reply.RoundtripTime);
+        };
+
     [RelayCommand]
     private async Task StartTrace()
     {
         if (IsTracing) return; IsTracing = true; TraceResult = "";
         try
         {
-            var sb = new StringBuilder(); sb.AppendLine($"路由追踪到 {TraceHost} (最多 30 跳)"); sb.AppendLine(new string('-', 40));
-            using var ping = new Ping();
+            var host = TraceHost.Trim();
+            if (host.Length == 0) { TraceResult = "请输入目标主机"; return; }
+            var sb = new StringBuilder(); sb.AppendLine($"路由追踪到 {host} (最多 30 跳)"); sb.AppendLine(new string('-', 40));
             for (int ttl = 1; ttl <= 30; ttl++)
             {
                 try
                 {
-                    var opt = new PingOptions(ttl, dontFragment: true);
-                    var reply = await ping.SendPingAsync(TraceHost, 3000, new byte[32], opt);
+                    var reply = await TraceProbe(host, ttl);
                     sb.Append($"{ttl,2}  ");
                     if (reply.Status == IPStatus.Success || reply.Status == IPStatus.TtlExpired)
                         sb.AppendLine($"{reply.Address}  {reply.RoundtripTime}ms");
@@ -171,9 +179,10 @@ public partial class MoreViewModel : ObservableObject
                         sb.AppendLine($"* {reply.Status}");
                     if (reply.Status == IPStatus.Success) { sb.AppendLine(new string('-', 40)); sb.AppendLine("已到达目标"); break; }
                 }
-                catch (Exception ex) { sb.AppendLine($"{ttl,2}  * 错误: {ex.Message}"); }
+                catch (Exception ex) { sb.AppendLine($"{ttl,2}  * 错误: {ex.Message}"); break; }
                 TraceResult = sb.ToString(); await Task.Delay(50);
             }
+            TraceResult = sb.ToString();
         }
         catch (Exception ex) { TraceResult = $"路由追踪失败: {ex.Message}"; }
         finally { IsTracing = false; }
