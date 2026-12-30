@@ -166,11 +166,12 @@ public partial class SpeedTestService
         /// 上传路径以字节计数器作为速率来源，本身没有逐 URL 速率，
         /// 但必须能看出哪些 URL 被服务器拒收或超时，否则状态会退化成“测速完成”。
         /// </summary>
-        public List<UrlTestDetail> BuildDetails()
+        public List<UrlTestDetail> BuildDetails(bool attemptedOnly = false)
         {
             lock (_sync)
             {
-                return _urls.Select(url =>
+                // 节点清单可包含全部地址，但成绩只统计已有明确结果的请求。
+                return _urls.Where(url => !attemptedOnly || _health[url].Attempted).Select(url =>
                 {
                     var h = _health[url];
                     var failed = h.Assigned && h.Success == 0 && (h.Fail > 0 || h.Timeouts > 0);
@@ -213,7 +214,8 @@ public partial class SpeedTestService
     private Task StartNicMonitor(Stopwatch overall, CancellationToken stop, List<NetworkAdapterInfo> adapters, TrafficState st,
         Action<double, double, long>? download, Action<double, double, long>? upload, Action<string, double, double>? adapterRates,
         Action<double>? averageDownload, Action<double>? averageUpload, Action<double>? averageTotal, Action<double>? averageSpeed,
-        Action<long>? totalBytes, AdaptiveController? downloadAdaptive = null, AdaptiveController? uploadAdaptive = null)
+        Action<long>? totalBytes, AdaptiveController? downloadAdaptive = null, AdaptiveController? uploadAdaptive = null,
+        TestMode mode = TestMode.Full)
     {
         // 必须在启动 worker 之前取基线，否则首个轮询间隔内的流量将永久丢失。
         var previous = new Dictionary<string, (long Received, long Sent)>();

@@ -126,6 +126,18 @@ public class UrlBalancerTests
     }
 
     [Fact]
+    public void Result_view_excludes_unassigned_and_aborted_requests_without_an_outcome()
+    {
+        var balancer = CreateDlBalancer("https://a/x", "https://b/x", "https://c/x");
+        var first = balancer.GetUrlForWorker(0);
+        balancer.GetUrlForWorker(1);
+        Assert.Empty(balancer.BuildDetails(attemptedOnly: true));
+        balancer.ReportTimeout(first);
+        Assert.True(Assert.Single(balancer.BuildDetails(attemptedOnly: true)).IsFailed);
+        Assert.Equal(3, balancer.BuildDetails().Count);
+    }
+
+    [Fact]
     public void Constructor_DeduplicatesUrls_CaseInsensitive()
     {
         var balancer = new SpeedTestService.UrlBalancer(
