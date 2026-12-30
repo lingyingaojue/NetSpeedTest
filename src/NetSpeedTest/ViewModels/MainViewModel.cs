@@ -8,6 +8,7 @@ using NetSpeedTest.Models;
 using NetSpeedTest.Models.Web;
 using NetSpeedTest.Services;
 using NetSpeedTest.Services.Contracts;
+using NetSpeedTest.Services.Net;
 using NetSpeedTest.Helpers;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
@@ -33,8 +34,9 @@ public partial class MainViewModel : ObservableObject, IAppHost
     private readonly ISpeedTestServiceFactory _speedTestFactory;
     private readonly IPageFactory _pageFactory;
     private readonly SpeedTestOptions _options;
-    private readonly ConcurrentDictionary<string, NicQualityState> _nicQuality = new();
-    private MultiNicMetricCallbacks? _multiNicMetricCallbacks;
+    private readonly ConcurrentDictionary<string, QualitySummary> _nicQuality = new();
+    private readonly MultiNicMetricCallbacks _multiNicMetricCallbacks;
+    private SpeedTestService? _activeService;
     private readonly NetworkMonitorService _networkMonitorService;
     private readonly SemaphoreSlim _adapterRefreshGate = new(1, 1);
     private bool _pendingAdapterRefresh;
@@ -91,10 +93,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
     private TestMode? _currentTestMode;
     private int _startUrlCount;
     public event Action<string, string>? TestCompletedNotify;
-    private readonly List<double> _lanLatencies = new();
-    private readonly List<double> _wanLatencies = new();
-    private readonly List<double> _jitterSamples = new();
-    private readonly object _latencyLock = new();
+    private readonly object _threadCountLock = new();
     private PacketLossCounter _packetLoss = new();
     private double _peakCombinedMbps;
     private int _maxActiveThreadCount;
@@ -698,7 +697,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         if (!await PrepareAndStartAsync(selectedUrls, TestMode.Download)) return;
         try
         {
-            var svc = _speedTestFactory.Create();
+            var svc = CreateTestService();
             var gw = _networkInfoService.FindPingableGateway(selectedAdapters);
             Logger.Log($"测速启动: gateway={gw ?? "null"}, adapters={selectedAdapters.Count}");
             var pn = SelectedProfile?.Name ?? "未知配置";
@@ -711,7 +710,9 @@ public partial class MainViewModel : ObservableObject, IAppHost
                     onDownloadProgress: SingleDownloadProgress(selectedAdapters[0]),
                     onUploadProgress: SingleUploadProgress(selectedAdapters[0]),
                     onActiveThreadCount: OnActiveThreadCount,
-                    onLatency: OnLatency, onWanLatency: OnWanLatency, onJitter: OnJitterSample,
+                    onLatency: v => OnNicLatency(selectedAdapters[0], v),
+                    onWanLatency: v => OnNicWanLatency(selectedAdapters[0], v),
+                    onJitter: v => OnNicJitterRtt(selectedAdapters[0], v),
                     onPacketLoss: OnPacketLossSample,
                     onAverageSpeed: OnAverageSpeed, onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                     onTotalBytes: OnTotalBytes,
@@ -727,7 +728,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
                     onDownloadProgress: OnDownloadProgress,
                     onUploadProgress: OnUploadProgress,
                     onActiveThreadCount: OnActiveThreadCount,
-                    onLatency: OnLatency, onWanLatency: OnWanLatency, onJitter: OnJitterSample,
                     onPacketLoss: OnPacketLossSample,
                     onAverageSpeed: OnAverageSpeed, onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                     onTotalBytes: OnTotalBytes,
@@ -755,7 +755,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         if (!await PrepareAndStartAsync(selectedUrls, TestMode.Upload)) return;
         try
         {
-            var svc = _speedTestFactory.Create();
+            var svc = CreateTestService();
             var gw = _networkInfoService.FindPingableGateway(selectedAdapters);
             if (selectedAdapters.Count == 1)
             {
@@ -765,7 +765,9 @@ public partial class MainViewModel : ObservableObject, IAppHost
                     onDownloadProgress: SingleDownloadProgress(selectedAdapters[0]),
                     onUploadProgress: SingleUploadProgress(selectedAdapters[0]),
                     onActiveThreadCount: OnActiveThreadCount,
-                    onLatency: OnLatency, onWanLatency: OnWanLatency, onJitter: OnJitterSample,
+                    onLatency: v => OnNicLatency(selectedAdapters[0], v),
+                    onWanLatency: v => OnNicWanLatency(selectedAdapters[0], v),
+                    onJitter: v => OnNicJitterRtt(selectedAdapters[0], v),
                     onPacketLoss: OnPacketLossSample,
                     onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                     onTotalBytes: OnTotalBytes,
@@ -782,7 +784,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
                     onDownloadProgress: OnDownloadProgress,
                     onUploadProgress: OnUploadProgress,
                     onActiveThreadCount: OnActiveThreadCount,
-                    onLatency: OnLatency, onWanLatency: OnWanLatency, onJitter: OnJitterSample,
                     onPacketLoss: OnPacketLossSample,
                     onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                     onTotalBytes: OnTotalBytes,
@@ -814,7 +815,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
                 dlUrls.Count + ulUrls.Count)) return;
         try
         {
-            var svc = _speedTestFactory.Create();
+            var svc = CreateTestService();
             var gw = _networkInfoService.FindPingableGateway(selectedAdapters);
             if (effectiveMode == TestMode.Upload)
             {
@@ -824,7 +825,9 @@ public partial class MainViewModel : ObservableObject, IAppHost
                         gateway: gw,
                         onDownloadProgress: SingleDownloadProgress(selectedAdapters[0]), onUploadProgress: SingleUploadProgress(selectedAdapters[0]),
                         onActiveThreadCount: OnActiveThreadCount,
-                        onLatency: OnLatency, onWanLatency: OnWanLatency, onJitter: OnJitterSample,
+                        onLatency: v => OnNicLatency(selectedAdapters[0], v),
+                        onWanLatency: v => OnNicWanLatency(selectedAdapters[0], v),
+                        onJitter: v => OnNicJitterRtt(selectedAdapters[0], v),
                         onPacketLoss: OnPacketLossSample,
                         onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                         onTotalBytes: OnTotalBytes,
@@ -838,7 +841,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
                         onNicDownloadProgress: OnNicDownloadProgress, onNicUploadProgress: OnNicUploadProgress,
                         onDownloadProgress: OnDownloadProgress, onUploadProgress: OnUploadProgress,
                         onActiveThreadCount: OnActiveThreadCount,
-                        onLatency: OnLatency, onWanLatency: OnWanLatency, onJitter: OnJitterSample,
                         onPacketLoss: OnPacketLossSample,
                         onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                         onTotalBytes: OnTotalBytes,
@@ -855,7 +857,9 @@ public partial class MainViewModel : ObservableObject, IAppHost
                         gateway: gw,
                         onDownloadProgress: SingleDownloadProgress(selectedAdapters[0]), onUploadProgress: SingleUploadProgress(selectedAdapters[0]),
                         onActiveThreadCount: OnActiveThreadCount,
-                        onLatency: OnLatency, onWanLatency: OnWanLatency, onJitter: OnJitterSample,
+                        onLatency: v => OnNicLatency(selectedAdapters[0], v),
+                        onWanLatency: v => OnNicWanLatency(selectedAdapters[0], v),
+                        onJitter: v => OnNicJitterRtt(selectedAdapters[0], v),
                         onPacketLoss: OnPacketLossSample,
                         onAverageSpeed: OnAverageSpeed,
                         onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
@@ -870,7 +874,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
                         onNicDownloadProgress: OnNicDownloadProgress, onNicUploadProgress: OnNicUploadProgress,
                         onDownloadProgress: OnDownloadProgress, onUploadProgress: OnUploadProgress,
                         onActiveThreadCount: OnActiveThreadCount,
-                        onLatency: OnLatency, onWanLatency: OnWanLatency, onJitter: OnJitterSample,
                         onPacketLoss: OnPacketLossSample,
                         onAverageSpeed: OnAverageSpeed, onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                         onTotalBytes: OnTotalBytes,
@@ -885,7 +888,9 @@ public partial class MainViewModel : ObservableObject, IAppHost
                     gateway: gw,
                     onDownloadProgress: SingleDownloadProgress(selectedAdapters[0]), onUploadProgress: SingleUploadProgress(selectedAdapters[0]),
                     onActiveThreadCount: OnActiveThreadCount,
-                    onLatency: OnLatency, onWanLatency: OnWanLatency, onJitter: OnJitterSample,
+                    onLatency: v => OnNicLatency(selectedAdapters[0], v),
+                    onWanLatency: v => OnNicWanLatency(selectedAdapters[0], v),
+                    onJitter: v => OnNicJitterRtt(selectedAdapters[0], v),
                     onPacketLoss: OnPacketLossSample,
                     onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                     onTotalBytes: OnTotalBytes,
@@ -899,7 +904,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
                     onNicDownloadProgress: OnNicDownloadProgress, onNicUploadProgress: OnNicUploadProgress,
                     onDownloadProgress: OnDownloadProgress, onUploadProgress: OnUploadProgress,
                     onActiveThreadCount: OnActiveThreadCount,
-                    onLatency: OnLatency, onWanLatency: OnWanLatency, onJitter: OnJitterSample,
                     onPacketLoss: OnPacketLossSample,
                     onAverageDownload: OnAverageDownload, onAverageUpload: OnAverageUpload, onAverageTotal: OnAverageTotal,
                     onTotalBytes: OnTotalBytes,
@@ -915,6 +919,13 @@ public partial class MainViewModel : ObservableObject, IAppHost
 
 
     // ==================== 共用辅助 ====================
+
+    private SpeedTestService CreateTestService()
+    {
+        _activeService = _speedTestFactory.Create();
+        _activeService.QualityStateChanged += OnQualityStateChanged;
+        return _activeService;
+    }
 
     private Task<bool> PrepareAndStartAsync(List<string> urls, TestMode mode, int? urlCount = null) =>
         PrepareAndStartAsync(urlCount ?? urls.Count, mode, token => ShowPreparingDialogAsync(urls, token));
@@ -1039,8 +1050,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
         OnPropertyChanged(nameof(UploadMbpsDisplay));
         OnPropertyChanged(nameof(TotalRateMbps));
         LatencyMs = null; WanLatencyMs = null; JitterMs = null;
-        lock (_latencyLock) { _lanLatencies.Clear(); _wanLatencies.Clear(); _jitterSamples.Clear(); }
-        Logger.Log($"[D-START] lists cleared: lan=0 wan=0 jitter=0 delaySec={_options.AverageDelaySec}");
         AverageMbps = null; AverageDownloadMbps = null; AverageUploadMbps = null; AverageTotalMbps = null;
         _maxActiveThreadCount = 0;
         _packetLoss = new PacketLossCounter();
@@ -1081,9 +1090,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
             DownloadMbps = AverageDownloadMbps ?? DownloadMbps,
             UploadMbps = AverageUploadMbps ?? UploadMbps,
             TotalBytes = TotalBytes ?? 0,
-            LatencyMs = LatencyMs,
-            WanLatencyMs = WanLatencyMs,
-            PacketLoss = _packetLoss.Snapshot.Percent,
             ErrorMessage = LocalizationService.Get("Launch_Cancelled"),
             NodeName = SelectedProfile?.Name ?? "",
             NetworkAdapterName = string.Join(", ", GetSelectedAdapters().Select(a => a.Name ?? "")),
@@ -1129,16 +1135,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         // API 发起的测速不弹模态结果窗：模态窗口会阻塞 UI 线程直到用户关闭，
         // 期间 IsTesting 保持 true、Dispatcher 无法响应，Web API 全部超时。
         if (ConsumeApiInitiatedTest()) showDialog = false;
-        int lanCount, wanCount, jitterCount;
-        lock (_latencyLock) { lanCount = _lanLatencies.Count; wanCount = _wanLatencies.Count; jitterCount = _jitterSamples.Count; }
-        Logger.Log($"[D-FIN1] VM.LatencyMs={LatencyMs:F1} VM.WanLatencyMs={WanLatencyMs:F1} VM.JitterMs={JitterMs:F1} lists: lan={lanCount} wan={wanCount} jitter={jitterCount}");
-        lock (_latencyLock) { if (_lanLatencies.Count > 0) { result.LatencyMs = _lanLatencies.Average(); } }
-        lock (_latencyLock) { if (_wanLatencies.Count > 0) result.WanLatencyMs = _wanLatencies.Average(); }
-        result.WanLatencyMs = (result.WanLatencyMs ?? 0) > 0 ? result.WanLatencyMs : null;
-        var j = ComputeJitter();
-        result.PacketLoss = _packetLoss.Snapshot.Percent;
-        result.JitterMs = double.IsNaN(j) ? null : j;
-        Logger.Log($"[D-FIN2] result.LatencyMs={result.LatencyMs:F1}(AVG) VM.LatencyMs={LatencyMs:F1}(LAST) result.WanLatencyMs={result.WanLatencyMs:F1}(AVG) VM.WanLatencyMs={WanLatencyMs:F1}(LAST) result.JitterMs={result.JitterMs:F1} VM.JitterMs={JitterMs:F1}");
+        QualitySummary.ApplyFinal(_nicQuality, _packetLoss, result);
         var mode = _currentTestMode ?? TestMode.Download;
         MeasurementSummary.Normalize(result, mode, cancelled);
         PublishFinalMetrics(result, [result], cancelled);
@@ -1190,7 +1187,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
         var aggregate = MeasurementSummary.CreateBatch(results, mode, _peakCombinedMbps);
         aggregate.DurationSeconds = _stopwatch?.Elapsed.TotalSeconds ?? results.Max(r => r.DurationSeconds);
         aggregate.ThreadCount = _maxActiveThreadCount;
-        ApplyPerNicQuality(results, aggregate);
+        QualitySummary.ApplyFinal(_nicQuality, _packetLoss, aggregate, results);
         PublishFinalMetrics(aggregate, results);
         var persist = PersistHook ?? _dataService.SaveResult;
         foreach (var r in results)
@@ -1266,6 +1263,12 @@ public partial class MainViewModel : ObservableObject, IAppHost
                 item.JitterMs = row.JitterMs;
                 item.PacketLossPercent = row.PacketLoss;
             }
+            else if (cancelled && _nicQuality.TryGetValue(item.AdapterId, out var card))
+            {
+                // 多卡取消只有合计记录，分卡显示仍须读取已采集数据，而不是等待 UI 队列。
+                card.Final.ApplyTo(item);
+                item.PacketLossPercent = card.Loss.Snapshot.Percent;
+            }
             item.SetStatus(cancelled ? "Launch_Cancelled" :
                 row?.ErrorMessage != null ? "Launch_AdapterFailed" :
                 row != null && MeasurementSummary.MissingDirection(row, _currentTestMode ?? TestMode.Download)
@@ -1274,6 +1277,8 @@ public partial class MainViewModel : ObservableObject, IAppHost
     }
     private void CleanupTest()
     {
+        if (_activeService != null) _activeService.QualityStateChanged -= OnQualityStateChanged;
+        _activeService = null;
         (Application.Current.MainWindow as Views.MainWindow)?.SetChartFocus(null);
         if (_elapsedTimer != null && _elapsedTickHandler != null)
             _elapsedTimer.Tick -= _elapsedTickHandler;
@@ -1284,7 +1289,6 @@ public partial class MainViewModel : ObservableObject, IAppHost
         _stopwatch = null;
         ClearApiInitiatedTest();
 
-        Logger.Log($"[D-END] VM final: LatencyMs={LatencyMs:F1} WanLatencyMs={WanLatencyMs:F1} JitterMs={JitterMs:F1}");
         _cts?.Cancel();
         _cts?.Dispose();
         _cts = null;
@@ -1395,72 +1399,49 @@ public partial class MainViewModel : ObservableObject, IAppHost
         if (points.Count > 500) points.RemoveAt(0);
     }
 
-    private NicQualityState GetNicQuality(NetworkAdapterInfo adapter) =>
-        _nicQuality.GetOrAdd(adapter.Id, _ => new NicQualityState { AdapterName = adapter.Name });
-
-    private void OnNicLatency(NetworkAdapterInfo adapter, double latency)
+    private void OnQualityStateChanged(NetworkAdapterInfo adapter, QualitySignal signal)
     {
-        if (!IsTesting) return;
-        var elapsed = _stopwatch?.Elapsed.TotalSeconds ?? 0;
-        var state = GetNicQuality(adapter);
-        lock (state.Sync)
+        if (_stopwatch is not { IsRunning: true } run) return;
+        if (signal == QualitySignal.Started)
         {
-            if (elapsed >= _options.AverageDelaySec) state.LanSamples.Add(latency);
+            _nicQuality[adapter.Id] = new QualitySummary(run.Elapsed.TotalSeconds, _options.AverageDelaySec);
+            return;
         }
-
-        PostProgress(() =>
-        {
-            var item = AllAdapterRates.FirstOrDefault(r => r.AdapterId == adapter.Id);
-            if (item == null) return;
-            item.LatencyMs = latency;
-            UpdateMultiNicAggregateQuality();
-        });
+        if (!_nicQuality.TryGetValue(adapter.Id, out var state)) return;
+        state.Invalidate(signal);
+        PostProgress(RefreshQuality);
     }
 
-    private void OnNicWanLatency(NetworkAdapterInfo adapter, double latency)
-    {
-        if (!IsTesting) return;
-        var elapsed = _stopwatch?.Elapsed.TotalSeconds ?? 0;
-        var state = GetNicQuality(adapter);
-        lock (state.Sync)
-        {
-            if (elapsed >= _options.AverageDelaySec) state.WanSamples.Add(latency);
-        }
+    private void OnNicLatency(NetworkAdapterInfo adapter, double latency) =>
+        RecordQuality(adapter, QualityMetric.Lan, latency);
 
-        PostProgress(() =>
-        {
-            var item = AllAdapterRates.FirstOrDefault(r => r.AdapterId == adapter.Id);
-            if (item == null) return;
-            item.WanLatencyMs = latency;
-            UpdateMultiNicAggregateQuality();
-        });
+    private void OnNicWanLatency(NetworkAdapterInfo adapter, double latency) =>
+        RecordQuality(adapter, QualityMetric.Wan, latency);
+
+    private void OnNicJitterRtt(NetworkAdapterInfo adapter, double rtt) =>
+        RecordQuality(adapter, QualityMetric.JitterRtt, rtt);
+
+    private void RecordQuality(NetworkAdapterInfo adapter, QualityMetric metric, double rtt)
+    {
+        if (_stopwatch is not { IsRunning: true } run || !_nicQuality.TryGetValue(adapter.Id, out var state)) return;
+        state.Record(metric, rtt, run.Elapsed.TotalSeconds);
+        PostProgress(RefreshQuality);
     }
 
-    private void OnNicJitterRtt(NetworkAdapterInfo adapter, double rtt)
+    private void RefreshQuality()
     {
-        if (!IsTesting) return;
-        var state = GetNicQuality(adapter);
-        double jitter;
-        lock (state.Sync)
-        {
-            state.JitterRttSamples.Add(rtt);
-            if (state.JitterRttSamples.Count > 50) state.JitterRttSamples.RemoveAt(0);
-            jitter = ComputeJitterFromSamples(state.JitterRttSamples);
-        }
-
-        PostProgress(() =>
-        {
-            var item = AllAdapterRates.FirstOrDefault(r => r.AdapterId == adapter.Id);
-            if (item == null) return;
-            if (!double.IsNaN(jitter)) item.JitterMs = jitter;
-            UpdateMultiNicAggregateQuality();
-        });
+        // 始终读最新快照，避免不同探测线程排队顺序与采样顺序相反时复活过期值。
+        foreach (var item in AllAdapterRates)
+            if (_nicQuality.TryGetValue(item.AdapterId, out var state)) state.Live.ApplyTo(item);
+        var aggregate = QualitySnapshot.Combine(AllAdapterRates.Select(item =>
+            new QualitySnapshot(item.LatencyMs, item.WanLatencyMs, item.JitterMs)));
+        (LatencyMs, WanLatencyMs, JitterMs) = (aggregate.Lan, aggregate.Wan, aggregate.Jitter);
     }
 
     private void OnNicPacketLoss(NetworkAdapterInfo adapter, PacketLossSample sample)
     {
-        if (!IsTesting) return;
-        var counter = GetNicQuality(adapter).Loss;
+        if (!IsTesting || !_nicQuality.TryGetValue(adapter.Id, out var state)) return;
+        var counter = state.Loss;
         counter.Add(sample);
         PostProgress(() =>
         {
@@ -1469,114 +1450,13 @@ public partial class MainViewModel : ObservableObject, IAppHost
         });
     }
 
-    private void UpdateMultiNicAggregateQuality()
-    {
-        var lanValues = AllAdapterRates.Where(r => r.LatencyMs.HasValue).Select(r => r.LatencyMs!.Value).ToList();
-        if (lanValues.Count > 0) LatencyMs = lanValues.Average();
-
-        var wanValues = AllAdapterRates.Where(r => r.WanLatencyMs.HasValue).Select(r => r.WanLatencyMs!.Value).ToList();
-        if (wanValues.Count > 0) WanLatencyMs = wanValues.Average();
-
-        var jitterValues = AllAdapterRates.Where(r => r.JitterMs.HasValue).Select(r => r.JitterMs!.Value).ToList();
-        JitterMs = jitterValues.Count > 0 ? jitterValues.Max() : null;
-    }
-
-    private void ApplyPerNicQuality(List<SpeedTestResult> results, SpeedTestResult aggregate)
-    {
-        foreach (var r in results)
-        {
-            var state = FindNicQualityState(r);
-            if (state == null) continue;
-            r.PacketLoss = state.Loss.Snapshot.Percent;
-            lock (state.Sync)
-            {
-                if (state.LanSamples.Count > 0) r.LatencyMs = state.LanSamples.Average();
-                if (state.WanSamples.Count > 0) r.WanLatencyMs = state.WanSamples.Average();
-                var nicJitter = ComputeJitterFromSamples(state.JitterRttSamples);
-                r.JitterMs = double.IsNaN(nicJitter) ? null : nicJitter;
-            }
-        }
-
-        var valid = results.Where(r => string.IsNullOrEmpty(r.ErrorMessage)).ToList();
-        aggregate.LatencyMs = valid.Where(r => r.LatencyMs > 0).Average(r => r.LatencyMs);
-
-        var validWan = valid.Where(r => r.WanLatencyMs.HasValue && r.WanLatencyMs.Value > 0).ToList();
-        aggregate.WanLatencyMs = validWan.Count > 0 ? validWan.Average(r => r.WanLatencyMs!.Value) : null;
-
-        var validJitter = valid.Where(r => r.JitterMs.HasValue).ToList();
-        aggregate.JitterMs = validJitter.Count > 0 ? validJitter.Max(r => r.JitterMs!.Value) : null;
-
-        aggregate.PacketLoss = _packetLoss.Snapshot.Percent;
-    }
-
-    private NicQualityState? FindNicQualityState(SpeedTestResult result)
-    {
-        if (!string.IsNullOrEmpty(result.NetworkAdapterId))
-            return _nicQuality.GetValueOrDefault(result.NetworkAdapterId);
-
-        return _nicQuality.Values.FirstOrDefault(x =>
-            string.Equals(x.AdapterName, result.NetworkAdapterName, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static double ComputeJitterFromSamples(IReadOnlyList<double> samples)
-    {
-        if (samples.Count < 2) return double.NaN;
-        var avg = samples.Average();
-        return Math.Sqrt(samples.Sum(x => (x - avg) * (x - avg)) / (samples.Count - 1));
-    }
-
     private void OnActiveThreadCount(int count)
     {
         if (!IsTesting) return;
-        lock (_latencyLock) _maxActiveThreadCount = Math.Max(_maxActiveThreadCount, count);
+        lock (_threadCountLock) _maxActiveThreadCount = Math.Max(_maxActiveThreadCount, count);
         PostProgress(() => ActiveThreadCount = count);
     }
 
-    private void OnLatency(double latency) => RecordLatency(latency, wan: false);
-    private void OnWanLatency(double latency) => RecordLatency(latency, wan: true);
-
-    private void RecordLatency(double latency, bool wan)
-    {
-        if (!IsTesting) return;
-        if (_stopwatch?.Elapsed.TotalSeconds >= _options.AverageDelaySec)
-            lock (_latencyLock) (wan ? _wanLatencies : _lanLatencies).Add(latency);
-        PostProgress(() =>
-        {
-            if (wan) WanLatencyMs = latency;
-            else LatencyMs = latency;
-            if (AllAdapterRates.Count != 1) return;
-            if (wan) AllAdapterRates[0].WanLatencyMs = latency;
-            else AllAdapterRates[0].LatencyMs = latency;
-        });
-    }
-
-    private double ComputeJitter()
-    {
-        lock (_latencyLock)
-        {
-            if (_jitterSamples.Count < 2) return double.NaN;
-            var avg = _jitterSamples.Average();
-            return Math.Sqrt(_jitterSamples.Sum(x => (x - avg) * (x - avg)) / (_jitterSamples.Count - 1));
-        }
-    }
-    private void OnJitterSample(double rtt)
-    {
-        if (!IsTesting) return;
-        lock (_latencyLock)
-        {
-            _jitterSamples.Add(rtt);
-            if (_jitterSamples.Count > 50) _jitterSamples.RemoveAt(0);
-        }
-        var j = ComputeJitter();
-        PostProgress(() =>
-        {
-            JitterMs = double.IsNaN(j) ? null : j;
-            if (AllAdapterRates.Count == 1) AllAdapterRates[0].JitterMs = JitterMs;
-        });
-        int jitterCount;
-        lock (_latencyLock) { jitterCount = _jitterSamples.Count; }
-        Logger.Log($"[D-JIT] rawRtt={rtt:F1}ms count={jitterCount} jitter={j:F1}");
-    }
     private void OnPacketLossSample(PacketLossSample sample)
     {
         if (!IsTesting) return;
@@ -2012,25 +1892,6 @@ public partial class UrlSelectionItem : ObservableObject
         }
     }
 }
-
-/// <summary>
-/// 单张网卡的质量指标累计状态。
-/// </summary>
-internal sealed class NicQualityState
-{
-    public string AdapterName { get; set; } = "";
-
-    public object Sync { get; } = new();
-
-    public List<double> LanSamples { get; } = new();
-
-    public List<double> WanSamples { get; } = new();
-
-    public List<double> JitterRttSamples { get; } = new();
-
-    public PacketLossCounter Loss { get; } = new();
-}
-
 
 /// <summary>
 /// 网卡勾选项（多网卡同时测速用）

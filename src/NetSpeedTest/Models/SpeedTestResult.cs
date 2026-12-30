@@ -48,7 +48,7 @@ public class SpeedTestResult
     public double? LatencyMs { get; set; }
 
     /// <summary>
-    /// 抖动（标准差，ms）
+    /// 抖动（同一网卡、同一探测协议相邻有效 RTT 绝对差的均值，ms）
     /// </summary>
     public double? JitterMs { get; set; }
 
