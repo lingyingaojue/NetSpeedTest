@@ -40,7 +40,7 @@
     <sys:String x:Key="Util_HeaderHint">View the HTTP response headers returned by a server.</sys:String>
     <sys:String x:Key="Util_SubnetHint">Calculate the network and address range from an IPv4 address and subnet mask.</sys:String>
     <sys:String x:Key="Util_BandwidthHint">Convert bandwidth units and estimate the transfer time for a 100 MB file.</sys:String>
-    <sys:String x:Key="Util_TimestampHint">Convert a Unix timestamp to a date and time. Leave blank for the current time.</sys:String>
+    <sys:String x:Key="Util_TimestampHint">Enter a Unix timestamp (optional s or ms suffix) or a date and time. Leave blank for now.</sys:String>
     <sys:String x:Key="Util_HashHint">Calculate MD5, SHA-1 and SHA-256 digests of UTF-8 text.</sys:String>
     <sys:String x:Key="Util_Base64Hint">Encode text as Base64 and try decoding the input as UTF-8 text.</sys:String>
     <sys:String x:Key="Util_UuidHint">Generate 1 to 50 UUIDs at a time.</sys:String>

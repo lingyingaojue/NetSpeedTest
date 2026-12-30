@@ -472,21 +472,46 @@ public partial class MoreViewModel : ObservableObject
     [RelayCommand]
     private void ConvertTimestamp()
     {
-        try
+        var input = TsInput?.Trim() ?? "";
+        var milliseconds = input.EndsWith("ms", StringComparison.OrdinalIgnoreCase);
+        var hasUnit = input.EndsWith("s", StringComparison.OrdinalIgnoreCase);
+        var number = milliseconds ? input[..^2] : hasUnit ? input[..^1] : input;
+        DateTimeOffset value;
+        string label;
+        if (input.Length == 0)
         {
-            var sb = new StringBuilder();
-            if (long.TryParse(TsInput, out var ts))
-            {
-                DateTimeOffset dto;
-                if (ts > 10000000000000) dto = DateTimeOffset.FromUnixTimeMilliseconds(ts);
-                else dto = DateTimeOffset.FromUnixTimeSeconds(ts);
-                sb.AppendLine($"时间戳 → 日期: {dto:yyyy-MM-dd HH:mm:ss.fff}"); sb.AppendLine($"时区: {dto:zzzz}");
-                sb.AppendLine($"秒级: {dto.ToUnixTimeSeconds()}"); sb.AppendLine($"毫秒: {dto.ToUnixTimeMilliseconds()}");
-            }
-            else { sb.AppendLine($"当前: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff}"); sb.AppendLine($"秒级: {DateTimeOffset.Now.ToUnixTimeSeconds()}"); sb.AppendLine($"毫秒: {DateTimeOffset.Now.ToUnixTimeMilliseconds()}"); }
-            TsResult = sb.ToString();
+            value = DateTimeOffset.Now;
+            label = "当前";
         }
-        catch (Exception ex) { TsResult = $"转换失败: {ex.Message}"; }
+        else if (long.TryParse(number, NumberStyles.Integer, CultureInfo.InvariantCulture, out var timestamp))
+        {
+            // 按绝对值区分常见的秒和毫秒输入，避免对 long.MinValue 求绝对值。
+            try
+            {
+                value = milliseconds || (!hasUnit && timestamp is <= -100_000_000_000 or >= 100_000_000_000)
+                    ? DateTimeOffset.FromUnixTimeMilliseconds(timestamp)
+                    : DateTimeOffset.FromUnixTimeSeconds(timestamp);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                TsResult = "转换失败：时间戳超出有效范围";
+                return;
+            }
+            label = "时间戳 → 日期";
+        }
+        else if (DateTimeOffset.TryParse(input, CultureInfo.InvariantCulture,
+                     DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeLocal, out value))
+        {
+            label = "日期 → 时间戳";
+        }
+        else
+        {
+            TsResult = "转换失败：请输入 Unix 秒、毫秒或有效日期（如 2024-01-01 08:00:00 +08:00）";
+            return;
+        }
+
+        TsResult = string.Create(CultureInfo.InvariantCulture,
+            $"{label}: {value:yyyy-MM-dd HH:mm:ss.fff}\n时区: {value:zzz}\n秒级: {value.ToUnixTimeSeconds()}\n毫秒: {value.ToUnixTimeMilliseconds()}");
     }
 
     // ========== 14: 文本哈希 ==========

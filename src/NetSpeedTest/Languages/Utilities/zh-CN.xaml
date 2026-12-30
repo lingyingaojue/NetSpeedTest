@@ -40,7 +40,7 @@
     <sys:String x:Key="Util_HeaderHint">查看服务器返回的 HTTP 响应头。</sys:String>
     <sys:String x:Key="Util_SubnetHint">根据 IPv4 地址和子网掩码计算网段与地址范围。</sys:String>
     <sys:String x:Key="Util_BandwidthHint">换算带宽单位，估算传输 100 MB 文件所需的时间。</sys:String>
-    <sys:String x:Key="Util_TimestampHint">将 Unix 时间戳转换为日期和时间，留空查看当前时间。</sys:String>
+    <sys:String x:Key="Util_TimestampHint">输入 Unix 时间戳（可加 s 或 ms）或日期时间。留空查看当前时间。</sys:String>
     <sys:String x:Key="Util_HashHint">计算 UTF-8 文本的 MD5、SHA-1 和 SHA-256 摘要。</sys:String>
     <sys:String x:Key="Util_Base64Hint">将文本编码为 Base64，同时尝试将输入解码为 UTF-8 文本。</sys:String>
     <sys:String x:Key="Util_UuidHint">每次可生成 1 到 50 个 UUID。</sys:String>
