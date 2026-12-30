@@ -37,7 +37,8 @@ public partial class SpeedTestService
         private Func<int, CancellationToken, Task>? _body;
         private CancellationTokenSource? _workerCts;
         private Task? _pulseTask;
-        private int _workerSeq = -1;
+        private Task? _trimTask;
+        private int _waiting;
 
         private int _current;
         private int _target;
@@ -64,6 +65,7 @@ public partial class SpeedTestService
         public int Peak => Volatile.Read(ref _peak);
         public int Target => Volatile.Read(ref _target);
         public int Capacity => Volatile.Read(ref _capacity);
+        internal int WorkerCount { get { lock (_sync) return _workers.Count; } }
 
         public AdaptiveController(int maxBase, int startThreads, int testTimeoutSec, Action<int>? onActive)
         {
@@ -87,10 +89,15 @@ public partial class SpeedTestService
 
         public void StartWorkers(CancellationToken global, Func<int, CancellationToken, Task> body)
         {
-            _body = body;
-            _workerCts = CancellationTokenSource.CreateLinkedTokenSource(global);
-            StartWorkerBatch(_capacity);
-            _pulseTask = Task.Run(() => PulseLoopAsync(_workerCts.Token));
+            lock (_sync)
+            {
+                if (_pulseTask != null) throw new InvalidOperationException("控制器已经启动");
+                _body = body;
+                _workerCts = CancellationTokenSource.CreateLinkedTokenSource(global);
+                var token = _workerCts.Token;
+                EnsureWorkersLocked();
+                _pulseTask = Task.Run(() => PulseLoopAsync(token));
+            }
         }
 
         public void Stop()
@@ -100,27 +107,32 @@ public partial class SpeedTestService
 
         public async Task WaitAsync()
         {
-            if (_pulseTask != null)
+            if (_pulseTask == null) return;
+            await _pulseTask.ConfigureAwait(false);
+            // 加压循环只在取消时结束；之后不能再补建任务，最后一轮裁剪也要一起收尾。
+            Task drain;
+            lock (_sync) drain = Task.WhenAll(Task.WhenAll(_workers), _trimTask ?? Task.CompletedTask);
+            try { await drain.ConfigureAwait(false); }
+            finally
             {
-                try { await _pulseTask; } catch { }
-            }
-
-            Task[] snapshot;
-            lock (_sync) { snapshot = _workers.ToArray(); }
-            if (snapshot.Length > 0)
-            {
-                try { await Task.WhenAll(snapshot); } catch { }
+                lock (_sync)
+                {
+                    _workerCts?.Dispose();
+                    _workerCts = null;
+                    if (_lastReported > 0) ReportActiveLocked(force: true);
+                }
             }
         }
 
-        private void StartWorkerBatch(int count)
+        // 容量只是上限。按目标补齐任务，缩容后复用等待中的任务，不因重新扩容而重复创建。
+        private void EnsureWorkersLocked()
         {
-            var token = _workerCts?.Token ?? CancellationToken.None;
-            for (var i = 0; i < count; i++)
+            if (_workerCts == null) return;
+            var token = _workerCts.Token;
+            while (_workers.Count < _target && !token.IsCancellationRequested)
             {
-                var workerId = Interlocked.Increment(ref _workerSeq);
-                var task = Task.Run(() => WorkerLoopAsync(workerId, token));
-                lock (_sync) { _workers.Add(task); }
+                var workerId = _workers.Count;
+                _workers.Add(Task.Run(() => WorkerLoopAsync(workerId, token)));
             }
         }
 
@@ -132,10 +144,11 @@ public partial class SpeedTestService
                 try { slot = await AcquireAsync(ct); }
                 catch (OperationCanceledException) { break; }
 
-                var slotCts = CreateSlotCancellation(slot, ct);
                 try
                 {
-                    if (_body != null) await _body(workerId, slotCts.Token);
+                    // 槽位由当前 worker 独占，直到 finally 中释放；裁剪只取消，不释放。
+                    var token = _slotCancel[slot]!.Token;
+                    if (!token.IsCancellationRequested) await _body!(workerId, token);
                 }
                 catch (OperationCanceledException)
                 {
@@ -149,7 +162,6 @@ public partial class SpeedTestService
                 }
                 finally
                 {
-                    slotCts.Dispose();
                     Release(slot);
                 }
             }
@@ -175,96 +187,87 @@ public partial class SpeedTestService
         {
             while (true)
             {
+                Task wait;
                 lock (_sync)
                 {
+                    ct.ThrowIfCancellationRequested();
                     if (_current < _target)
                     {
                         var slot = _freeSlots.Dequeue();
                         _current++;
                         if (_current > _peak) _peak = _current;
-                        _slotCancel[slot] = new CancellationTokenSource();
-                        ReportActiveLocked();
+                        _slotCancel[slot] = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        ReportActiveLocked(force: _current == _target && _lastReported < _target);
                         return slot;
                     }
+                    _waiting++;
+                    wait = _wake.WaitAsync(ct);
                 }
-                await _wake.WaitAsync(ct);
+                try { await wait.ConfigureAwait(false); }
+                finally { lock (_sync) _waiting--; }
             }
         }
 
-        public CancellationTokenSource CreateSlotCancellation(int slot, CancellationToken global)
+        private void WakeWaitersLocked()
         {
-            lock (_sync)
-            {
-                _slotCancel[slot] ??= new CancellationTokenSource();
-                return CancellationTokenSource.CreateLinkedTokenSource(global, _slotCancel[slot]!.Token);
-            }
+            // 没有等待者时不要积攒许可，否则缩容时会循环消耗旧许可。
+            var count = Math.Min(_waiting, _target - _current) - _wake.CurrentCount;
+            if (count > 0) _wake.Release(count);
         }
 
         public void Release(int slot)
         {
             lock (_sync)
             {
-                if (_current <= 0) return;
+                if (_slotCancel[slot] is not { } old) return;
                 _current--;
                 _freeSlots.Enqueue(slot);
-                var old = _slotCancel[slot];
                 _slotCancel[slot] = null;
-                try { old?.Dispose(); } catch { }
+                old.Dispose();
                 ReportActiveLocked();
-                try { _wake.Release(); } catch (SemaphoreFullException) { }
+                WakeWaitersLocked();
             }
         }
 
         public void SetTarget(int target)
         {
-            List<int>? trimSlots = null;
-            var wakeCount = 0;
             lock (_sync)
             {
                 // F-07：容量与目标必须在同一临界区内读取，保证裁剪决策自洽。
                 _target = Math.Clamp(target, 1, _capacity);
-                if (_target > _current) wakeCount = _target - _current;
-                else if (_target < _current)
+                EnsureWorkersLocked();
+                WakeWaitersLocked();
+                if (_target < _current && _trimTask == null && _workerCts is { IsCancellationRequested: false })
                 {
-                    var busy = new List<int>();
-                    for (var i = 0; i < _slotCancel.Length; i++)
-                        if (_slotCancel[i] != null) busy.Add(i);
-                    trimSlots = busy.OrderByDescending(x => x).Take(_current - _target).ToList();
-                }
-            }
-
-            if (wakeCount > 0)
-            {
-                try { _wake.Release(wakeCount); } catch (SemaphoreFullException) { }
-            }
-
-            if (trimSlots != null && trimSlots.Count > 0)
-            {
-                _ = TrimSlotsAsync(trimSlots);
-            }
-        }
-
-        private async Task TrimSlotsAsync(List<int> slots)
-        {
-            for (var i = 0; i < slots.Count; i++)
-            {
-                CancelSlot(slots[i]);
-                if ((i + 1) % 8 == 0 && i + 1 < slots.Count)
-                {
-                    await Task.Delay(200);
+                    var token = _workerCts.Token;
+                    _trimTask = Task.Run(() => TrimSlotsAsync(token));
                 }
             }
         }
 
-        private void CancelSlot(int slot)
+        private async Task TrimSlotsAsync(CancellationToken ct)
         {
-            lock (_sync)
+            // 每批重新核算目标，跳过尚在收尾的请求。不能跨延时保存槽号，槽位可能已被复用。
+            var batch = new List<Task>(8);
+            while (!ct.IsCancellationRequested)
             {
-                var cts = _slotCancel[slot];
-                if (cts != null)
+                batch.Clear();
+                lock (_sync)
                 {
-                    try { cts.Cancel(); } catch { }
+                    var keep = _target;
+                    foreach (var slot in _slotCancel)
+                    {
+                        if (slot == null || slot.IsCancellationRequested) continue;
+                        if (keep-- > 0) continue;
+                        // CancelAsync 同步标记取消，回调在锁外执行，不与 Release 中的 Dispose 争用。
+                        batch.Add(slot.CancelAsync());
+                        if (batch.Count == 8) break;
+                    }
+                    if (batch.Count == 0) { _trimTask = null; return; }
                 }
+                await Task.WhenAll(batch).ConfigureAwait(false);
+                try { await Task.Delay(200, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return; }
             }
         }
 
@@ -396,25 +399,15 @@ public partial class SpeedTestService
         private void ExpandCapacity()
         {
             // F-07：容量阶梯推进在 _sync 内完成，防止并发扩展导致容量翻倍。
-            var newWorkers = 0;
             lock (_sync)
             {
-                if (_capacityIndex < _capacities.Count - 1)
-                {
-                    var oldCapacity = _capacity;
-                    _capacityIndex++;
-                    _capacity = _capacities[_capacityIndex];
-                    _evalCount = 0;
-                    _pulseIntervalMs = 200;
-                    _increaseAllowed = true;
-                    newWorkers = _capacity - oldCapacity;
-                }
+                if (_capacityIndex >= _capacities.Count - 1) return;
+                _capacity = _capacities[++_capacityIndex];
+                _evalCount = 0;
+                _pulseIntervalMs = 200;
+                _increaseAllowed = true;
             }
-
-            // 在锁外启动 worker，避免在持锁期间调度任务。
-            if (newWorkers <= 0) return;
-            StartWorkerBatch(newWorkers);
-            Logger.Log($"Adaptive capacity expanded to {Volatile.Read(ref _capacity)} (+{newWorkers} workers)");
+            Logger.Log($"Adaptive capacity expanded to {Capacity}");
         }
 
         private void DowngradeCapacity(DateTime now)
@@ -460,10 +453,10 @@ public partial class SpeedTestService
             lock (_sync) { return _recentRates.Count > 0 ? _recentRates.Last() : 0; }
         }
 
-        private void ReportActiveLocked()
+        private void ReportActiveLocked(bool force = false)
         {
             var now = DateTime.UtcNow;
-            if (_lastReported == _current || (now - _lastReportUtc).TotalMilliseconds < 200) return;
+            if (_lastReported == _current || (!force && (now - _lastReportUtc).TotalMilliseconds < 200)) return;
             _lastReported = _current;
             _lastReportUtc = now;
             _onActive?.Invoke(_current);

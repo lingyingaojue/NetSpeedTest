@@ -141,6 +141,65 @@ public class AdaptiveControllerConcurrencyTests
     }
 
     [Fact]
+    public async Task Workers_follow_target_reuse_idle_tasks_and_drain_on_stop()
+    {
+        var reports = new List<int>();
+        var controller = new SpeedTestService.AdaptiveController(1024, 2, 30, reports.Add);
+        controller.Observe(100, compensating: true, elapsed: 1); // 禁用自动加压，只改变测试指定的目标。
+        var timeout = TimeSpan.FromSeconds(5);
+        using var entered = new SemaphoreSlim(0);
+        using var exited = new SemaphoreSlim(0);
+        using var stop = new CancellationTokenSource();
+        controller.StartWorkers(stop.Token, async (_, token) =>
+        {
+            entered.Release();
+            try { await Task.Delay(Timeout.Infinite, token); }
+            finally { exited.Release(); }
+        });
+        try
+        {
+            Assert.Equal(128, controller.Capacity);
+            Assert.Equal(2, controller.WorkerCount);
+            for (int i = 0; i < 2; i++) Assert.True(await entered.WaitAsync(timeout));
+            controller.SetTarget(6);
+            for (int i = 0; i < 4; i++) Assert.True(await entered.WaitAsync(timeout));
+            Assert.Equal(6, controller.WorkerCount);
+            controller.SetTarget(2);
+            for (int i = 0; i < 4; i++) Assert.True(await exited.WaitAsync(timeout));
+            controller.SetTarget(6);
+            for (int i = 0; i < 4; i++) Assert.True(await entered.WaitAsync(timeout));
+            Assert.Equal(6, controller.WorkerCount);
+            Assert.Equal(6, controller.Current);
+        }
+        finally
+        {
+            stop.Cancel();
+            controller.SetTarget(128);
+            await controller.WaitAsync().WaitAsync(timeout);
+        }
+        Assert.Equal(6, controller.WorkerCount);
+        Assert.Equal(6, controller.Peak);
+        Assert.Equal(0, controller.Current);
+        Assert.Contains(6, reports);
+        Assert.Equal(0, reports.Last());
+    }
+
+    [Fact]
+    public async Task Already_canceled_controller_creates_no_workers_or_requests()
+    {
+        var controller = new SpeedTestService.AdaptiveController(1024, 2, 30, null);
+        int requests = 0;
+        controller.StartWorkers(new CancellationToken(true), (_, _) =>
+        {
+            Interlocked.Increment(ref requests);
+            return Task.CompletedTask;
+        });
+        await controller.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, controller.WorkerCount);
+        Assert.Equal(0, requests);
+    }
+
+    [Fact]
     public async Task Acquire_release_cycles_stay_within_capacity()
     {
         var controller = new SpeedTestService.AdaptiveController(maxBase: 32, startThreads: 4, testTimeoutSec: 30, onActive: null);
