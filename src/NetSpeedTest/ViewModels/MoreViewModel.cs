@@ -326,30 +326,56 @@ public partial class MoreViewModel : ObservableObject
     [ObservableProperty] private string _geoResult = "";
     [ObservableProperty] private bool _isGeoQuerying;
 
+    private static bool IsIpLiteral(string text) =>
+        IPAddress.TryParse(text, out var address) &&
+        (address.AddressFamily == AddressFamily.InterNetworkV6 || address.ToString() == text);
+
     [RelayCommand]
     private async Task StartGeo()
     {
-        if (IsGeoQuerying) return; IsGeoQuerying = true; GeoResult = "";
+        if (IsGeoQuerying) return;
+        IsGeoQuerying = true;
+        GeoResult = "";
         try
         {
-            var url = $"http://ip-api.com/json/{GeoIp}?lang=zh-CN&fields=country,regionName,city,isp,org,as,timezone";
+            var ip = GeoIp.Trim();
+            if (!IsIpLiteral(ip)) { GeoResult = "请输入有效的 IP 地址"; return; }
+            var url = $"http://ip-api.com/json/{Uri.EscapeDataString(ip)}?lang=zh-CN&fields=status,message,country,regionName,city,isp,org,as,timezone";
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var json = await _httpClient.GetStringAsync(url, cts.Token);
             using var doc = JsonDocument.Parse(json);
-            var r = doc.RootElement;
-            var sb = new StringBuilder(); sb.AppendLine($"IP 归属查询: {GeoIp}"); sb.AppendLine(new string('-', 40));
-            AppendJson(sb, r, "国家", "country"); AppendJson(sb, r, "地区", "regionName");
-            AppendJson(sb, r, "城市", "city"); AppendJson(sb, r, "ISP", "isp");
-            AppendJson(sb, r, "组织", "org"); AppendJson(sb, r, "AS号", "as");
-            AppendJson(sb, r, "时区", "timezone");
-            sb.AppendLine(new string('-', 40)); sb.AppendLine("数据来源: ip-api.com (仅供个人参考)");
-            GeoResult = sb.ToString();
+            var root = doc.RootElement;
+            string? Read(string key) => root.TryGetProperty(key, out var value) &&
+                value.ValueKind == JsonValueKind.String ? value.GetString()?.Trim() : null;
+
+            if (Read("status") != "success")
+            {
+                GeoResult = $"查询失败: {Read("message") ?? "服务未返回有效结果"}";
+                return;
+            }
+            (string Label, string Key)[] fields =
+            [
+                ("国家", "country"), ("地区", "regionName"), ("城市", "city"), ("ISP", "isp"),
+                ("组织", "org"), ("AS号", "as"), ("时区", "timezone")
+            ];
+            var sb = new StringBuilder();
+            sb.AppendLine($"IP 归属查询: {ip}");
+            sb.AppendLine(new string('-', 40));
+            var hasData = false;
+            foreach (var (label, key) in fields)
+            {
+                var value = Read(key);
+                hasData |= !string.IsNullOrEmpty(value);
+                sb.AppendLine($"{label}: {(string.IsNullOrEmpty(value) ? "—" : value)}");
+            }
+            sb.AppendLine(new string('-', 40));
+            sb.AppendLine("数据来源: ip-api.com (仅供个人参考)");
+            GeoResult = hasData ? sb.ToString() : "查询失败: 服务未返回归属信息";
         }
+        catch (OperationCanceledException) { GeoResult = "查询超时"; }
         catch (Exception ex) { GeoResult = $"查询失败: {ex.Message}"; }
         finally { IsGeoQuerying = false; }
     }
-    private static void AppendJson(StringBuilder sb, JsonElement r, string label, string key)
-    { if (r.TryGetProperty(key, out var v) && v.ValueKind != JsonValueKind.Null) sb.AppendLine($"{label}: {v.GetString()}"); else sb.AppendLine($"{label}: —"); }
 
     // ========== 8: 公网 IP ==========
     [ObservableProperty] private string _publicIpResult = "";
@@ -365,9 +391,23 @@ public partial class MoreViewModel : ObservableObject
             string[] apis = ["https://api.ipify.org", "https://myip.ipip.net", "https://ifconfig.me/ip"];
             foreach (var api in apis)
             {
-                try { using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5)); var ip = await _httpClient.GetStringAsync(api, cts.Token); sb.AppendLine($"{new Uri(api).Host}: {ip.Trim()}"); }
-                catch (Exception ex) { sb.AppendLine($"{new Uri(api).Host}: 失败 ({ex.Message})"); }
-                PublicIpResult = sb.ToString(); await Task.Delay(50);
+                var host = new Uri(api).Host;
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    var text = (await _httpClient.GetStringAsync(api, cts.Token)).Trim();
+                    // ipip.net 会附加中文来源信息；其余两个服务返回纯文本地址。
+                    var address = text;
+                    if (host == "myip.ipip.net" && text.StartsWith("当前 IP", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var suffix = text["当前 IP".Length..].TrimStart(' ', ':', '：');
+                        address = suffix.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+                    }
+                    sb.AppendLine(IsIpLiteral(address) ? $"{host}: {text}" : $"{host}: 失败 (无有效 IP 地址)");
+                }
+                catch (OperationCanceledException) { sb.AppendLine($"{host}: 超时"); }
+                catch (Exception ex) { sb.AppendLine($"{host}: 失败 ({ex.Message})"); }
+                PublicIpResult = sb.ToString();
             }
             sb.AppendLine(new string('-', 40)); sb.AppendLine("多源验证，减少 CDN/代理干扰");
             PublicIpResult = sb.ToString();
