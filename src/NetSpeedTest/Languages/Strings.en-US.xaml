@@ -235,6 +235,7 @@
     <sys:String x:Key="About_QQ">QQ</sys:String>
     <sys:String x:Key="About_Copied">copied</sys:String>
     <sys:String x:Key="Set_Saved">Settings saved</sys:String>
+    <sys:String x:Key="Set_InvalidDuration">Test duration must be at least as long as the delay before averaging starts.</sys:String>
     <sys:String x:Key="Set_SaveFailed">Failed to save settings. Check disk space or write permissions and try again.</sys:String>
     <sys:String x:Key="Tray_Show">Show Window</sys:String>
     <sys:String x:Key="Tray_StartDownload">Start Download Test</sys:String>

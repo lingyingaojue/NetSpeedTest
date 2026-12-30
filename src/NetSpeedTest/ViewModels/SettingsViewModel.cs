@@ -201,50 +201,12 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void Save()
     {
-        ThreadCount = Math.Clamp(ThreadCount, SpeedOptionLimits.ThreadCountMin, SpeedOptionLimits.ThreadCountMax);
-        TestTimeoutSec = Math.Clamp(TestTimeoutSec, SpeedOptionLimits.TestTimeoutSecMin, SpeedOptionLimits.TestTimeoutSecMax);
-        AverageDelaySec = Math.Clamp(AverageDelaySec, SpeedOptionLimits.AverageDelaySecMin, SpeedOptionLimits.AverageDelaySecMax);
-        RateWindowSec = Math.Clamp(RateWindowSec, SpeedOptionLimits.RateWindowSecMin, SpeedOptionLimits.RateWindowSecMax);
-        NicPollIntervalMs = Math.Clamp(NicPollIntervalMs, SpeedOptionLimits.NicPollIntervalMsMin, SpeedOptionLimits.NicPollIntervalMsMax);
-        ThreadRampUpMs = Math.Clamp(ThreadRampUpMs, SpeedOptionLimits.ThreadRampUpMsMin, SpeedOptionLimits.ThreadRampUpMsMax);
-        LatencyPollIntervalMs = Math.Clamp(LatencyPollIntervalMs, SpeedOptionLimits.LatencyPollIntervalMsMin, SpeedOptionLimits.LatencyPollIntervalMsMax);
-        JitterPollIntervalMs = Math.Clamp(JitterPollIntervalMs, SpeedOptionLimits.JitterPollIntervalMsMin, SpeedOptionLimits.JitterPollIntervalMsMax);
-        PacketLossPollIntervalMs = Math.Clamp(PacketLossPollIntervalMs, SpeedOptionLimits.PacketLossPollIntervalMsMin, SpeedOptionLimits.PacketLossPollIntervalMsMax);
-        if (string.IsNullOrWhiteSpace(PacketLossTargetHost)) PacketLossTargetHost = "8.8.8.8";
-        CompensationThreshold = Math.Clamp(CompensationThreshold, SpeedOptionLimits.CompensationThresholdMin, SpeedOptionLimits.CompensationThresholdMax);
-        CompensationConfirmSec = Math.Clamp(CompensationConfirmSec, SpeedOptionLimits.CompensationConfirmSecMin, SpeedOptionLimits.CompensationConfirmSecMax);
-
-        _options.ThreadCount = ThreadCount;
-        _options.TestTimeoutSec = TestTimeoutSec;
-        _options.AverageDelaySec = AverageDelaySec;
-        _options.RateWindowSec = RateWindowSec;
-        _options.NicPollIntervalMs = NicPollIntervalMs;
-        _options.ThreadRampUpMs = ThreadRampUpMs;
-        _options.LatencyPollIntervalMs = LatencyPollIntervalMs;
-        _options.JitterTargetHost = JitterTargetHost;
-        _options.JitterPollIntervalMs = JitterPollIntervalMs;
-        _options.PacketLossTargetHost = PacketLossTargetHost;
-        _options.PacketLossPollIntervalMs = PacketLossPollIntervalMs;
-        _options.CompensationEnabled = CompensationEnabled;
-        _options.CompensationThreshold = CompensationThreshold;
-        _options.CompensationConfirmSec = CompensationConfirmSec;
-        _options.AdaptiveThreadsEnabled = AdaptiveThreadsEnabled;
-        _options.IncludeVirtualAdapters = IncludeVirtualAdapters;
-
-        // P1-4：与 REST 写入共用同一份夹取策略（SpeedOptionLimits 仍是唯一边界来源）。
-        SpeedSettingsPolicy.Clamp(_options);
-        ThreadCount = _options.ThreadCount;
-        TestTimeoutSec = _options.TestTimeoutSec;
-        AverageDelaySec = _options.AverageDelaySec;
-        RateWindowSec = _options.RateWindowSec;
-        NicPollIntervalMs = _options.NicPollIntervalMs;
-        ThreadRampUpMs = _options.ThreadRampUpMs;
-        LatencyPollIntervalMs = _options.LatencyPollIntervalMs;
-        JitterPollIntervalMs = _options.JitterPollIntervalMs;
-        PacketLossTargetHost = _options.PacketLossTargetHost;
-        PacketLossPollIntervalMs = _options.PacketLossPollIntervalMs;
-        CompensationThreshold = _options.CompensationThreshold;
-        CompensationConfirmSec = _options.CompensationConfirmSec;
+        var error = SaveSpeedOptions(_options, _settingsStore);
+        if (error != null)
+        {
+            MessageBox.Show(LocalizationService.Get(error), "NetSpeedTest", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
 
         ThemeService.Save(ThemeIndex == 0 ? ThemeMode.Dark : ThemeMode.Light);
         var languageMode = LanguageIndex switch
@@ -257,16 +219,26 @@ public partial class SettingsViewModel : ObservableObject
         _webServer.SetEnabled(WebServerEnabled);
         _webServer.SaveEnabled(WebServerEnabled);
 
-        // 唯一写入器：SettingsStore 负责原子写、保留未知键、损坏备份。
-        var saved = _settingsStore.Save(_options);
-        MessageBox.Show(
-            LocalizationService.Get(saved ? "Set_Saved" : "Set_SaveFailed"),
-            "NetSpeedTest",
-            MessageBoxButton.OK,
-            saved ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        MessageBox.Show(LocalizationService.Get("Set_Saved"), "NetSpeedTest", MessageBoxButton.OK, MessageBoxImage.Information);
+        CloseWindow();
+    }
 
-        // 保存失败时保持窗口打开，让用户能重试或先处理磁盘问题。
-        if (saved) CloseWindow();
+    internal string? SaveSpeedOptions(SpeedTestOptions current, SettingsStore store)
+    {
+        var candidate = new SpeedTestOptions
+        {
+            ThreadCount = ThreadCount, TestTimeoutSec = TestTimeoutSec, AverageDelaySec = AverageDelaySec,
+            RateWindowSec = RateWindowSec, NicPollIntervalMs = NicPollIntervalMs, ThreadRampUpMs = ThreadRampUpMs,
+            LatencyPollIntervalMs = LatencyPollIntervalMs, JitterTargetHost = JitterTargetHost,
+            JitterPollIntervalMs = JitterPollIntervalMs, PacketLossTargetHost = PacketLossTargetHost,
+            PacketLossPollIntervalMs = PacketLossPollIntervalMs, CompensationEnabled = CompensationEnabled,
+            CompensationThreshold = CompensationThreshold, CompensationConfirmSec = CompensationConfirmSec,
+            AdaptiveThreadsEnabled = AdaptiveThreadsEnabled, IncludeVirtualAdapters = IncludeVirtualAdapters,
+            CompensationExtraThreads = current.CompensationExtraThreads, AdaptiveStartThreads = current.AdaptiveStartThreads
+        };
+        SpeedSettingsPolicy.Clamp(candidate);
+        if (SpeedSettingsPolicy.Validate(candidate) != null) return "Set_InvalidDuration";
+        return store.SaveAndPublish(candidate, current) ? null : "Set_SaveFailed";
     }
 
     [RelayCommand]

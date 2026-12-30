@@ -88,12 +88,14 @@ internal sealed class FakeAppHost : IAppHost
 
     public bool AppearanceResult { get; set; } = true;
 
+    public Queue<bool> AppearanceResults { get; } = new();
+
     public List<(ThemeMode? Theme, LanguageMode? Language)> AppearanceCalls { get; } = new();
 
     public bool ApplyAppearance(ThemeMode? theme, LanguageMode? language)
     {
         AppearanceCalls.Add((theme, language));
-        return AppearanceResult;
+        return AppearanceResults.Count > 0 ? AppearanceResults.Dequeue() : AppearanceResult;
     }
 }
 

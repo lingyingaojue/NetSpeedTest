@@ -40,4 +40,27 @@ public class SpeedTestOptions
     /// 虚拟网卡过滤条件发生变化。
     /// </summary>
     public event Action? AdapterFilterChanged;
+
+    /// <summary>只复制设置值，不复制订阅者；最后更新网卡过滤，让观察者看到完整配置。</summary>
+    internal void CopyFrom(SpeedTestOptions source)
+    {
+        ThreadCount = source.ThreadCount;
+        TestTimeoutSec = source.TestTimeoutSec;
+        AverageDelaySec = source.AverageDelaySec;
+        RateWindowSec = source.RateWindowSec;
+        NicPollIntervalMs = source.NicPollIntervalMs;
+        ThreadRampUpMs = source.ThreadRampUpMs;
+        LatencyPollIntervalMs = source.LatencyPollIntervalMs;
+        JitterTargetHost = source.JitterTargetHost;
+        JitterPollIntervalMs = source.JitterPollIntervalMs;
+        PacketLossTargetHost = source.PacketLossTargetHost;
+        PacketLossPollIntervalMs = source.PacketLossPollIntervalMs;
+        CompensationEnabled = source.CompensationEnabled;
+        CompensationThreshold = source.CompensationThreshold;
+        CompensationExtraThreads = source.CompensationExtraThreads;
+        CompensationConfirmSec = source.CompensationConfirmSec;
+        AdaptiveThreadsEnabled = source.AdaptiveThreadsEnabled;
+        AdaptiveStartThreads = source.AdaptiveStartThreads;
+        IncludeVirtualAdapters = source.IncludeVirtualAdapters;
+    }
 }

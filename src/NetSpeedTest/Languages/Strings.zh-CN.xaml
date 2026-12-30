@@ -235,6 +235,7 @@
     <sys:String x:Key="About_QQ">QQ号</sys:String>
     <sys:String x:Key="About_Copied">已复制</sys:String>
     <sys:String x:Key="Set_Saved">设置已保存</sys:String>
+    <sys:String x:Key="Set_InvalidDuration">测速时长不能短于平均速率的起算延迟，请调整后重试。</sys:String>
     <sys:String x:Key="Set_SaveFailed">设置保存失败，请检查磁盘空间或写入权限后重试</sys:String>
     <sys:String x:Key="Tray_Show">显示主窗口</sys:String>
     <sys:String x:Key="Tray_StartDownload">开始下载测速</sys:String>

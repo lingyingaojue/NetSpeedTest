@@ -275,7 +275,12 @@ public sealed class WebApiDispatcher
         return Ok(new { ok = true });
     }
 
-    private WebSettingsView BuildSettingsView() => new()
+    private WebSettingsView BuildSettingsView()
+    {
+        lock (_optionsGate) return ReadSettingsView();
+    }
+
+    private WebSettingsView ReadSettingsView() => new()
     {
         ThreadCount = _options.ThreadCount,
         TestTimeoutSec = _options.TestTimeoutSec,
@@ -300,73 +305,94 @@ public sealed class WebApiDispatcher
 
     private WebApiResponse HandleSettingsPost(WebApiRequest req)
     {
-        try
+        // 只串行化 REST 请求，设置页和 UI 回调均不依赖此锁。
+        lock (_optionsGate)
         {
-            using var doc = JsonDocument.Parse(req.Body);
-            var root = doc.RootElement;
-
+            var candidate = new SpeedTestOptions();
+            candidate.CopyFrom(_options);
+            ThemeMode? theme;
+            LanguageMode? language;
             bool? requestedWebServerEnabled;
-            string? crossFieldError;
-
-            // F-10：设置写入与持久化互斥，避免并发 POST 产生交错的半套配置。
-            lock (_optionsGate)
+            try
             {
-                // BUG-CLAMP-003/D7：交叉非法时先回滚，避免内存单例留下会导致空平均速率的矛盾组合。
-                var prevTimeoutSec = _options.TestTimeoutSec;
-                var prevAverageDelaySec = _options.AverageDelaySec;
-                requestedWebServerEnabled = ApplySettingsCore(root, _options);
-                crossFieldError = SpeedSettingsPolicy.Validate(_options);
-                if (crossFieldError != null)
-                {
-                    _options.TestTimeoutSec = prevTimeoutSec;
-                    _options.AverageDelaySec = prevAverageDelaySec;
-                }
+                using var doc = JsonDocument.Parse(req.Body);
+                (theme, language, requestedWebServerEnabled) = ReadSettings(doc.RootElement, candidate);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+            {
+                Logger.Log($"Invalid settings: {ex.Message}");
+                return Error(400);
             }
 
+            SpeedSettingsPolicy.Clamp(candidate);
+            var crossFieldError = SpeedSettingsPolicy.Validate(candidate);
             if (crossFieldError != null)
                 return new WebApiResponse(400, new { error = crossFieldError, rejected = "testTimeoutSec<averageDelaySec" });
 
-            if (!_settingsStore.Save(_options))
-                Logger.Log("PersistSpeedOptions failed: settings store rejected the write");
+            string? uiError = null;
+            bool Confirm()
+            {
+                uiError = ApplySettingsEffects(theme, language, requestedWebServerEnabled);
+                return uiError == null;
+            }
+
+            if (!_settingsStore.SaveAndPublish(candidate, _options, Confirm))
+                return uiError == null ? Error(500) : new WebApiResponse(503, new { error = "UI unavailable", message = uiError });
 
             // F-11：关闭 Web 服务器必须先回响应再停止，否则客户端拿到的是连接被重置。
             var stopAfterResponse = requestedWebServerEnabled == false && _server.Enabled;
-            if (requestedWebServerEnabled == true && !_server.Enabled)
-            {
-                if (!_server.Enable())
-                    return new WebApiResponse(503, new { error = "UI unavailable", message = "Web server could not be started" });
-            }
-
             return new WebApiResponse(200, new { ok = true },
                 stopAfterResponse ? WebApiEffect.DisableServer : WebApiEffect.None);
         }
+    }
+
+    private string? ApplySettingsEffects(ThemeMode? theme, LanguageMode? language, bool? enableServer)
+    {
+        var changeAppearance = theme.HasValue || language.HasValue;
+        ThemeMode? oldTheme = theme.HasValue ? ThemeService.Current : null;
+        LanguageMode? oldLanguage = language.HasValue ? LocalizationService.Current : null;
+        // 服务器没有同步撤销启用的接口，必须最后启动；外观调用即使返回失败也可能只应用了其中一项，
+        // 因此把“尝试过外观”作为回滚条件，避免留下半套主题/语言。
+        var accepted = false;
+        var serverStartAttempted = false;
+        try
+        {
+            if (changeAppearance && !_host.ApplyAppearance(theme, language))
+                return "Appearance could not be applied";
+
+            serverStartAttempted = enableServer == true && !_server.Enabled;
+            accepted = !serverStartAttempted || _server.Enable();
+            return accepted ? null : "Web server could not be started";
+        }
         catch (Exception ex)
         {
-            Logger.Log($"Settings update failed: {ex}");
-            return Error(400);
+            Logger.Log($"Applying settings effects failed: {ex.Message}");
+            return serverStartAttempted ? "Web server could not be started" : "Appearance could not be applied";
+        }
+        finally
+        {
+            if (!accepted && changeAppearance && !_host.ApplyAppearance(oldTheme, oldLanguage))
+                Logger.Log("Could not restore appearance after settings update failed");
         }
     }
 
-    /// <summary>
-    /// 设置应用逻辑。调用方必须持有 <see cref="_optionsGate"/>。
-    /// 返回请求中显式指定的 webServerEnabled 值（未指定为 null），由调用方在响应之后决定启停时机。
-    /// </summary>
-    private bool? ApplySettingsCore(JsonElement root, SpeedTestOptions options)
+    /// <summary>只解析到无订阅者的副本；包括最后一个字段在内的整个请求通过验证前不触发任何副作用。</summary>
+    private static (ThemeMode?, LanguageMode?, bool?) ReadSettings(JsonElement root, SpeedTestOptions options)
     {
-        if (root.TryGetProperty("threadCount", out var threadCount)) options.ThreadCount = Math.Clamp(threadCount.GetInt32(), SpeedOptionLimits.ThreadCountMin, SpeedOptionLimits.ThreadCountMax);
-        if (root.TryGetProperty("testTimeoutSec", out var testTimeoutSec)) options.TestTimeoutSec = Math.Clamp(testTimeoutSec.GetInt32(), SpeedOptionLimits.TestTimeoutSecMin, SpeedOptionLimits.TestTimeoutSecMax);
-        if (root.TryGetProperty("averageDelaySec", out var averageDelaySec)) options.AverageDelaySec = Math.Clamp(averageDelaySec.GetInt32(), SpeedOptionLimits.AverageDelaySecMin, SpeedOptionLimits.AverageDelaySecMax);
-        if (root.TryGetProperty("rateWindowSec", out var rateWindowSec)) options.RateWindowSec = Math.Clamp(rateWindowSec.GetDouble(), SpeedOptionLimits.RateWindowSecMin, SpeedOptionLimits.RateWindowSecMax);
-        if (root.TryGetProperty("nicPollIntervalMs", out var nicPollIntervalMs)) options.NicPollIntervalMs = Math.Clamp(nicPollIntervalMs.GetInt32(), SpeedOptionLimits.NicPollIntervalMsMin, SpeedOptionLimits.NicPollIntervalMsMax);
-        if (root.TryGetProperty("threadRampUpMs", out var threadRampUpMs)) options.ThreadRampUpMs = Math.Clamp(threadRampUpMs.GetInt32(), SpeedOptionLimits.ThreadRampUpMsMin, SpeedOptionLimits.ThreadRampUpMsMax);
-        if (root.TryGetProperty("latencyPollIntervalMs", out var latencyPollIntervalMs)) options.LatencyPollIntervalMs = Math.Clamp(latencyPollIntervalMs.GetInt32(), SpeedOptionLimits.LatencyPollIntervalMsMin, SpeedOptionLimits.LatencyPollIntervalMsMax);
+        if (root.TryGetProperty("threadCount", out var threadCount)) options.ThreadCount = threadCount.GetInt32();
+        if (root.TryGetProperty("testTimeoutSec", out var testTimeoutSec)) options.TestTimeoutSec = testTimeoutSec.GetInt32();
+        if (root.TryGetProperty("averageDelaySec", out var averageDelaySec)) options.AverageDelaySec = averageDelaySec.GetInt32();
+        if (root.TryGetProperty("rateWindowSec", out var rateWindowSec)) options.RateWindowSec = rateWindowSec.GetDouble();
+        if (root.TryGetProperty("nicPollIntervalMs", out var nicPollIntervalMs)) options.NicPollIntervalMs = nicPollIntervalMs.GetInt32();
+        if (root.TryGetProperty("threadRampUpMs", out var threadRampUpMs)) options.ThreadRampUpMs = threadRampUpMs.GetInt32();
+        if (root.TryGetProperty("latencyPollIntervalMs", out var latencyPollIntervalMs)) options.LatencyPollIntervalMs = latencyPollIntervalMs.GetInt32();
         if (root.TryGetProperty("jitterTargetHost", out var jitterTargetHost)) options.JitterTargetHost = jitterTargetHost.GetString() ?? options.JitterTargetHost;
-        if (root.TryGetProperty("jitterPollIntervalMs", out var jitterPollIntervalMs)) options.JitterPollIntervalMs = Math.Clamp(jitterPollIntervalMs.GetInt32(), SpeedOptionLimits.JitterPollIntervalMsMin, SpeedOptionLimits.JitterPollIntervalMsMax);
+        if (root.TryGetProperty("jitterPollIntervalMs", out var jitterPollIntervalMs)) options.JitterPollIntervalMs = jitterPollIntervalMs.GetInt32();
         if (root.TryGetProperty("packetLossTargetHost", out var packetLossTargetHost)) options.PacketLossTargetHost = packetLossTargetHost.GetString() ?? options.PacketLossTargetHost;
-        if (root.TryGetProperty("packetLossPollIntervalMs", out var packetLossPollIntervalMs)) options.PacketLossPollIntervalMs = Math.Clamp(packetLossPollIntervalMs.GetInt32(), SpeedOptionLimits.PacketLossPollIntervalMsMin, SpeedOptionLimits.PacketLossPollIntervalMsMax);
+        if (root.TryGetProperty("packetLossPollIntervalMs", out var packetLossPollIntervalMs)) options.PacketLossPollIntervalMs = packetLossPollIntervalMs.GetInt32();
         if (root.TryGetProperty("compensationEnabled", out var compensationEnabled)) options.CompensationEnabled = compensationEnabled.GetBoolean();
-        if (root.TryGetProperty("compensationThreshold", out var compensationThreshold)) options.CompensationThreshold = Math.Clamp(compensationThreshold.GetDouble(), SpeedOptionLimits.CompensationThresholdMin, SpeedOptionLimits.CompensationThresholdMax);
-        if (root.TryGetProperty("compensationConfirmSec", out var compensationConfirmSec)) options.CompensationConfirmSec = Math.Clamp(compensationConfirmSec.GetInt32(), SpeedOptionLimits.CompensationConfirmSecMin, SpeedOptionLimits.CompensationConfirmSecMax);
+        if (root.TryGetProperty("compensationThreshold", out var compensationThreshold)) options.CompensationThreshold = compensationThreshold.GetDouble();
+        if (root.TryGetProperty("compensationConfirmSec", out var compensationConfirmSec)) options.CompensationConfirmSec = compensationConfirmSec.GetInt32();
         if (root.TryGetProperty("adaptiveThreadsEnabled", out var adaptiveThreadsEnabled)) options.AdaptiveThreadsEnabled = adaptiveThreadsEnabled.GetBoolean();
         if (root.TryGetProperty("includeVirtualAdapters", out var includeVirtualAdapters)) options.IncludeVirtualAdapters = includeVirtualAdapters.GetBoolean();
 
@@ -384,16 +410,9 @@ public sealed class WebApiDispatcher
             languageMode = language.GetString() == nameof(LanguageMode.EnUS) ? LanguageMode.EnUS : LanguageMode.ZhCN;
         }
 
-        if (themeMode.HasValue || languageMode.HasValue)
-        {
-            if (!_host.ApplyAppearance(themeMode, languageMode))
-                Logger.Log("Setting apply: appearance change could not be applied on the UI thread");
-        }
-
-        if (root.TryGetProperty("webServerEnabled", out var webServerEnabled))
-            return webServerEnabled.GetBoolean();
-
-        return null;
+        bool? enableServer = root.TryGetProperty("webServerEnabled", out var webServerEnabled)
+            ? webServerEnabled.GetBoolean() : null;
+        return (themeMode, languageMode, enableServer);
     }
 
     private async Task<WebApiResponse> HandleTestStartAsync(WebApiRequest req, CancellationToken ct)

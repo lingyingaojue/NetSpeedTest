@@ -41,6 +41,7 @@ public sealed class SettingsStore
 
     private readonly AppPaths _paths;
     private readonly object _gate = new();
+    private bool _awaitingConfirmation;
 
     public SettingsStore(AppPaths paths)
     {
@@ -53,17 +54,34 @@ public sealed class SettingsStore
     /// <summary>
     /// 把选项写入用户设置文件。返回 false 表示这次保存失败（已记日志），调用方应提示用户。
     /// </summary>
-    public bool Save(SpeedTestOptions options)
+    public bool Save(SpeedTestOptions options) => Save(options, null);
+
+    // 桌面与 REST 共用同一个发布时点：持久化及宿主确认成功，且仍持有本次写入资格。
+    internal bool SaveAndPublish(SpeedTestOptions candidate, SpeedTestOptions current, Func<bool>? confirm = null)
+    {
+        return Save(candidate, () =>
+        {
+            if (confirm != null && !confirm()) return false;
+            current.CopyFrom(candidate);
+            return true;
+        });
+    }
+
+    /// <summary>写入成功后才请求宿主确认；被拒绝时恢复原文件，而不是重新序列化旧选项。</summary>
+    internal bool Save(SpeedTestOptions options, Func<bool>? confirm)
     {
         if (options is null) return false;
 
+        string? previous;
         lock (_gate)
         {
+            // 不占用存储锁等待 UI，也不能让回滚覆盖此时从设置页发起的写入。
+            if (_awaitingConfirmation) return false;
             try
             {
                 _paths.EnsureLocalDataDirectory();
                 var path = _paths.UserSettingsPath;
-                var root = LoadRoot(path);
+                var root = LoadRoot(path, out previous);
 
                 var speed = root["SpeedTest"] as JsonObject ?? new JsonObject();
                 speed[nameof(SpeedTestOptions.ThreadCount)] = options.ThreadCount;
@@ -87,7 +105,8 @@ public sealed class SettingsStore
                 root["SpeedTest"] = speed;
 
                 AtomicJsonFile.WriteAllTextAtomic(path, root.ToJsonString(WriteOptions));
-                return true;
+                if (confirm == null) return true;
+                _awaitingConfirmation = true;
             }
             catch (Exception ex)
             {
@@ -95,17 +114,38 @@ public sealed class SettingsStore
                 return false;
             }
         }
+
+        try
+        {
+            try
+            {
+                if (confirm()) return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"Settings confirmation failed: {ex.Message}");
+            }
+
+            if (previous == null) File.Delete(SettingsPath);
+            else AtomicJsonFile.WriteAllTextAtomic(SettingsPath, previous);
+        }
+        catch (Exception ex)
+        {
+            Logger.Log($"Settings rollback failed: {ex.Message}");
+        }
+        finally
+        {
+            lock (_gate) _awaitingConfirmation = false;
+        }
+        return false;
     }
 
     /// <summary>
     /// 读取现有根对象；文件不存在返回空对象。
     /// 内容损坏时先备份再重建（否则用户的设置永远无法恢复），非 JSON 对象的根一律按损坏处理。
     /// </summary>
-    private static JsonObject LoadRoot(string path)
+    private static JsonObject LoadRoot(string path, out string? text)
     {
-        if (!File.Exists(path)) return new JsonObject();
-
-        string? text;
         try
         {
             text = AtomicJsonFile.ReadAllTextWithRetry(path);

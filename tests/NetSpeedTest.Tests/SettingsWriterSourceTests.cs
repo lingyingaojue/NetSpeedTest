@@ -19,7 +19,8 @@ public class SettingsWriterSourceTests
 
         Assert.DoesNotContain("appsettings.json", source, StringComparison.Ordinal);
         Assert.DoesNotContain("File.WriteAllText", source, StringComparison.Ordinal);
-        Assert.Contains("_settingsStore.Save", source, StringComparison.Ordinal);
+        Assert.Contains("SaveSpeedOptions(_options, _settingsStore)", source, StringComparison.Ordinal);
+        Assert.Contains("store.SaveAndPublish(candidate, current)", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -41,7 +42,7 @@ public class SettingsWriterSourceTests
 
         Assert.DoesNotContain("appsettings.json", source, StringComparison.Ordinal);
         Assert.DoesNotContain("web.json", source, StringComparison.Ordinal);
-        Assert.Contains("_settingsStore.Save", source, StringComparison.Ordinal);
+        Assert.Contains("_settingsStore.SaveAndPublish", source, StringComparison.Ordinal);
     }
 
     /// <summary>
