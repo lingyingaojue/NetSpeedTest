@@ -22,6 +22,14 @@ public partial class ProfileViewModel : ObservableObject
     private SpeedTestProfile? _selectedProfile;
 
     [ObservableProperty]
+    private string _profileName = "";
+
+    partial void OnSelectedProfileChanged(SpeedTestProfile? value) => ProfileName = value?.Name ?? "";
+
+    internal Action<string> ReportSaveError { get; init; } =
+        message => MessageBox.Show(message, "NetSpeedTest", MessageBoxButton.OK, MessageBoxImage.Error);
+
+    [ObservableProperty]
     private string _newDownloadUrl = "";
 
     [ObservableProperty]
@@ -35,14 +43,10 @@ public partial class ProfileViewModel : ObservableObject
 
     public void LoadProfiles()
     {
-        var list = _profileService.GetAllProfiles();
-        Profiles = new ObservableCollection<SpeedTestProfile>(list);
-
-        // 保持之前的选中项
-        if (SelectedProfile != null)
-            SelectedProfile = Profiles.FirstOrDefault(p => p.Id == SelectedProfile.Id);
-
-        SelectedProfile ??= Profiles.FirstOrDefault();
+        // ItemsSource 变化会触发 ListBox 清空双向绑定的 SelectedItem，先保存选择。
+        var id = SelectedProfile?.Id;
+        Profiles = new ObservableCollection<SpeedTestProfile>(_profileService.GetAllProfiles());
+        SelectedProfile = Profiles.FirstOrDefault(p => p.Id == id) ?? Profiles.FirstOrDefault();
     }
 
     [RelayCommand]
@@ -76,57 +80,75 @@ public partial class ProfileViewModel : ObservableObject
         LoadProfiles();
     }
 
+    // 在副本上编辑。保存失败时列表和已持久化内容保持不变，输入框仍可重试。
+    private bool TrySaveEdit(SpeedTestProfile profile, Action<SpeedTestProfile> edit, bool rename = false)
+    {
+        var index = Profiles.IndexOf(profile);
+        if (index < 0 || profile != SelectedProfile) return false;
+        var draftName = ProfileName;
+        var updated = new SpeedTestProfile
+        {
+            Id = profile.Id,
+            Name = profile.Name,
+            CreatedAt = profile.CreatedAt,
+            DownloadUrls = [.. profile.DownloadUrls],
+            UploadUrls = [.. profile.UploadUrls]
+        };
+        edit(updated);
+        try { _profileService.SaveProfile(updated); }
+        catch (Exception ex)
+        {
+            ReportSaveError($"保存失败: {ex.Message}");
+            return false;
+        }
+        Profiles[index] = updated;
+        SelectedProfile = updated;
+        if (!rename) ProfileName = draftName;
+        return true;
+    }
+
     [RelayCommand]
     private void SaveProfileName(SpeedTestProfile? profile)
     {
         if (profile == null) return;
-        try { _profileService.SaveProfile(profile); } catch (Exception ex) { System.Windows.MessageBox.Show($"保存失败: {ex.Message}", "NetSpeedTest"); }
+        var name = ProfileName.Trim();
+        if (name.Length == 0) { ReportSaveError("配置名称不能为空"); return; }
+        TrySaveEdit(profile, p => p.Name = name, rename: true);
+    }
+
+    private bool TryAddUrl(SpeedTestProfile? profile, string input, bool download)
+    {
+        if (profile == null || string.IsNullOrWhiteSpace(input)) return false;
+        var url = input.Trim();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || (uri.Scheme != "http" && uri.Scheme != "https") || IsPrivateHost(uri.Host)) return false;
+        return TrySaveEdit(profile, p => (download ? p.DownloadUrls : p.UploadUrls).Add(url));
     }
 
     [RelayCommand]
     private void AddDownloadUrl(SpeedTestProfile? profile)
     {
-        if (profile == null || string.IsNullOrWhiteSpace(NewDownloadUrl)) return;
-        var url = NewDownloadUrl.Trim();
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            || (uri.Scheme != "http" && uri.Scheme != "https")) return;
-        if (IsPrivateHost(uri.Host)) return;
-        profile.DownloadUrls.Add(url);
-        try { _profileService.SaveProfile(profile); } catch (Exception ex) { System.Windows.MessageBox.Show($"保存失败: {ex.Message}", "NetSpeedTest"); }
-        NewDownloadUrl = "";
-        LoadProfiles();
+        if (TryAddUrl(profile, NewDownloadUrl, download: true)) NewDownloadUrl = "";
     }
 
     [RelayCommand]
     private void RemoveDownloadUrl(string? url)
     {
-        if (url == null || SelectedProfile == null) return;
-        SelectedProfile.DownloadUrls.Remove(url);
-        try { _profileService.SaveProfile(SelectedProfile); } catch (Exception ex) { System.Windows.MessageBox.Show($"保存失败: {ex.Message}", "NetSpeedTest"); }
-        LoadProfiles();
+        if (url != null && SelectedProfile != null)
+            TrySaveEdit(SelectedProfile, p => p.DownloadUrls.Remove(url));
     }
 
     [RelayCommand]
     private void AddUploadUrl(SpeedTestProfile? profile)
     {
-        if (profile == null || string.IsNullOrWhiteSpace(NewUploadUrl)) return;
-        var url = NewUploadUrl.Trim();
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            || (uri.Scheme != "http" && uri.Scheme != "https")) return;
-        if (IsPrivateHost(uri.Host)) return;
-        profile.UploadUrls.Add(url);
-        try { _profileService.SaveProfile(profile); } catch (Exception ex) { System.Windows.MessageBox.Show($"保存失败: {ex.Message}", "NetSpeedTest"); }
-        NewUploadUrl = "";
-        LoadProfiles();
+        if (TryAddUrl(profile, NewUploadUrl, download: false)) NewUploadUrl = "";
     }
 
     [RelayCommand]
     private void RemoveUploadUrl(string? url)
     {
-        if (url == null || SelectedProfile == null) return;
-        SelectedProfile.UploadUrls.Remove(url);
-        try { _profileService.SaveProfile(SelectedProfile); } catch (Exception ex) { System.Windows.MessageBox.Show($"保存失败: {ex.Message}", "NetSpeedTest"); }
-        LoadProfiles();
+        if (url != null && SelectedProfile != null)
+            TrySaveEdit(SelectedProfile, p => p.UploadUrls.Remove(url));
     }
 
     // ========== 导入导出 ==========

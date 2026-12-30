@@ -139,7 +139,7 @@
                     <Button DockPanel.Dock="Right" MinWidth="100" Content="{DynamicResource SaveName}"
                             Command="{Binding SaveProfileNameCommand}" CommandParameter="{Binding SelectedProfile}" />
                     <TextBox Style="{StaticResource ProfileField}" AutomationProperties.Name="{DynamicResource Mg_ProfileName}"
-                             Text="{Binding SelectedProfile.Name, UpdateSourceTrigger=PropertyChanged}" />
+                             Text="{Binding ProfileName, UpdateSourceTrigger=PropertyChanged}" />
                 </DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Mg_UrlHint}" Style="{StaticResource NstCaption}"
                            TextWrapping="Wrap" Margin="0,16,20,12" />

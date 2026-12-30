@@ -221,6 +221,7 @@ public partial class ThemeIntegrationTests
             [new() { Name = new string('N', 90), DownloadUrls = ["https://example.org/" + new string('d', 160)] }];
         private SpeedTestProfile? _selectedProfile;
         public SpeedTestProfile? SelectedProfile { get => _selectedProfile; set => SetProperty(ref _selectedProfile, value); }
+        public string ProfileName { get; set; } = new string('N', 90);
         public ManagementPreview() => SelectedProfile = Profiles[0];
         public MetricsPreviewCommand RemoveDownloadUrlCommand { get; } = new();
         public MetricsPreviewCommand RemoveUploadUrlCommand { get; } = new();
