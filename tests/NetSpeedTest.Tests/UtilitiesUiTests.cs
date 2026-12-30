@@ -111,6 +111,9 @@ public partial class ThemeIntegrationTests
 
                     var tab = Assert.IsType<TabItem>(tabs.SelectedItem);
                     Assert.Equal(language["Tool_" + key], tab.Header);
+                    // 固定服务器延迟对比不使用域名，不能展示一个不会生效的域名输入框。
+                    if (key == "DnsCompare")
+                        Assert.DoesNotContain(FindVisualChildren<TextBox>(tabs), box => !box.IsReadOnly);
                     Assert.False(string.IsNullOrWhiteSpace(hint.Text));
                     Assert.Equal(tab.ToolTip, hint.Text);
                     Assert.Equal(Visibility.Collapsed, empty.Visibility);

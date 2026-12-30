@@ -279,34 +279,45 @@ public partial class MoreViewModel : ObservableObject
     }
 
     // ========== 6: DNS 对比 ==========
-    [ObservableProperty] private string _dnsCompHost = "github.com";
     [ObservableProperty] private string _dnsCompResult = "";
     [ObservableProperty] private bool _isDnsComparing;
+
+    internal Func<string, Task<(IPStatus Status, long RoundtripTime)>> DnsLatencyProbe { get; init; }
+        = async server =>
+        {
+            using var ping = new Ping();
+            var reply = await ping.SendPingAsync(server, 2000);
+            return (reply.Status, reply.RoundtripTime);
+        };
 
     [RelayCommand]
     private async Task StartDnsComp()
     {
-        if (IsDnsComparing) return; IsDnsComparing = true; DnsCompResult = "";
+        if (IsDnsComparing) return;
+        IsDnsComparing = true;
+        DnsCompResult = "";
         try
         {
             string[] servers = ["8.8.8.8", "114.114.114.114", "1.1.1.1", "223.5.5.5"];
-            var sb = new StringBuilder(); sb.AppendLine($"DNS 对比: {DnsCompHost}"); sb.AppendLine(new string('-', 40));
-            using var ping = new Ping();
-            foreach (var s in servers)
+            var sb = new StringBuilder();
+            sb.AppendLine("DNS 服务器网络延迟对比");
+            sb.AppendLine(new string('-', 40));
+            foreach (var server in servers)
             {
                 try
                 {
-                    var sw = System.Diagnostics.Stopwatch.StartNew();
-                    var reply = await ping.SendPingAsync(s, 2000); sw.Stop();
-                    sb.AppendLine($"{s,-16} ▶ {reply.RoundtripTime,5}ms  {(reply.Status == IPStatus.Success ? "✓" : reply.Status.ToString())}");
+                    var reply = await DnsLatencyProbe(server);
+                    var result = reply.Status == IPStatus.Success
+                        ? FormatPingTime(reply.RoundtripTime) : reply.Status.ToString();
+                    sb.AppendLine($"{server,-16} ▶ {result}");
                 }
-                catch (Exception ex) { sb.AppendLine($"{s,-16} ▶ 失败 ({ex.Message})"); }
-                DnsCompResult = sb.ToString(); await Task.Delay(100);
+                catch (Exception ex) { sb.AppendLine($"{server,-16} ▶ 失败 ({ex.Message})"); }
+                DnsCompResult = sb.ToString();
             }
-            sb.AppendLine(new string('-', 40)); sb.AppendLine("提示：延迟反映你到 DNS 服务器的网络状况，非 DNS 查询速度。");
+            sb.AppendLine(new string('-', 40));
+            sb.AppendLine("此处显示 ICMP 往返时间。请使用 DNS 查询查看域名解析耗时。");
             DnsCompResult = sb.ToString();
         }
-        catch (Exception ex) { DnsCompResult = $"对比失败: {ex.Message}"; }
         finally { IsDnsComparing = false; }
     }
 

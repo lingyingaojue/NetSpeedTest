@@ -213,15 +213,8 @@
                 </Grid>
             </TabItem>
             <TabItem Header="{DynamicResource Tool_DnsCompare}" ToolTip="{DynamicResource Util_DnsCompareHint}" Tag="{Binding DnsCompResult}">
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource ToolFieldLabel}" Text="{DynamicResource Util_Domain}" />
-                        <TextBox AutomationProperties.Name="{DynamicResource Util_Domain}" Text="{Binding DnsCompHost, UpdateSourceTrigger=PropertyChanged}" />
-                    </StackPanel>
-                    <Button Grid.Column="1" Style="{StaticResource ToolAction}" Content="{DynamicResource Util_Compare}"
-                            Command="{Binding StartDnsCompCommand}" IsEnabled="{Binding IsDnsComparing, Converter={StaticResource BoolInverter}}" />
-                </Grid>
+                <Button Style="{StaticResource ToolAction}" Content="{DynamicResource Util_Compare}" HorizontalAlignment="Left" Margin="0"
+                        Command="{Binding StartDnsCompCommand}" IsEnabled="{Binding IsDnsComparing, Converter={StaticResource BoolInverter}}" />
             </TabItem>
             <TabItem Header="{DynamicResource Tool_Geo}" ToolTip="{DynamicResource Util_GeoHint}" Tag="{Binding GeoResult}">
                 <Grid>
