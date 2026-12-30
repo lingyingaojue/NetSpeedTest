@@ -63,6 +63,48 @@ public class UrlBalancerTests
     }
 
     [Fact]
+    public void RepeatedResults_DoNotEndProbeWhileAnotherRequestIsPending()
+    {
+        var urls = new[] { "http://a/x", "http://b/x", "http://c/x" };
+        var balancer = CreateDlBalancer(urls);
+        Assert.Equal(urls[2], balancer.GetUrlForWorker(2));
+        Assert.Equal(urls[0], balancer.GetUrlForWorker(5));
+        Assert.Equal(urls[1], balancer.GetUrlForWorker(8));
+        balancer.ReportSuccess(urls[0], 100, 1);
+        balancer.ReportSuccess(urls[0], 100, 1);
+        balancer.ReportFailure(urls[1]);
+        Assert.Equal(urls[2], balancer.GetUrlForWorker(11));
+        balancer.ReportTimeout(urls[2]);
+        Assert.Equal(urls[0], balancer.GetUrlForWorker(1));
+    }
+
+    [Fact]
+    public void EqualScores_PreserveOrderAndAllCoolingFallsBackToCursor()
+    {
+        var balancer = CreateDlBalancer("http://a/x", "http://b/x");
+        balancer.ReportSuccess("http://a/x", 40, 1);
+        balancer.ReportSuccess("http://b/x", 40, 1);
+        Assert.Equal("http://a/x", balancer.GetUrlForWorker(1));
+        balancer.ReportTimeout("http://a/x");
+        balancer.ReportTimeout("http://b/x");
+        Assert.Equal("http://a/x", balancer.GetUrlForWorker(1));
+        Assert.Equal("http://b/x", balancer.GetUrlForWorker(1));
+    }
+
+    [Fact]
+    public void SteadyStateSelection_DoesNotAllocateCandidateLists()
+    {
+        var urls = Enumerable.Range(0, 32).Select(i => $"https://node{i}.example/x").ToArray();
+        var balancer = CreateDlBalancer(urls);
+        foreach (var url in urls) balancer.ReportSuccess(url, 10, 1);
+        for (int i = 0; i < 128; i++) balancer.GetUrlForWorker(i);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 4096; i++) balancer.GetUrlForWorker(i % 128);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.InRange(allocated, 0, 1024);
+    }
+
+    [Fact]
     public void ConsecutiveFailures_PutUrlIntoCooldown_AndHealthyUrlIsPreferred()
     {
         var urls = new[] { "http://bad/x", "http://good/x" };

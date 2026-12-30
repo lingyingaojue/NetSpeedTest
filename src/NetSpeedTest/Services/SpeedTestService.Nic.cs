@@ -106,8 +106,9 @@ public partial class SpeedTestService
 
     internal sealed class UrlBalancer
     {
-        private sealed class UrlHealth
+        private sealed class UrlHealth(string url)
         {
+            public string Url { get; } = url;
             public bool Attempted;
             public bool Assigned;
             public int Success;
@@ -116,58 +117,69 @@ public partial class SpeedTestService
             public int Timeouts;
             public double AvgMbps;
             public DateTime CooldownUntilUtc;
+            public double Score => AvgMbps * 10 - (Fail * 10 + Timeouts * 100) + Success;
         }
 
         private readonly object _sync = new();
-        private readonly List<string> _urls;
-        private readonly Dictionary<string, UrlHealth> _health = new(StringComparer.OrdinalIgnoreCase);
+        private readonly UrlHealth[] _urls;
+        private readonly Dictionary<string, UrlHealth> _health;
         private readonly Dictionary<int, int> _nextUrlIndex = new();
         private readonly bool _useFastestAfterProbe;
+        private int _assignedCount;
+        private int _attemptedCount;
 
         public UrlBalancer(IEnumerable<string> urls, bool useFastestAfterProbe)
         {
             _useFastestAfterProbe = useFastestAfterProbe;
-            _urls = urls.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            foreach (var u in _urls) _health[u] = new UrlHealth();
+            _urls = urls.Distinct(StringComparer.OrdinalIgnoreCase).Select(u => new UrlHealth(u)).ToArray();
+            _health = _urls.ToDictionary(h => h.Url, StringComparer.OrdinalIgnoreCase);
         }
 
         public string GetUrlForWorker(int workerId)
         {
             lock (_sync)
             {
-                if (_urls.Count == 0) return string.Empty;
+                if (_urls.Length == 0) return string.Empty;
+                if (_urls.Length == 1) return _urls[0].Url;
                 if (!_nextUrlIndex.TryGetValue(workerId, out var cursor))
-                    cursor = Math.Abs(workerId) % _urls.Count;
+                    cursor = Math.Abs(workerId % _urls.Length);
+                _nextUrlIndex[workerId] = (cursor + 1) % _urls.Length;
 
-                // 探索阶段：每个 URL 至少被测一次后再进入“选择最快节点”阶段。
-                var allAttempted = _useFastestAfterProbe && _urls.All(u => _health[u].Attempted);
-                if (_useFastestAfterProbe && !allAttempted)
+                // 从当前游标环形查找，先让每个地址都分配到请求，不在锁内构造候选列表或排序。
+                if (_useFastestAfterProbe && _assignedCount < _urls.Length)
                 {
-                    var unvisited = _urls.Where(u => !_health[u].Assigned).ToList();
-                    if (unvisited.Count > 0)
+                    for (var offset = 0; offset < _urls.Length; offset++)
                     {
-                        var nextUnvisited = unvisited
-                            .OrderBy(u => (_urls.IndexOf(u) - cursor + _urls.Count) % _urls.Count)
-                            .First();
-                        _health[nextUnvisited].Assigned = true;
-                        _nextUrlIndex[workerId] = (cursor + 1) % _urls.Count;
-                        return nextUnvisited;
+                        var candidate = _urls[(cursor + offset) % _urls.Length];
+                        if (candidate.Assigned) continue;
+                        candidate.Assigned = true;
+                        _assignedCount++;
+                        return candidate.Url;
                     }
                 }
 
-                // 每个 worker 每次取完后前进到下一条 URL，避免 worker 数少于 URL 数时某些 URL 永远分不到线程。
-                var preferred = _urls[cursor % _urls.Count];
-                _nextUrlIndex[workerId] = (cursor + 1) % _urls.Count;
-                if (!allAttempted && IsHealthy(preferred)) return preferred;
+                // 分配不等于有结果。下载等全部探测结束才择优，上传始终优先轮转。
+                var preferred = _urls[cursor];
+                var now = DateTime.UtcNow;
+                if ((!_useFastestAfterProbe || _attemptedCount < _urls.Length) && now >= preferred.CooldownUntilUtc)
+                    return preferred.Url;
 
-                var healthy = _urls.Where(IsHealthy).ToList();
-                if (healthy.Count > 0)
+                UrlHealth? best = null;
+                foreach (var candidate in _urls)
                 {
-                    return healthy.OrderByDescending(u => Score(u)).First();
+                    if (now < candidate.CooldownUntilUtc) continue;
+                    if (best == null || candidate.Score > best.Score) best = candidate;
                 }
-
-                return preferred;
+                return (best ?? preferred).Url;
             }
+        }
+
+        private void MarkAttempted(UrlHealth h)
+        {
+            if (h.Attempted) return;
+            if (!h.Assigned) { h.Assigned = true; _assignedCount++; }
+            h.Attempted = true;
+            _attemptedCount++;
         }
 
         public void ReportSuccess(string url, double avgMbps, double duration)
@@ -175,8 +187,7 @@ public partial class SpeedTestService
             lock (_sync)
             {
                 if (!_health.TryGetValue(url, out var h)) return;
-                h.Assigned = true;
-                h.Attempted = true;
+                MarkAttempted(h);
                 h.Success++;
                 h.ConsecutiveFail = 0;
                 h.Timeouts = 0;
@@ -190,8 +201,7 @@ public partial class SpeedTestService
             lock (_sync)
             {
                 if (!_health.TryGetValue(url, out var h)) return;
-                h.Assigned = true;
-                h.Attempted = true;
+                MarkAttempted(h);
                 h.Fail++;
                 h.ConsecutiveFail++;
                 if (h.ConsecutiveFail >= 2) h.CooldownUntilUtc = DateTime.UtcNow.AddSeconds(10);
@@ -203,25 +213,11 @@ public partial class SpeedTestService
             lock (_sync)
             {
                 if (!_health.TryGetValue(url, out var h)) return;
-                h.Assigned = true;
-                h.Attempted = true;
+                MarkAttempted(h);
                 h.Timeouts++;
                 h.ConsecutiveFail++;
                 h.CooldownUntilUtc = DateTime.UtcNow.AddSeconds(10);
             }
-        }
-
-        private bool IsHealthy(string url)
-        {
-            if (!_health.TryGetValue(url, out var h)) return false;
-            return DateTime.UtcNow >= h.CooldownUntilUtc;
-        }
-
-        private double Score(string url)
-        {
-            if (!_health.TryGetValue(url, out var h)) return -1;
-            var failPenalty = h.Fail * 10 + h.Timeouts * 100;
-            return h.AvgMbps * 10 - failPenalty + h.Success;
         }
 
         /// <summary>
@@ -234,14 +230,13 @@ public partial class SpeedTestService
             lock (_sync)
             {
                 // 节点清单可包含全部地址，但成绩只统计已有明确结果的请求。
-                return _urls.Where(url => !attemptedOnly || _health[url].Attempted).Select(url =>
+                return _urls.Where(h => !attemptedOnly || h.Attempted).Select(h =>
                 {
-                    var h = _health[url];
                     var failed = h.Assigned && h.Success == 0 && (h.Fail > 0 || h.Timeouts > 0);
                     return new UrlTestDetail
                     {
-                        Url = url,
-                        Host = GetHostFromUrl(url),
+                        Url = h.Url,
+                        Host = GetHostFromUrl(h.Url),
                         AvgMbps = h.AvgMbps,
                         PeakMbps = 0,
                         BytesDownloaded = 0,
