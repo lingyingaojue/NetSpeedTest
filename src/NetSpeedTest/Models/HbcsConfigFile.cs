@@ -7,8 +7,10 @@ namespace NetSpeedTest.Models;
 /// </summary>
 public class HbcsConfigFile
 {
+    internal const string FormatName = "HBCS_SPEED_TEST_CONFIG";
+
     [JsonPropertyName("format")]
-    public string Format { get; set; } = "HBCS_SPEED_TEST_CONFIG";
+    public string Format { get; set; } = FormatName;
 
     [JsonPropertyName("version")]
     public int Version { get; set; } = 1;

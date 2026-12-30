@@ -136,28 +136,34 @@ public class ProfileService
     /// </summary>
     public void SaveProfile(SpeedTestProfile profile)
     {
-        SaveProfileCore(profile);
+        using (var conn = new SqliteConnection(_connectionString))
+        {
+            conn.Open();
+            SaveProfileCore(conn, null, profile);
+        }
         ProfilesChanged?.Invoke();
     }
 
-    private void SaveProfileCore(SpeedTestProfile profile)
+    private static void SaveProfileCore(SqliteConnection conn, SqliteTransaction? transaction, SpeedTestProfile profile)
     {
-        profile.UpdatedAt = DateTime.Now;
-        using var conn = new SqliteConnection(_connectionString);
-        conn.Open();
-        var createdAt = profile.CreatedAt;
-        try { using var ck = conn.CreateCommand(); ck.CommandText = "SELECT CreatedAt FROM SpeedTestProfiles WHERE Id=@id"; ck.Parameters.AddWithValue("@id", profile.Id); var existing = ck.ExecuteScalar(); if (existing != null && existing != DBNull.Value) createdAt = SafeParseDate(existing.ToString()!); } catch { }
-        var cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-            INSERT OR REPLACE INTO SpeedTestProfiles (Id, Name, DownloadUrls, UploadUrls, CreatedAt, UpdatedAt)
-            VALUES (@id, @name, @downloadUrls, @uploadUrls, @createdAt, @updatedAt)";
+        var updatedAt = DateTime.Now;
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = transaction;
+        // 更新时由数据库保留 CreatedAt，避免先查后写发生竞争。
+        cmd.CommandText = """
+            INSERT INTO SpeedTestProfiles (Id, Name, DownloadUrls, UploadUrls, CreatedAt, UpdatedAt)
+            VALUES (@id, @name, @downloadUrls, @uploadUrls, @createdAt, @updatedAt)
+            ON CONFLICT(Id) DO UPDATE SET Name=excluded.Name, DownloadUrls=excluded.DownloadUrls,
+                UploadUrls=excluded.UploadUrls, UpdatedAt=excluded.UpdatedAt
+            """;
         cmd.Parameters.AddWithValue("@id", profile.Id);
         cmd.Parameters.AddWithValue("@name", profile.Name);
         cmd.Parameters.AddWithValue("@downloadUrls", JsonSerializer.Serialize(profile.DownloadUrls));
         cmd.Parameters.AddWithValue("@uploadUrls", JsonSerializer.Serialize(profile.UploadUrls));
-        cmd.Parameters.AddWithValue("@createdAt", createdAt.ToString("O"));
-        cmd.Parameters.AddWithValue("@updatedAt", profile.UpdatedAt.ToString("O"));
+        cmd.Parameters.AddWithValue("@createdAt", profile.CreatedAt.ToString("O"));
+        cmd.Parameters.AddWithValue("@updatedAt", updatedAt.ToString("O"));
         cmd.ExecuteNonQuery();
+        profile.UpdatedAt = updatedAt;
     }
 
     /// <summary>
@@ -195,26 +201,38 @@ public class ProfileService
         var config = JsonSerializer.Deserialize<HbcsConfigFile>(json);
 
         if (config?.Profiles == null || config.Profiles.Count == 0)
-            throw new Exception("配置文件中没有找到有效的测速配置");
+            throw new InvalidDataException("配置文件中没有找到有效的测速配置");
+        if (config.Format != HbcsConfigFile.FormatName)
+            throw new InvalidDataException("文件格式与 HBCS 测速配置不符");
+
+        // 过滤可能涉及域名解析，在拿到 SQLite 写锁前完成整批解析与校验。
+        List<string> ReadUrls(List<string>? urls) => (urls ?? [])
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .Select(url => url.Trim())
+            .Where(url => urlFilter == null || !urlFilter(url))
+            .ToList();
 
         var imported = new List<SpeedTestProfile>();
-
         foreach (var entry in config.Profiles)
         {
             if (entry == null) continue;
-            var downloads = entry.DownloadUrls ?? new List<string>();
-            var uploads = entry.UploadUrls ?? new List<string>();
-            var profile = new SpeedTestProfile
+            imported.Add(new SpeedTestProfile
             {
-                Id = Guid.NewGuid().ToString("N"),
                 Name = string.IsNullOrWhiteSpace(entry.Name) ? "导入配置" : entry.Name,
-                DownloadUrls = urlFilter == null ? downloads : downloads.Where(u => !urlFilter(u)).ToList(),
-                UploadUrls = urlFilter == null ? uploads : uploads.Where(u => !urlFilter(u)).ToList(),
-                CreatedAt = DateTime.Now,
-                UpdatedAt = DateTime.Now
-            };
-            SaveProfileCore(profile);
-            imported.Add(profile);
+                DownloadUrls = ReadUrls(entry.DownloadUrls),
+                UploadUrls = ReadUrls(entry.UploadUrls)
+            });
+        }
+        if (imported.Count == 0)
+            throw new InvalidDataException("配置文件中没有找到有效的测速配置");
+
+        using (var conn = new SqliteConnection(_connectionString))
+        {
+            conn.Open();
+            using var transaction = conn.BeginTransaction();
+            foreach (var profile in imported)
+                SaveProfileCore(conn, transaction, profile);
+            transaction.Commit();
         }
 
         ProfilesChanged?.Invoke();
