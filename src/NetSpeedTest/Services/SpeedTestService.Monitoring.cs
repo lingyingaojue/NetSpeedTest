@@ -235,6 +235,10 @@ public partial class SpeedTestService
 
     private (Task? gatewayTask, Task wanTask, Task jitterTask, Task lossTask) StartGatewayAndWanLatency(string? gateway, CancellationToken ctLinked, Action<double>? onLatency, Action<double>? onWanLatency, Action<double>? onJitter, Action<PacketLossSample>? onPacketLoss, IPAddress? sourceIp = null, HttpClient? probeClient = null)
     {
+        // 仅需吞吐量的调用不必启动与测速目标无关的网络探测。
+        if (onLatency == null && onWanLatency == null && onJitter == null && onPacketLoss == null)
+            return (null, Task.CompletedTask, Task.CompletedTask, Task.CompletedTask);
+
         Task? gt = null;
         if (!string.IsNullOrEmpty(gateway))
         {

@@ -86,8 +86,7 @@ public partial class SpeedTestService
         var allRateSamples = new List<double>();
         var globalLock = new object();
         int activeThreads = 0;
-        var totalBytesDownloaded = new LongRef();
-        var nicState = new NicState();
+        var traffic = new TrafficState();
 
         // 内部取消令牌：方法返回时取消所有后台任务
         using var internalCts = new CancellationTokenSource();
@@ -111,10 +110,10 @@ public partial class SpeedTestService
         var http = CreateEgressClient(adapters, client, out var isAdapterBound, out var ownsHttpClient);
         using var ownedClient = ownsHttpClient ? http : null;
 
-        var nicMonitorTask = StartNicMonitor(overall, ctLinked, adapters, nicState,
+        var nicMonitorTask = StartNicMonitor(overall, ctLinked, adapters, traffic,
             onDownloadProgress, onUploadProgress, onAdapterRates,
             onAverageDownload, onAverageUpload, onAverageTotal, onAverageSpeed,
-            totalBytesDownloaded, onTotalBytes, tc: threadCount, downloadAdaptive: adaptive);
+            onTotalBytes, downloadAdaptive: adaptive);
 
         var sourceIp = isAdapterBound ? GetAdapterSourceIp(adapters) : null;
         var gwTasks = StartGatewayAndWanLatency(gateway, ctLinked, onLatency, onWanLatency, onJitter, onPacketLoss, sourceIp, http);
@@ -128,21 +127,17 @@ public partial class SpeedTestService
             var detail = new UrlTestDetail { Url = url, Host = GetHostFromUrl(url) };
             lock (globalLock) { urlDetails.Add(detail); }
 
-            long prevBytes = 0;
             try
             {
-                var result = await TestDownloadAsync(url,
+                var result = await TestDownloadCoreAsync(url,
                     (elapsed, rate, bytes) =>
                     {
-                        long delta = bytes - prevBytes;
-                        prevBytes = bytes;
-                        if (delta > 0) Interlocked.Add(ref totalBytesDownloaded.Value, delta);
                         detail.BytesDownloaded = bytes;
                         detail.AvgMbps = rate;
                         detail.DurationSeconds = elapsed;
                         onUrlProgress?.Invoke(url, detail.Host, elapsed, rate, bytes);
                     },
-                    requestCt, http);
+                    requestCt, http, traffic);
                 detail.AvgMbps = result.avgMbps;
                 detail.PeakMbps = result.peakMbps;
                 detail.BytesDownloaded = result.totalBytes;
@@ -229,8 +224,6 @@ public partial class SpeedTestService
         overall.Stop();
 
         // 汇总结果
-        var successful = urlDetails.Where(d => !d.IsFailed).ToList();
-        var totalBytes = successful.Sum(d => d.BytesDownloaded);
         var (peakAggMbps, minAggMbps) = allRateSamples.Count > 0 ? (allRateSamples.Max(), allRateSamples.Min()) : (0, 0);
 
         // 去重：合并同URL多轮明细（线程循环可能多次访问同一URL）
@@ -266,20 +259,7 @@ public partial class SpeedTestService
 
         // 网卡级平均速率
         var totalSec = Math.Max(overall.Elapsed.TotalSeconds, 0.1);
-        double nicDlAvg, nicUlAvg;
-        if (nicState.R)
-        {
-            var effSec = Math.Max(totalSec - _options.AverageDelaySec, 0.1);
-            var dropSec = _options.CompensationEnabled ? nicState.TotalDropDuration : 0;
-            var adjSec = Math.Max(effSec - dropSec, 0.1);
-            nicDlAvg = Math.Max(0, (nicState.AR - nicState.BR) * 8.0 / (adjSec * 1_000_000.0));
-            nicUlAvg = Math.Max(0, (nicState.AS - nicState.BS) * 8.0 / (adjSec * 1_000_000.0));
-        }
-        else
-        {
-            nicDlAvg = Math.Max(0, (nicState.AR - nicState.FR) * 8.0 / (totalSec * 1_000_000.0));
-            nicUlAvg = Math.Max(0, (nicState.AS - nicState.FS) * 8.0 / (totalSec * 1_000_000.0));
-        }
+        var (nicDlAvg, nicUlAvg) = traffic.AverageRates(totalSec);
 
         return new SpeedTestResult
         {
@@ -292,8 +272,9 @@ public partial class SpeedTestService
             PacketLoss = 0,
             NodeName = profileName,
             NetworkAdapterName = string.Join(", ", adapters.Select(a => a.Name ?? "")),
-            BytesDownloaded = totalBytes,
-            BytesUploaded = 0,
+            BytesDownloaded = traffic.Downloaded,
+            BytesUploaded = traffic.Sent,
+            TotalBytes = traffic.TotalBytes,
             DurationSeconds = overall.Elapsed.TotalSeconds,
             ThreadCount = adaptive != null ? Math.Max(1, adaptive.Peak) : threadCount,
             UrlDetails = dedupedDetails

@@ -30,15 +30,16 @@ public partial class SpeedTestService
         Action<string, double, double>? onAdapterRates = null, Action<int>? onActiveThreadCount = null,
         Action<double>? onLatency = null, Action<double>? onWanLatency = null, Action<double>? onJitter = null,
         Action<double>? onAverageDownload = null, Action<double>? onAverageUpload = null, Action<double>? onAverageTotal = null,
-Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null,
+        Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null,
         int adaptiveThreadCap = 0,
         CancellationToken ct = default, HttpClient? client = null)
     {
         if (urls.Count == 0) throw new ArgumentException("URL 列表不能为空");
         if (adapters == null || adapters.Count == 0) throw new ArgumentException("至少需要一个活跃网卡");
         threadCount = Math.Clamp(threadCount, 2, 1024);
-        var overall = Stopwatch.StartNew(); int activeThreads = 0; var dummy = new LongRef();
-        var nicState = new NicState();
+        ct.ThrowIfCancellationRequested();
+        var overall = Stopwatch.StartNew(); int activeThreads = 0;
+        var traffic = new TrafficState();
         var http = CreateEgressClient(adapters, client, out var isAdapterBound, out var ownsHttpClient);
         using var ownedClient = ownsHttpClient ? http : null;
 
@@ -57,7 +58,9 @@ Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null
             : null;
         using var semaphore = new SemaphoreSlim(workerCount, workerCount);
 
-        var nicMonitorUpload = StartNicMonitor(overall, ctLinked, adapters, nicState, onDownloadProgress, onUploadProgress, onAdapterRates, onAverageDownload, onAverageUpload, onAverageTotal, null, dummy, onTotalBytes, tc: threadCount, uploadAdaptive: adaptive);
+        var nicMonitorUpload = StartNicMonitor(overall, internalCts.Token, adapters, traffic,
+            onDownloadProgress, onUploadProgress, onAdapterRates, onAverageDownload, onAverageUpload,
+            onAverageTotal, null, onTotalBytes, uploadAdaptive: adaptive);
         var sourceIp = isAdapterBound ? GetAdapterSourceIp(adapters) : null;
         var gwUploadTasks = StartGatewayAndWanLatency(gateway, ctLinked, onLatency, onWanLatency, onJitter, onPacketLoss, sourceIp, http);
 
@@ -135,15 +138,27 @@ Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null
                 }
             }
         }
-        if (adaptive != null) { await adaptive.WaitAsync(); }
-        await Task.WhenAll(tasks); overall.Stop(); internalCts.Cancel();
-        await Task.WhenAll(gwUploadTasks.gatewayTask ?? Task.CompletedTask, gwUploadTasks.wanTask, gwUploadTasks.jitterTask, gwUploadTasks.lossTask, nicMonitorUpload);
-        if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
-        var ts = Math.Max(overall.Elapsed.TotalSeconds, 0.1); double dl, ul;
-        if (nicState.R) { var e = Math.Max(ts - _options.AverageDelaySec, 0.1); var drop = _options.CompensationEnabled ? nicState.TotalDropDuration : 0; var adj = Math.Max(e - drop, 0.1); dl = Math.Max(0, (nicState.AR - nicState.BR) * 8.0 / (adj * 1_000_000.0)); ul = Math.Max(0, (nicState.AS - nicState.BS) * 8.0 / (adj * 1_000_000.0)); }
-        else { dl = Math.Max(0, (nicState.AR - nicState.FR) * 8.0 / (ts * 1_000_000.0)); ul = Math.Max(0, (nicState.AS - nicState.FS) * 8.0 / (ts * 1_000_000.0)); }
-        var ulBytes = Math.Max(0, nicState.R ? nicState.AS - nicState.BS : nicState.AS - nicState.FS);
-        return new SpeedTestResult { Timestamp = DateTime.Now, DownloadMbps = dl, UploadMbps = ul, PeakMbps = nicState.PeakRate, LatencyMs = 0, JitterMs = 0, PacketLoss = 0, NodeName = profileName, NetworkAdapterName = string.Join(", ", adapters.Select(a => a.Name ?? "")), BytesDownloaded = 0, BytesUploaded = ulBytes, DurationSeconds = ts, ThreadCount = adaptive != null ? Math.Max(1, adaptive.Peak) : threadCount, UrlDetails = urlBalancer.BuildDetails() };
+        try
+        {
+            if (adaptive != null) await adaptive.WaitAsync();
+            await Task.WhenAll(tasks);
+        }
+        finally
+        {
+            overall.Stop();
+            internalCts.Cancel();
+            await Task.WhenAll(gwUploadTasks.gatewayTask ?? Task.CompletedTask, gwUploadTasks.wanTask, gwUploadTasks.jitterTask, gwUploadTasks.lossTask, nicMonitorUpload);
+        }
+        ct.ThrowIfCancellationRequested();
+        var duration = Math.Max(overall.Elapsed.TotalSeconds, 0.1);
+        var (dl, ul) = traffic.AverageRates(duration);
+        return new SpeedTestResult
+        {
+            Timestamp = DateTime.Now, DownloadMbps = dl, UploadMbps = ul, PeakMbps = traffic.PeakRate,
+            JitterMs = 0, NodeName = profileName, NetworkAdapterName = string.Join(", ", adapters.Select(a => a.Name)),
+            BytesUploaded = traffic.Sent, TotalBytes = traffic.TotalBytes, DurationSeconds = duration,
+            ThreadCount = adaptive != null ? Math.Max(1, adaptive.Peak) : threadCount, UrlDetails = urlBalancer.BuildDetails()
+        };
     }
 
     // ====== 双向测速（下载+上传同时跑） ======

@@ -14,25 +14,43 @@ namespace NetSpeedTest.Services;
 
 public partial class SpeedTestService
 {
-    public async Task<(double avgMbps, double peakMbps, long totalBytes, double duration, List<RateDataPoint> history)>
+    public Task<(double avgMbps, double peakMbps, long totalBytes, double duration, List<RateDataPoint> history)>
         TestDownloadAsync(
             string url,
             Action<double, double, long>? onProgress = null,
             CancellationToken ct = default,
             HttpClient? client = null)
+        => TestDownloadCoreAsync(url, onProgress, ct, client ?? _httpClient, null);
+
+    private static async Task<(double avgMbps, double peakMbps, long totalBytes, double duration, List<RateDataPoint> history)>
+        TestDownloadCoreAsync(string url, Action<double, double, long>? onProgress, CancellationToken ct,
+            HttpClient client, TrafficState? traffic)
     {
         const int bufferSize = 64 * 1024;
 
         var stopwatch = Stopwatch.StartNew();
         long totalBytes = 0;
-        var rateSamples = new List<double>();
         var history = new List<RateDataPoint>();
+        double lastReportTime = 0, peakMbps = 0;
+        long lastReportBytes = 0;
+
+        void Report(double elapsed)
+        {
+            if (totalBytes == lastReportBytes) return;
+            var interval = elapsed - lastReportTime;
+            var rate = interval > 0 ? (totalBytes - lastReportBytes) * 8.0 / (interval * 1_000_000.0) : 0;
+            peakMbps = Math.Max(peakMbps, rate);
+            history.Add(new RateDataPoint { TimeSeconds = elapsed, RateMbps = rate });
+            lastReportTime = elapsed;
+            lastReportBytes = totalBytes;
+            onProgress?.Invoke(elapsed, rate, totalBytes);
+        }
 
         using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         headerCts.CancelAfter(TimeSpan.FromSeconds(10));
         // F-05：手动跟随重定向，逐跳校验目标为公网地址。
         using var response = await SendWithValidatedRedirectsAsync(
-            client ?? _httpClient, url, TimeSpan.FromSeconds(10), headerCts.Token);
+            client, url, TimeSpan.FromSeconds(10), headerCts.Token);
         response.EnsureSuccessStatusCode();
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -40,9 +58,6 @@ public partial class SpeedTestService
 
         try
         {
-            double lastReportTime = 0;
-            long lastReportBytes = 0;
-
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
@@ -54,35 +69,23 @@ public partial class SpeedTestService
                     break;
 
                 totalBytes += bytesRead;
+                // 逐块记账，不能依赖 200ms 节流的 UI 回调，也不能在 EOF 再加一次。
+                traffic?.RecordDownload(bytesRead);
                 var elapsed = stopwatch.Elapsed.TotalSeconds;
-
-                if (elapsed - lastReportTime >= 0.2)
-                {
-                    var dur = elapsed - lastReportTime;
-                    var bytes = totalBytes - lastReportBytes;
-                    var rateMbps = (bytes * 8.0) / (dur * 1_000_000.0);
-
-                    rateSamples.Add(rateMbps);
-                    history.Add(new RateDataPoint { TimeSeconds = elapsed, RateMbps = rateMbps });
-
-                    onProgress?.Invoke(elapsed, rateMbps, totalBytes);
-
-                    lastReportTime = elapsed;
-                    lastReportBytes = totalBytes;
-                }
+                if (elapsed - lastReportTime >= 0.2) Report(elapsed);
             }
-
-            stopwatch.Stop();
-
-            var avgMbps = rateSamples.Count > 0 ? rateSamples.Average() : 0;
-            var peakMbps = rateSamples.Count > 0 ? rateSamples.Max() : 0;
-
-            return (avgMbps, peakMbps, totalBytes, stopwatch.Elapsed.TotalSeconds, history);
         }
         finally
         {
+            stopwatch.Stop();
             ArrayPool<byte>.Shared.Return(buffer);
+            // 短请求、最后一个不满采样周期的片段以及取消前已读的数据都要交付。
+            Report(stopwatch.Elapsed.TotalSeconds);
         }
+
+        var duration = stopwatch.Elapsed.TotalSeconds;
+        var avgMbps = duration > 0 ? totalBytes * 8.0 / (duration * 1_000_000.0) : 0;
+        return (avgMbps, peakMbps, totalBytes, duration, history);
     }
 
     private HttpClient CreateEgressClient(List<NetworkAdapterInfo> adapters, HttpClient? requestedClient,

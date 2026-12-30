@@ -21,7 +21,7 @@ public partial class SpeedTestService
         Action<string, double, double>? onAdapterRates = null, Action<int>? onActiveThreadCount = null,
         Action<double>? onLatency = null, Action<double>? onWanLatency = null, Action<double>? onJitter = null,
         Action<double>? onAverageDownload = null, Action<double>? onAverageUpload = null, Action<double>? onAverageTotal = null,
-Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null,
+        Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null,
         int adaptiveThreadCap = 0,
         CancellationToken ct = default, HttpClient? client = null)
     {
@@ -30,9 +30,10 @@ Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null
         if (!hasDl) return await RunUploadTestAsync(ulUrls, threadCount, adapters, profileName, gateway, onDownloadProgress, onUploadProgress, onAdapterRates, onActiveThreadCount, onLatency, onWanLatency, onJitter, onAverageDownload, onAverageUpload, onAverageTotal, onTotalBytes, onPacketLoss, adaptiveThreadCap, ct, client);
         if (!hasUl) return await RunMultiUrlTestAsync(dlUrls, threadCount, adapters, profileName, gateway, null, onDownloadProgress, onUploadProgress, onAdapterRates, onActiveThreadCount, onLatency, onWanLatency, onJitter, onPacketLoss: onPacketLoss, adaptiveThreadCap: adaptiveThreadCap, onAverageDownload: onAverageDownload, onAverageUpload: onAverageUpload, onAverageTotal: onAverageTotal, onTotalBytes: onTotalBytes, ct: ct, client: client);
 
+        ct.ThrowIfCancellationRequested();
         threadCount = Math.Clamp(threadCount, 2, 1024);
         var overall = Stopwatch.StartNew(); int activeThreads = 0;
-        var nicState = new NicState(); var bytesDl = new LongRef();
+        var traffic = new TrafficState();
         var http = CreateEgressClient(adapters, client, out var isAdapterBound, out var ownsHttpClient);
         using var ownedClient = ownsHttpClient ? http : null;
 
@@ -67,7 +68,9 @@ Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null
         }
         using var semaphore = new SemaphoreSlim(threadCount, threadCount);
 
-        var nicMonitorFull = StartNicMonitor(overall, ctLinked, adapters, nicState, onDownloadProgress, onUploadProgress, onAdapterRates, onAverageDownload, onAverageUpload, onAverageTotal, null, bytesDl, onTotalBytes, tc: threadCount, downloadAdaptive: downloadAdaptive, uploadAdaptive: uploadAdaptive);
+        var nicMonitorFull = StartNicMonitor(overall, internalCts.Token, adapters, traffic,
+            onDownloadProgress, onUploadProgress, onAdapterRates, onAverageDownload, onAverageUpload,
+            onAverageTotal, null, onTotalBytes, downloadAdaptive, uploadAdaptive);
         var sourceIp = isAdapterBound ? GetAdapterSourceIp(adapters) : null;
         var gwFullTasks = StartGatewayAndWanLatency(gateway, ctLinked, onLatency, onWanLatency, onJitter, onPacketLoss, sourceIp, http);
 
@@ -96,7 +99,7 @@ Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null
                             readCts.CancelAfter(TimeSpan.FromSeconds(15));
                             var r = await s.ReadAsync(b.AsMemory(0, 64 * 1024), readCts.Token);
                             if (r == 0) break;
-                            Interlocked.Add(ref bytesDl.Value, r);
+                            traffic.RecordDownload(r);
                         }
                         dlBalancer.ReportSuccess(url, 0, 0);
                     }
@@ -178,15 +181,28 @@ Action<long>? onTotalBytes = null, Action<PacketLossSample>? onPacketLoss = null
             }
         }
 
-        if (downloadAdaptive != null || uploadAdaptive != null) { await Task.WhenAll(downloadAdaptive?.WaitAsync() ?? Task.CompletedTask, uploadAdaptive?.WaitAsync() ?? Task.CompletedTask); }
-        await Task.WhenAll(tasks); overall.Stop(); internalCts.Cancel();
-        await Task.WhenAll(gwFullTasks.gatewayTask ?? Task.CompletedTask, gwFullTasks.wanTask, gwFullTasks.jitterTask, gwFullTasks.lossTask, nicMonitorFull);
-        if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
-        var ts_ = Math.Max(overall.Elapsed.TotalSeconds, 0.1); double dl_, ul_;
-        if (nicState.R) { var e = Math.Max(ts_ - _options.AverageDelaySec, 0.1); var drop = _options.CompensationEnabled ? nicState.TotalDropDuration : 0; var adj = Math.Max(e - drop, 0.1); dl_ = Math.Max(0, (nicState.AR - nicState.BR) * 8.0 / (adj * 1_000_000.0)); ul_ = Math.Max(0, (nicState.AS - nicState.BS) * 8.0 / (adj * 1_000_000.0)); }
-        else { dl_ = Math.Max(0, (nicState.AR - nicState.FR) * 8.0 / (ts_ * 1_000_000.0)); ul_ = Math.Max(0, (nicState.AS - nicState.FS) * 8.0 / (ts_ * 1_000_000.0)); }
-        long dlBytes_ = bytesDl.Value, ulBytes_ = Math.Max(0, nicState.R ? nicState.AS - nicState.BS : nicState.AS - nicState.FS);
-        return new SpeedTestResult { Timestamp = DateTime.Now, DownloadMbps = dl_, UploadMbps = ul_, PeakMbps = nicState.PeakRate, LatencyMs = 0, JitterMs = 0, PacketLoss = 0, NodeName = profileName, NetworkAdapterName = string.Join(", ", adapters.Select(a => a.Name ?? "")), BytesDownloaded = dlBytes_, BytesUploaded = ulBytes_, DurationSeconds = ts_, ThreadCount = useAdaptive ? Math.Max(1, combinedActivePeak) : threadCount, UrlDetails = MergeFullUrlDetails(dlBalancer.BuildDetails(), ulBalancer.BuildDetails()) };
+        try
+        {
+            if (useAdaptive) await Task.WhenAll(downloadAdaptive!.WaitAsync(), uploadAdaptive!.WaitAsync());
+            await Task.WhenAll(tasks);
+        }
+        finally
+        {
+            overall.Stop();
+            internalCts.Cancel();
+            await Task.WhenAll(gwFullTasks.gatewayTask ?? Task.CompletedTask, gwFullTasks.wanTask, gwFullTasks.jitterTask, gwFullTasks.lossTask, nicMonitorFull);
+        }
+        ct.ThrowIfCancellationRequested();
+        var duration = Math.Max(overall.Elapsed.TotalSeconds, 0.1);
+        var (dl, ul) = traffic.AverageRates(duration);
+        return new SpeedTestResult
+        {
+            Timestamp = DateTime.Now, DownloadMbps = dl, UploadMbps = ul, PeakMbps = traffic.PeakRate,
+            JitterMs = 0, NodeName = profileName, NetworkAdapterName = string.Join(", ", adapters.Select(a => a.Name)),
+            BytesDownloaded = traffic.Downloaded, BytesUploaded = traffic.Sent, TotalBytes = traffic.TotalBytes,
+            DurationSeconds = duration, ThreadCount = useAdaptive ? Math.Max(1, combinedActivePeak) : threadCount,
+            UrlDetails = MergeFullUrlDetails(dlBalancer.BuildDetails(), ulBalancer.BuildDetails())
+        };
     }
 
 

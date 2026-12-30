@@ -14,15 +14,28 @@ namespace NetSpeedTest.Services;
 
 public partial class SpeedTestService
 {
-    private sealed class NicState {
-        public long FR, FS, AR, AS, BR, BS;
-        public bool R;
-        public volatile bool IsCompensating;
+    private sealed class TrafficState
+    {
+        // HTTP 有效载荷由 worker 逐块累加；网卡收发包含协议开销，只由监测任务更新。
+        private long _downloaded;
+        public long Downloaded => Interlocked.Read(ref _downloaded);
+        public void RecordDownload(int count) => Interlocked.Add(ref _downloaded, count);
+        public long Received, Sent;
+        public long TotalBytes => Received + Sent;
+        public double? AverageStart;
+        public long WarmupReceived, WarmupSent, WarmupDownloaded;
+        public bool IsCompensating;
         public double PeakRate, BelowThresholdSec, DropStartTime;
-        public long DropStartBytes;
         public double TotalDropDuration;
-        public long TotalDropBytes;
+
+        public (double Download, double Upload) AverageRates(double elapsed)
+        {
+            var duration = Math.Max(0.1, elapsed - (AverageStart ?? 0) - TotalDropDuration);
+            return (Mbps(Received - WarmupReceived, duration), Mbps(Sent - WarmupSent, duration));
+        }
     }
+
+    private static double Mbps(long bytes, double seconds) => seconds > 0 ? bytes * 8.0 / (seconds * 1_000_000.0) : 0;
 
     /// <summary>
     /// URL 负载均衡器：探索阶段 worker 轮转覆盖全部 URL；全部探测后切换到最优 URL；不健康 URL 自动避让。
@@ -197,63 +210,90 @@ public partial class SpeedTestService
         return merged;
     }
 
-    private sealed class LongRef { public long Value; }
-
-    /// <summary>
-    /// 自适应并发控制器：动态调整实际并发线程数。
-    /// </summary>
-    /// <summary>
-    /// 自适应并发控制器：粗扫 + 二分精调 + 稳态微调，硬上限严格受 MaxBase 约束。
-    /// </summary>
-    /// <summary>
-    /// 分级动态线程池控制器。
-    /// 容量阶梯：128 / 256 / 512 / 1024（多网卡时按份额折算）。
-    /// 实际线程每次 +2，脉冲间隔 100~2000ms 动态调整。
-    /// </summary>
-
-    private Task StartNicMonitor(Stopwatch overall, CancellationToken c, List<NetworkAdapterInfo> ad, NicState st,
-        Action<double, double, long>? dl, Action<double, double, long>? ul, Action<string, double, double>? ar,
-        Action<double>? adl, Action<double>? aul, Action<double>? atl, Action<double>? as_, LongRef tbd,
-        Action<long>? tb = null, int tc = 128, AdaptiveController? downloadAdaptive = null, AdaptiveController? uploadAdaptive = null, int initialDelayMs = 0)
+    private Task StartNicMonitor(Stopwatch overall, CancellationToken stop, List<NetworkAdapterInfo> adapters, TrafficState st,
+        Action<double, double, long>? download, Action<double, double, long>? upload, Action<string, double, double>? adapterRates,
+        Action<double>? averageDownload, Action<double>? averageUpload, Action<double>? averageTotal, Action<double>? averageSpeed,
+        Action<long>? totalBytes, AdaptiveController? downloadAdaptive = null, AdaptiveController? uploadAdaptive = null)
     {
-        var nicTask = Task.Run(async () =>
+        // 必须在启动 worker 之前取基线，否则首个轮询间隔内的流量将永久丢失。
+        var previous = new Dictionary<string, (long Received, long Sent)>();
+        foreach (var adapter in adapters)
+            if (_networkInfo.GetCurrentBytes(adapter.Id) is { } initial) previous[adapter.Id] = initial;
+        if (_options.AverageDelaySec <= 0) st.AverageStart = 0;
+
+        return Task.Run(async () =>
         {
             try
             {
-                var lb = new Dictionary<string, (long R, long S)>(); double lt = 0; bool fp = true;
-                var dh = new List<(double, double)>(); var uh = new List<(double, double)>();
-                var ws = _options.RateWindowSec; bool as2 = false; long asb = 0; double ast = 0;
-                var totalBytes = tbd;
+                double lastTime = 0;
+                var window = new List<(double Time, double Duration, long Received, long Sent)>();
                 // 方向级启动预热：某方向尚未产生流量前不让对应控制器观察，
                 // 避免首个 0 样本把 _bestRate 锁死或把后续起量误判为掉速。
                 var downloadAdaptiveSeen = false;
                 var uploadAdaptiveSeen = false;
-                while (!c.IsCancellationRequested)
+                while (true)
                 {
-                    try { await Task.Delay(initialDelayMs > 0 ? initialDelayMs : _options.NicPollIntervalMs, c); } catch { break; }
-                    var e = overall.Elapsed.TotalSeconds; long dd = 0, du = 0;
-                    foreach (var a in ad)
-                    { var n = _networkInfo.GetCurrentBytes(a.Id); if (!n.HasValue) continue; if (lb.TryGetValue(a.Id, out var p)) { var x = n.Value.Received - p.R; var y = n.Value.Sent - p.S; if (x < 0 || y < 0) { lb[a.Id] = (n.Value.Received, n.Value.Sent); continue; } dd += x; du += y; var dt = e - lt; ar?.Invoke(a.Name, dt > 0 ? (x * 8.0) / (dt * 1_000_000.0) : 0, dt > 0 ? (y * 8.0) / (dt * 1_000_000.0) : 0); } lb[a.Id] = (n.Value.Received, n.Value.Sent); }
-                    if (fp) { fp = false; st.FR = lb.Values.Sum(x => x.R); st.FS = lb.Values.Sum(x => x.S); }
-                    else { st.AR = lb.Values.Sum(x => x.R); st.AS = lb.Values.Sum(x => x.S); }
-                    if (!st.R && e >= _options.AverageDelaySec) { st.R = true; st.BR = lb.Values.Sum(x => x.R); st.BS = lb.Values.Sum(x => x.S); }
-                    tb?.Invoke(Math.Max(0, st.AR + st.AS - st.FR - st.FS));
-                    if (lt > 0) { var dt = e - lt; var dr = dt > 0 ? (dd * 8.0) / (dt * 1_000_000.0) : 0; var ur = dt > 0 ? (du * 8.0) / (dt * 1_000_000.0) : 0; dh.Add((e, dr)); dh.RemoveAll(x => e - x.Item1 > ws); uh.Add((e, ur)); uh.RemoveAll(x => e - x.Item1 > ws); dl?.Invoke(e, dh.Count > 0 ? dh.Average(x => x.Item2) : dr, Interlocked.Read(ref totalBytes.Value)); ul?.Invoke(e, uh.Count > 0 ? uh.Average(x => x.Item2) : ur, du); if (st.R) { var ae = e - _options.AverageDelaySec; adl?.Invoke(ae > 0 ? (st.AR - st.BR) * 8.0 / (ae * 1_000_000.0) : 0); aul?.Invoke(ae > 0 ? (st.AS - st.BS) * 8.0 / (ae * 1_000_000.0) : 0); atl?.Invoke(ae > 0 ? (st.AR - st.BR + st.AS - st.BS) * 8.0 / (ae * 1_000_000.0) : 0); } }
-                    var sr = dh.Count > 0 ? dh.Average(x => x.Item2) : 0;
-                    var ur_ = uh.Count > 0 ? uh.Average(x => x.Item2) : 0;
-                    var combined = Math.Max(sr, ur_);
+                    // 只在所有 worker 退出后停止；取消和超时也必须交付最后一个不完整的周期。
+                    try { await Task.Delay(_options.NicPollIntervalMs, stop); }
+                    catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+                    var final = stop.IsCancellationRequested;
+                    var e = overall.Elapsed.TotalSeconds;
+                    var interval = e - lastTime;
+                    long received = 0, sent = 0;
+                    foreach (var adapter in adapters)
+                    {
+                        if (_networkInfo.GetCurrentBytes(adapter.Id) is not { } current) continue;
+                        if (previous.TryGetValue(adapter.Id, out var prior))
+                        {
+                            // 网卡重置后从新基线继续，不能回退累计量或把历史计数当作本次流量。
+                            var rx = Math.Max(0, current.Received - prior.Received);
+                            var tx = Math.Max(0, current.Sent - prior.Sent);
+                            received += rx;
+                            sent += tx;
+                            adapterRates?.Invoke(adapter.Name, Mbps(rx, interval), Mbps(tx, interval));
+                        }
+                        previous[adapter.Id] = current;
+                    }
+                    st.Received += received;
+                    st.Sent += sent;
+                    var downloaded = st.Downloaded;
+                    if (!final && !st.AverageStart.HasValue && e >= _options.AverageDelaySec)
+                    {
+                        st.AverageStart = e;
+                        st.WarmupReceived = st.Received;
+                        st.WarmupSent = st.Sent;
+                        st.WarmupDownloaded = downloaded;
+                    }
+
+                    window.Add((e, interval, received, sent));
+                    window.RemoveAll(sample => e - sample.Time > _options.RateWindowSec);
+                    var seconds = window.Sum(sample => sample.Duration);
+                    var downloadRate = Mbps(window.Sum(sample => sample.Received), seconds);
+                    var uploadRate = Mbps(window.Sum(sample => sample.Sent), seconds);
+                    totalBytes?.Invoke(st.TotalBytes);
+                    download?.Invoke(e, downloadRate, downloaded);
+                    upload?.Invoke(e, uploadRate, st.Sent);
+                    if (st.AverageStart is double start)
+                    {
+                        var (dl, ul) = st.AverageRates(e);
+                        averageDownload?.Invoke(dl);
+                        averageUpload?.Invoke(ul);
+                        averageTotal?.Invoke(dl + ul);
+                        averageSpeed?.Invoke(Mbps(downloaded - st.WarmupDownloaded, e - start));
+                    }
+                    var combined = Math.Max(downloadRate, uploadRate);
                     if (combined > st.PeakRate) st.PeakRate = combined;
-                    if (_options.CompensationEnabled && st.R)
+                    if (final) break;
+                    if (_options.CompensationEnabled && st.AverageStart.HasValue)
                     {
                         if (!st.IsCompensating && st.PeakRate > 0 && combined < st.PeakRate * _options.CompensationThreshold)
                         {
-                            st.BelowThresholdSec += _options.NicPollIntervalMs / 1000.0;
+                            st.BelowThresholdSec += interval;
                             if (st.BelowThresholdSec >= _options.CompensationConfirmSec)
                             {
-                            st.IsCompensating = true;
-                            st.BelowThresholdSec = 0;
-                            st.DropStartTime = e;
-                                st.DropStartBytes = st.AR + st.AS;
+                                st.IsCompensating = true;
+                                st.BelowThresholdSec = 0;
+                                st.DropStartTime = e;
                             }
                         }
                         else if (st.IsCompensating && combined > st.PeakRate * 0.5)
@@ -261,33 +301,19 @@ public partial class SpeedTestService
                             st.IsCompensating = false;
                             st.PeakRate = combined;
                             st.TotalDropDuration += e - st.DropStartTime;
-                            st.TotalDropBytes += Math.Max(0, st.AR + st.AS - st.DropStartBytes);
                         }
                         else if (!st.IsCompensating) { st.BelowThresholdSec = 0; }
                     }
-                    if (downloadAdaptive != null)
-                    {
-                        if (downloadAdaptiveSeen || (downloadAdaptiveSeen = sr > 0))
-                        {
-                            downloadAdaptive.Observe(sr, st.IsCompensating, overall.Elapsed.TotalSeconds);
-                        }
-                    }
-                    if (uploadAdaptive != null)
-                    {
-                        if (uploadAdaptiveSeen || (uploadAdaptiveSeen = ur_ > 0))
-                        {
-                            uploadAdaptive.Observe(ur_, st.IsCompensating, overall.Elapsed.TotalSeconds);
-                        }
-                    }
-                    lt = e;
-                    if (!as2 && e >= _options.AverageDelaySec) { as2 = true; asb = Interlocked.Read(ref totalBytes.Value); ast = e; }
-                    if (as2 && as_ != null) { var b = Interlocked.Read(ref totalBytes.Value) - asb; var t_ = e - ast; as_(t_ > 0 ? (b * 8.0) / (t_ * 1_000_000.0) : 0); }
+                    downloadAdaptiveSeen |= downloadRate > 0;
+                    uploadAdaptiveSeen |= uploadRate > 0;
+                    if (downloadAdaptiveSeen) downloadAdaptive?.Observe(downloadRate, st.IsCompensating, e);
+                    if (uploadAdaptiveSeen) uploadAdaptive?.Observe(uploadRate, st.IsCompensating, e);
+                    lastTime = e;
                 }
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { Logger.Log($"NIC error: {ex.Message}"); }
         });
-        return nicTask;
     }
 
     /// <summary>

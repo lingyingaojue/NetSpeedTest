@@ -14,6 +14,85 @@ namespace NetSpeedTest.Services;
 
 public partial class SpeedTestService
 {
+    internal static async Task<List<SpeedTestResult>> ScheduleNicTestsAsync(
+        int count, int threadCount, int adaptiveMax,
+        Func<int, int, int, Task<SpeedTestResult>> runNic, CancellationToken ct,
+        Func<int, CancellationToken, Task>? delay = null)
+    {
+        // 底层固定模式每卡至少 2 线程；自适应使用独立的每方向预算，每卡至少 8。
+        const int adaptiveMin = 8;
+        var threads = Math.Clamp(threadCount, SpeedOptionLimits.ThreadCountMin, SpeedOptionLimits.ThreadCountMax);
+        var slots = Math.Min(count, adaptiveMax > 0
+            ? Math.Max(1, adaptiveMax / adaptiveMin)
+            : threads / SpeedOptionLimits.ThreadCountMin);
+        var perNicThreads = Math.Max(SpeedOptionLimits.ThreadCountMin, threads / slots);
+        var adaptiveCap = adaptiveMax > 0 ? Math.Max(adaptiveMin, adaptiveMax / slots) : 0;
+        using var gate = new SemaphoreSlim(slots, slots);
+        delay ??= Task.Delay;
+
+        async Task<SpeedTestResult> RunAsync(int index)
+        {
+            await gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (adaptiveCap > 0 && index > 0)
+                    await delay(300 * index, ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                return await runNic(index, perNicThreads, adaptiveCap).ConfigureAwait(false);
+            }
+            finally { gate.Release(); }
+        }
+
+        // 取消排队/错峰中的网卡也要等已启动的测速收尾，再由调用者释放绑定客户端。
+        var results = await Task.WhenAll(Enumerable.Range(0, count).Select(RunAsync)).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        return results.ToList();
+    }
+
+    internal sealed class MultiNicProgress(int count, Action<double, double, long>? download,
+        Action<double, double, long>? upload, Action<long>? total)
+    {
+        private readonly object _sync = new();
+        private readonly double[] _dlRate = new double[count], _ulRate = new double[count];
+        private readonly long[] _dlBytes = new long[count], _ulBytes = new long[count], _totalBytes = new long[count];
+
+        // 各回调提供的是不同口径的累计值。更新、求和、发布按同一顺序串行，避免旧快照覆盖新值。
+        public void Download(int i, double elapsed, double rate, long bytes)
+        {
+            lock (_sync)
+            {
+                _dlRate[i] = rate;
+                _dlBytes[i] = bytes;
+                download?.Invoke(elapsed, _dlRate.Sum(), _dlBytes.Sum());
+            }
+        }
+
+        public void Upload(int i, double elapsed, double rate, long bytes)
+        {
+            lock (_sync)
+            {
+                _ulRate[i] = rate;
+                _ulBytes[i] = bytes;
+                upload?.Invoke(elapsed, _ulRate.Sum(), _ulBytes.Sum());
+            }
+        }
+
+        public void Total(int i, long bytes)
+        {
+            lock (_sync)
+            {
+                _totalBytes[i] = bytes;
+                total?.Invoke(_totalBytes.Sum());
+            }
+        }
+
+        public void Finish(int i)
+        {
+            // 下一批网卡只继承已完成网卡的累计字节，不继承瞬时速率。
+            lock (_sync) { _dlRate[i] = _ulRate[i] = 0; }
+        }
+    }
+
     public async Task<List<SpeedTestResult>> RunMultiNicTestsAsync(
         List<string> dlUrls, List<string> ulUrls, int threadCount,
         List<NetworkAdapterInfo> adapters, string profileName, string? gateway = null,
@@ -36,6 +115,7 @@ public partial class SpeedTestService
         bool hasDl = dlUrls.Count > 0, hasUl = ulUrls.Count > 0;
         if (!hasDl && !hasUl) throw new ArgumentException("无可用测速地址");
         if (adapters == null || adapters.Count == 0) throw new ArgumentException("至少需要一个活跃网卡");
+        ct.ThrowIfCancellationRequested();
 
         _dnsCache.Clear();
         // 单网卡分支：Run* 内部会在系统存在其他活动网卡时自动绑定选中网卡源 IP；
@@ -125,87 +205,74 @@ public partial class SpeedTestService
             }
 
             int n = nicClients.Count;
-            int perNicThreads = Math.Max(1, threadCount / n);
-            var perNicAdaptiveCap = _options.AdaptiveThreadsEnabled ? Math.Max(1, GetAutomaticAdaptiveMax() / n) : 0;
-            using var gate = new SemaphoreSlim(Math.Min(n, threadCount), Math.Min(n, threadCount));
+            var progress = new MultiNicProgress(n, onDownloadProgress, onUploadProgress, onTotalBytes);
             var aggLock = new object();
-            var dlRate = new double[n]; var ulRate = new double[n]; var bytesVals = new long[n];
             var avgDl = new double[n]; var avgUl = new double[n]; var avgTot = new double[n]; var avgSpd = new double[n];
             var actCount = new int[n];
 
             Action<double, double, long> WrapDl(int i, NetworkAdapterInfo adapter) => (e, r, b) =>
             {
-                lock (aggLock) { dlRate[i] = r; }
                 onNicDownloadProgress?.Invoke(adapter, e, r, b);
-                onDownloadProgress?.Invoke(e, dlRate.Sum(), bytesVals.Sum());
+                progress.Download(i, e, r, b);
             };
             Action<double, double, long> WrapUl(int i, NetworkAdapterInfo adapter) => (e, r, b) =>
             {
-                lock (aggLock) { ulRate[i] = r; }
                 onNicUploadProgress?.Invoke(adapter, e, r, b);
-                onUploadProgress?.Invoke(e, ulRate.Sum(), bytesVals.Sum());
+                progress.Upload(i, e, r, b);
             };
             Action<string, double, double> WrapAdapterRates(NetworkAdapterInfo adapter) => (name, dl, ul) =>
             {
                 onNicAdapterRates?.Invoke(adapter, dl, ul);
                 onAdapterRates?.Invoke(name, dl, ul);
             };
-            Action<long> WrapBytes(int i) => b => { lock (aggLock) { bytesVals[i] = b; } onTotalBytes?.Invoke(bytesVals.Sum()); };
-            Action<int> WrapAct(int i) => c => { lock (aggLock) { actCount[i] = c; } onActiveThreadCount?.Invoke(actCount.Sum()); };
-            Action<double> WrapAvgDl(int i) => v => { lock (aggLock) { avgDl[i] = v; } onAverageDownload?.Invoke(avgDl.Sum()); };
-            Action<double> WrapAvgUl(int i) => v => { lock (aggLock) { avgUl[i] = v; } onAverageUpload?.Invoke(avgUl.Sum()); };
-            Action<double> WrapAvgTot(int i) => v => { lock (aggLock) { avgTot[i] = v; } onAverageTotal?.Invoke(avgTot.Sum()); };
-            Action<double> WrapAvgSpd(int i) => v => { lock (aggLock) { avgSpd[i] = v; } onAverageSpeed?.Invoke(avgSpd.Sum()); };
+            Action<long> WrapBytes(int i) => b => progress.Total(i, b);
+            Action<int> WrapAct(int i) => c => { lock (aggLock) { actCount[i] = c; onActiveThreadCount?.Invoke(actCount.Sum()); } };
+            Action<double> WrapAvgDl(int i) => v => { lock (aggLock) { avgDl[i] = v; onAverageDownload?.Invoke(avgDl.Sum()); } };
+            Action<double> WrapAvgUl(int i) => v => { lock (aggLock) { avgUl[i] = v; onAverageUpload?.Invoke(avgUl.Sum()); } };
+            Action<double> WrapAvgTot(int i) => v => { lock (aggLock) { avgTot[i] = v; onAverageTotal?.Invoke(avgTot.Sum()); } };
+            Action<double> WrapAvgSpd(int i) => v => { lock (aggLock) { avgSpd[i] = v; onAverageSpeed?.Invoke(avgSpd.Sum()); } };
 
-            var tasks = new List<Task<SpeedTestResult>>();
-            for (int i = 0; i < n; i++)
+            async Task<SpeedTestResult> RunNicAsync(int idx, int perNicThreads, int perNicAdaptiveCap)
             {
-                var idx = i;
-                var adapter = nicClients[i].adapter;
-                var client = nicClients[i].client;
+                var (adapter, client) = nicClients[idx];
                 var nicOnly = new List<NetworkAdapterInfo> { adapter };
                 var nicGw = !string.IsNullOrEmpty(adapter.Gateway) ? adapter.Gateway : gateway;
                 Action<double>? nicLatency = metricCallbacks?.OnLatency == null ? onLatency : v => metricCallbacks!.OnLatency!(adapter, v);
                 Action<double>? nicWanLatency = metricCallbacks?.OnWanLatency == null ? onWanLatency : v => metricCallbacks!.OnWanLatency!(adapter, v);
                 Action<double>? nicJitter = metricCallbacks?.OnJitterRtt == null ? onJitter : v => metricCallbacks!.OnJitterRtt!(adapter, v);
 
-                Task<SpeedTestResult> t;
-                if (hasDl && hasUl)
-                    t = RunFullTestAsync(dlUrls, ulUrls, perNicThreads, nicOnly, profileName, nicGw,
-                        WrapDl(idx, adapter), WrapUl(idx, adapter), WrapAdapterRates(adapter), WrapAct(idx),
-                        nicLatency, nicWanLatency, nicJitter, WrapAvgDl(idx), WrapAvgUl(idx), WrapAvgTot(idx), WrapBytes(idx), null, perNicAdaptiveCap, ct, client);
-                else if (hasDl)
-                    t = RunMultiUrlTestAsync(dlUrls, perNicThreads, nicOnly, profileName, nicGw,
-                        null, WrapDl(idx, adapter), WrapUl(idx, adapter), WrapAdapterRates(adapter), WrapAct(idx),
-                        nicLatency, nicWanLatency, nicJitter, WrapAvgSpd(idx), WrapAvgDl(idx), WrapAvgUl(idx), WrapAvgTot(idx), WrapBytes(idx), null, perNicAdaptiveCap, ct, client);
-                else
-                    t = RunUploadTestAsync(ulUrls, perNicThreads, nicOnly, profileName, nicGw,
-                        WrapDl(idx, adapter), WrapUl(idx, adapter), WrapAdapterRates(adapter), WrapAct(idx),
-                        nicLatency, nicWanLatency, nicJitter, WrapAvgDl(idx), WrapAvgUl(idx), WrapAvgTot(idx), WrapBytes(idx), null, perNicAdaptiveCap, ct, client);
-                var task = t;
-                tasks.Add(Task.Run(async () =>
+                try
                 {
-                    await gate.WaitAsync(ct);
-                    if (_options.AdaptiveThreadsEnabled && idx > 0) { try { await Task.Delay(300 * idx, ct); } catch (OperationCanceledException) { throw; } }
-                    try { return await task; }
-            catch (OperationCanceledException) { throw; }
-                    catch (Exception ex)
+                    if (hasDl && hasUl)
+                        return await RunFullTestAsync(dlUrls, ulUrls, perNicThreads, nicOnly, profileName, nicGw,
+                            WrapDl(idx, adapter), WrapUl(idx, adapter), WrapAdapterRates(adapter), WrapAct(idx),
+                            nicLatency, nicWanLatency, nicJitter, WrapAvgDl(idx), WrapAvgUl(idx), WrapAvgTot(idx), WrapBytes(idx), null, perNicAdaptiveCap, ct, client);
+                    if (hasDl)
+                        return await RunMultiUrlTestAsync(dlUrls, perNicThreads, nicOnly, profileName, nicGw,
+                            null, WrapDl(idx, adapter), WrapUl(idx, adapter), WrapAdapterRates(adapter), WrapAct(idx),
+                            nicLatency, nicWanLatency, nicJitter, WrapAvgSpd(idx), WrapAvgDl(idx), WrapAvgUl(idx), WrapAvgTot(idx), WrapBytes(idx), null, perNicAdaptiveCap, ct, client);
+                    return await RunUploadTestAsync(ulUrls, perNicThreads, nicOnly, profileName, nicGw,
+                        WrapDl(idx, adapter), WrapUl(idx, adapter), WrapAdapterRates(adapter), WrapAct(idx),
+                        nicLatency, nicWanLatency, nicJitter, WrapAvgDl(idx), WrapAvgUl(idx), WrapAvgTot(idx), WrapBytes(idx), null, perNicAdaptiveCap, ct, client);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    Logger.Log($"网卡 {adapter.Name} 测速失败: {ex.Message}");
+                    return new SpeedTestResult
                     {
-                        Logger.Log($"网卡 {adapter.Name} 测速失败: {ex.Message}");
-                        return new SpeedTestResult
-                        {
-                            Timestamp = DateTime.Now,
-                            NodeName = profileName,
-                            NetworkAdapterName = adapter.Name,
-                            ErrorMessage = ex.Message,
-                            TestType = (hasDl && hasUl ? TestMode.Full : hasDl ? TestMode.Download : TestMode.Upload).ToTestType()
-                        };
-                    }
-                    finally { gate.Release(); }
-                }));
+                        Timestamp = DateTime.Now,
+                        NodeName = profileName,
+                        NetworkAdapterName = adapter.Name,
+                        ErrorMessage = ex.Message,
+                        TestType = (hasDl && hasUl ? TestMode.Full : hasDl ? TestMode.Download : TestMode.Upload).ToTestType()
+                    };
+                }
+                finally { progress.Finish(idx); }
             }
 
-            var results = (await Task.WhenAll(tasks)).ToList();
+            var results = await ScheduleNicTestsAsync(n, threadCount,
+                _options.AdaptiveThreadsEnabled ? GetAutomaticAdaptiveMax() : 0, RunNicAsync, ct);
             for (var i = 0; i < results.Count && i < nicClients.Count; i++)
                 results[i].NetworkAdapterId = nicClients[i].adapter.Id;
             foreach (var a in failedAdapters)
