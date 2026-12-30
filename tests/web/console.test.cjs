@@ -86,3 +86,22 @@ test('a slow previous history request cannot repaint a cleared page', async () =
   assert.doesNotMatch(page.element('historyBody').innerHTML, /stale/);
   assert.equal(page.element('historyPageInfo').textContent, '1 / 1');
 });
+
+test('a late status or connection error cannot undo a newer response', async () => {
+  let slow;
+  const page = await consolePage(url => url === '/api/status' && slow
+    ? new Promise((resolve, reject) => { slow = { resolve, reject }; })
+    : { running: false, status: 'complete' });
+  for (const fail of [false, true]) {
+    slow = true;
+    const older = page.poll();
+    const pending = slow;
+    slow = null;
+    await page.poll();
+    if (fail) pending.reject(new Error('stale'));
+    else pending.resolve({ running: true, status: 'running' });
+    await older;
+    assert.equal(page.element('statusText').textContent, 'complete');
+    assert.equal(page.element('startBtn').disabled, false);
+  }
+});

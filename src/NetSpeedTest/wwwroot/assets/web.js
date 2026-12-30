@@ -4,6 +4,8 @@
 
   var API_BASE = "";
   var statusTimer = null;
+  var statusRequest = 0;
+  var lastStatusResponse = 0;
   var wasRunning = false;
   var currentMode = "download";
   var currentView = "speed";
@@ -426,10 +428,15 @@
   }
 
   async function refreshStatus() {
+    var request = ++statusRequest;
     try {
       var status = await api("/api/status");
+      if (request < lastStatusResponse) return;
+      lastStatusResponse = request;
       applyStatus(status);
     } catch (err) {
+      if (request < lastStatusResponse) return;
+      lastStatusResponse = request;
       setConnected(false);
       $("statusText").textContent = serverStatusText("无法连接服务器");
       $("startBtn").disabled = true;
