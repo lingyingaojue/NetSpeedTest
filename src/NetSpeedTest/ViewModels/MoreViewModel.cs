@@ -223,31 +223,57 @@ public partial class MoreViewModel : ObservableObject
     [ObservableProperty] private string _mtuResult = "";
     [ObservableProperty] private bool _isMtuProbing;
 
+    internal Func<IPAddress, int, PingOptions, Task<IPStatus>> MtuProbe { get; init; }
+        = async (ip, size, options) =>
+        {
+            using var ping = new Ping();
+            return (await ping.SendPingAsync(ip, 2000, new byte[size], options)).Status;
+        };
+
     [RelayCommand]
     private async Task StartMtu()
     {
-        if (IsMtuProbing) return; IsMtuProbing = true; MtuResult = "";
+        if (IsMtuProbing) return;
+        IsMtuProbing = true;
+        MtuResult = "";
         try
         {
-            var sb = new StringBuilder(); sb.AppendLine($"MTU 探测: {MtuHost}"); sb.AppendLine(new string('-', 40));
-            using var ping = new Ping();
-            // BUG-MTU-001：TTL 必须足够大，让 DF 探测包能到达跨网关目标。此前硬编码为 1，包在第一跳即
-            // TtlExpired，8.8.8.8 等跨网关目标永远“未找到可用 MTU”。固定 64（覆盖公网常见 ≤30 跳路径）；
-            // 按决策 D5 不在 UI 暴露该值。
+            var host = MtuHost.Trim();
+            if (host.Length == 0) { MtuResult = "请输入目标主机"; return; }
+            using var dnsTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var ip = (await Dns.GetHostAddressesAsync(host, AddressFamily.InterNetwork, dnsTimeout.Token)).FirstOrDefault();
+            if (ip == null) { MtuResult = "目标没有可用的 IPv4 地址"; return; }
+
+            var sb = new StringBuilder().AppendLine($"MTU 探测: {host}").AppendLine(new string('-', 40));
             const int MtuTtl = 64;
-            int lo = 68, hi = 1500, found = -1;
+            const int headers = 20 + 8; // IPv4 和 ICMP Echo 首部
+            var options = new PingOptions(MtuTtl, dontFragment: true);
+            int lo = 68, hi = 1500, found = 0;
             while (lo <= hi)
             {
-                int mid = (lo + hi) / 2;
-                var opt = new PingOptions(MtuTtl, dontFragment: true);
-                try { var reply = await ping.SendPingAsync(MtuHost, 2000, new byte[mid], opt); if (reply.Status == IPStatus.Success) { found = mid; lo = mid + 1; } else { hi = mid - 1; } }
-                catch { hi = mid - 1; }
-                sb.AppendLine($"测试 MTU={mid}: {(found == mid ? "通过" : "失败")} (当前最大={found})");
-                MtuResult = sb.ToString(); await Task.Delay(50);
+                var mid = (lo + hi) / 2;
+                var status = await MtuProbe(ip, mid - headers, options);
+                if (status == IPStatus.TimedOut) status = await MtuProbe(ip, mid - headers, options);
+                if (status == IPStatus.Success) { found = mid; lo = mid + 1; }
+                else if (status == IPStatus.PacketTooBig) hi = mid - 1;
+                else
+                {
+                    var reason = status == IPStatus.TimedOut ? "请求超时" : status.ToString();
+                    MtuResult = sb.AppendLine($"测试 MTU={mid}: {reason}，无法确认路径 MTU").ToString();
+                    return;
+                }
+                sb.AppendLine($"测试 MTU={mid}: {(status == IPStatus.Success ? "通过" : "需要分片")}");
+                MtuResult = sb.ToString();
+                await Task.Delay(50);
             }
-            sb.AppendLine(new string('-', 40)); sb.AppendLine(found > 0 ? $"路径 MTU = {found + 28} bytes（ICMP 净荷 {found} + 28 字节 IP/ICMP 头）" : "未找到可用 MTU（目标不可达或链路不支持该包长）");
+            sb.AppendLine(new string('-', 40));
+            sb.AppendLine(found > 0
+                ? $"路径 MTU = {found} bytes（ICMP 净荷 {found - headers} + {headers} 字节 IP/ICMP 头）"
+                : "未找到可用 MTU");
+            if (found == 1500) sb.AppendLine("已达到探测上限，实际路径 MTU 可能更大。");
             MtuResult = sb.ToString();
         }
+        catch (OperationCanceledException) { MtuResult = "MTU 探测失败：解析目标超时"; }
         catch (Exception ex) { MtuResult = $"MTU 探测失败: {ex.Message}"; }
         finally { IsMtuProbing = false; }
     }

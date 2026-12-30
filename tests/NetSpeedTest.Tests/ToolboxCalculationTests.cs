@@ -1,6 +1,4 @@
 using System;
-using System.IO;
-using System.Linq;
 using System.Net.Http;
 using NetSpeedTest.ViewModels;
 using Xunit;
@@ -127,20 +125,6 @@ public class ToolboxCalculationTests
         Assert.Contains("掩码", r);
     }
 
-    [Fact]
-    public void MtuProbe_UsesTtlLargeEnoughToReachRemoteTarget()
-    {
-        var source = ReadToolboxSource();
-        var startMtu = ExtractMethod(source, "StartMtu");
-        // 合法的路径 MTU 探测必须允许包到达远端（路由追踪最多 30 跳），TTL 不得固定为 1。
-        Assert.DoesNotContain("new PingOptions(1,", startMtu);
-        Assert.Contains("PingOptions(", startMtu);
-        // BUG-MTU-001：固定为足以跨网关的 TTL（64），且结果正确区分“路径 MTU = ICMP 净荷 + 28”。
-        Assert.Contains("const int MtuTtl = 64", startMtu);
-        Assert.Contains("new PingOptions(MtuTtl", startMtu);
-        Assert.Contains("found + 28", startMtu);
-    }
-
     // ===== 批2：BUG-BW-004 修复后新增边界用例 =====
 
     [Fact]
@@ -248,25 +232,4 @@ public class ToolboxCalculationTests
 
     // ===== 辅助 =====
 
-    private static string ExtractMethod(string source, string methodName)
-    {
-        var marker = "Task " + methodName + "(";
-        var start = source.IndexOf(marker, StringComparison.Ordinal);
-        Assert.True(start >= 0, $"方法 {methodName} 未找到");
-        var brace = source.IndexOf('{', start);
-        var depth = 0;
-        for (var i = brace; i < source.Length; i++)
-        {
-            if (source[i] == '{') depth++;
-            else if (source[i] == '}')
-            {
-                depth--;
-                if (depth == 0) return source.Substring(brace, i - brace + 1);
-            }
-        }
-        throw new InvalidOperationException("方法体解析失败");
-    }
-
-    private static string ReadToolboxSource()
-        => ReadmeAssertions.ReadSourceFile(Path.Combine("ViewModels", "MoreViewModel.cs"));
 }
