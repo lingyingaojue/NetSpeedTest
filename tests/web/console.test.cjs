@@ -1,0 +1,88 @@
+// node --test tests/web/console.test.cjs — offline, executes the embedded console script.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const script = new vm.Script(fs.readFileSync(path.join(__dirname, '../../src/NetSpeedTest/wwwroot/assets/web.js'), 'utf8'));
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+async function consolePage(respond, preferences = {}) {
+  const calls = [], elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id, dataset: {}, classList: { toggle() {}, add() {} },
+        addEventListener(type, handler) { this[type] = handler; },
+        querySelectorAll() { return []; }, querySelector: element,
+      });
+    }
+    return elements.get(id);
+  };
+  const settings = element('settings');
+  settings.dataset.view = 'settings';
+  let poll, confirmed = true;
+  script.runInNewContext({
+    window: { addEventListener() {}, matchMedia: () => ({ matches: true }) },
+    document: {
+      documentElement: element('html'), getElementById: element,
+      createTreeWalker: () => ({ nextNode: () => null }), addEventListener() {},
+      querySelector: () => null,
+      querySelectorAll(selector) {
+        if (selector === '.nav-btn') return [settings];
+        if (selector === '#adapterList input:checked') return [{ dataset: { id: 'nic1' } }];
+        return [];
+      },
+    },
+    NodeFilter: { SHOW_TEXT: 4 },
+    localStorage: { getItem: k => preferences[k], setItem: (k, v) => { preferences[k] = v; } },
+    setInterval: fn => { poll = fn; }, setTimeout() {}, clearTimeout() {}, confirm: () => confirmed,
+    async fetch(url, opts) {
+      const method = opts.method || 'GET';
+      calls.push(`${method} ${url}`);
+      const data = await respond(url, method, opts) ?? (url === '/api/adapters' ? [] : {});
+      return { ok: !data.error, status: data.error ? 409 : 200, text: async () => JSON.stringify(data) };
+    },
+  });
+  await tick();
+  return { element, calls, poll, confirm: value => { confirmed = value; } };
+}
+
+test('clearing history is opt-in and sends the explicit API flag', async () => {
+  const page = await consolePage(() => null);
+  page.confirm(false);
+  await page.element('historyClearBtn').click();
+  assert.equal(page.calls.some(x => x.startsWith('DELETE')), false);
+  page.confirm(true);
+  await page.element('historyClearBtn').click();
+  assert.deepEqual(page.calls.filter(x => x.startsWith('DELETE')), ['DELETE /api/history?all=true']);
+  assert.equal(page.calls.at(-1), 'GET /api/history?page=1&pageSize=10');
+});
+
+test('deleting the only record on the last page returns to the last valid page', async () => {
+  let total = 11;
+  const page = await consolePage((url, method) => {
+    if (method === 'DELETE') { total--; return {}; }
+    if (url.startsWith('/api/history?')) return { total, records: [{ id: total }] };
+  });
+  page.element('historyNext').click();
+  await tick();
+  assert.equal(page.element('historyPageInfo').textContent, '2 / 2');
+  await page.element('historyBody').click({ target: { closest: () => ({ dataset: { id: '11' } }) } });
+  await tick();
+  assert.ok(page.calls.includes('DELETE /api/history?id=11'));
+  assert.equal(page.element('historyPageInfo').textContent, '1 / 1');
+  assert.equal(page.element('historyPrev').disabled, true);
+});
+
+test('a slow previous history request cannot repaint a cleared page', async () => {
+  let finish;
+  const page = await consolePage(url => url.includes('page=2&') ? new Promise(resolve => { finish = resolve; }) : null);
+  page.element('historyNext').click();
+  await page.element('historyClearBtn').click();
+  await tick();
+  finish({ total: 11, records: [{ id: 5, nodeName: 'stale' }] });
+  await tick();
+  assert.doesNotMatch(page.element('historyBody').innerHTML, /stale/);
+  assert.equal(page.element('historyPageInfo').textContent, '1 / 1');
+});

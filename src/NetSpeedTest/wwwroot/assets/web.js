@@ -13,7 +13,7 @@
   var textNodesCaptured = false;
   var historyPage = 1;
   var historyPageSize = 10;
-  var historyTotal = 0;
+  var historyRequest = 0;
   var editingProfileId = null;
   var chartDl = [];
   var chartUl = [];
@@ -632,14 +632,16 @@
   /* ---------------- 历史 ---------------- */
 
   async function loadHistory(page) {
+    var request = ++historyRequest;
     historyPage = page || 1;
     var body = $("historyBody");
     body.innerHTML = '<tr><td colspan="11" class="empty">' + esc(t("加载中…")) + "</td></tr>";
     try {
       var data = await api("/api/history?page=" + historyPage + "&pageSize=" + historyPageSize);
-      historyTotal = data.total || 0;
+      if (request !== historyRequest) return;
       var records = data.records || [];
-      var pages = Math.max(1, Math.ceil(historyTotal / historyPageSize));
+      var pages = Math.max(1, Math.ceil((data.total || 0) / historyPageSize));
+      if (historyPage > pages) return loadHistory(pages);
 
       if (!records.length) {
         body.innerHTML = '<tr><td colspan="11" class="empty">' + esc(t("暂无测速记录")) + "</td></tr>";
@@ -665,6 +667,7 @@
       $("historyPrev").disabled = historyPage <= 1;
       $("historyNext").disabled = historyPage >= pages;
     } catch (err) {
+      if (request !== historyRequest) return;
       body.innerHTML = '<tr><td colspan="11" class="empty">' + esc(err.message) + "</td></tr>";
     }
   }
@@ -689,7 +692,7 @@
   $("historyClearBtn").addEventListener("click", async function () {
     if (!confirm(t("确定清空全部测速记录吗？此操作不可恢复。"))) return;
     try {
-      await api("/api/history", { method: "DELETE" });
+      await api("/api/history?all=true", { method: "DELETE" });
       toast(t("已清空全部记录"), "ok");
       loadHistory(1);
     } catch (err) {
