@@ -230,6 +230,27 @@ public class ToolboxCalculationTests
     private static uint MaskUint(byte a, byte b, byte c, byte d) =>
         ((uint)a << 24) | ((uint)b << 16) | ((uint)c << 8) | d;
 
+    [Theory]
+    [InlineData("1e307")]
+    [InlineData("1e-307")]
+    [InlineData("1e-320")]
+    public void Bandwidth_does_not_print_infinite_or_overflowing_conversions(string input)
+    {
+        var result = CalcBandwidth(input);
+        Assert.DoesNotContain("Infinity", result);
+        Assert.DoesNotContain("∞", result);
+        Assert.Contains("范围", result);
+    }
+
+    [Fact]
+    public void Bandwidth_avoids_overflow_before_division_for_a_finite_conversion()
+    {
+        var result = CalcBandwidth("1e306");
+        Assert.DoesNotContain("Infinity", result);
+        Assert.DoesNotContain("∞", result);
+        Assert.Contains(" KB/s", result);
+    }
+
     // ===== 辅助 =====
 
 }

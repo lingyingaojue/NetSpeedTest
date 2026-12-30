@@ -605,10 +605,18 @@ public partial class MoreViewModel : ObservableObject
             // BUG-BW-004：0 / 负数 / NaN / ∞ 会导致 double 除零显示“∞ 秒”或负耗时，必须在换算前拒绝；
             // 仅含空白的输入被解析为 0 也在此一并拦下。
             if (mbps <= 0 || double.IsNaN(mbps) || double.IsInfinity(mbps)) { BwResult = "请输入大于 0 的有效带宽数值（Mbps）"; return; }
+            // 先乘后除可能产生本可避免的中间溢出。极端正数还可能使耗时溢出。
+            var kilobytes = mbps * 125;
+            var seconds = 800 / mbps;
+            if (!double.IsFinite(kilobytes) || !double.IsFinite(seconds))
+            {
+                BwResult = "带宽超出可换算范围，请输入有效的 Mbps 数值";
+                return;
+            }
             var sb = new StringBuilder(); sb.AppendLine($"带宽换算: {mbps} Mbps"); sb.AppendLine(new string('-', 40));
-            sb.AppendLine($"= {mbps / 8:F2} MB/s"); sb.AppendLine($"= {mbps * 1000 / 8:F1} KB/s");
-            sb.AppendLine($"= {mbps / 1000:F4} Gbps"); sb.AppendLine($"= {mbps * 125:F0} KBps");
-            sb.AppendLine(new string('-', 40)); sb.AppendLine($"100 MB 文件 ≈ {100 * 8 / mbps:F1} 秒");
+            sb.AppendLine($"= {mbps / 8:F2} MB/s"); sb.AppendLine($"= {kilobytes:F1} KB/s");
+            sb.AppendLine($"= {mbps / 1000:F4} Gbps"); sb.AppendLine($"= {kilobytes:F0} KBps");
+            sb.AppendLine(new string('-', 40)); sb.AppendLine($"100 MB 文件 ≈ {seconds:F1} 秒");
             BwResult = sb.ToString();
         }
         catch (Exception ex) { BwResult = $"换算失败: {ex.Message}"; }
