@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using NetSpeedTest.Models;
 using NetSpeedTest.Services;
 
 namespace NetSpeedTest.Storage;
@@ -25,6 +27,30 @@ public enum AppSettingsStatus
 /// </summary>
 public static class AppSettingsLoader
 {
+    // 一个损坏的覆盖字段不能中断启动或使其它有效字段丢失。仅在内存中恢复。
+    internal static SpeedTestOptions ReadSpeedOptions(IConfiguration configuration)
+    {
+        var section = configuration.GetSection("SpeedTest");
+        var options = new SpeedTestOptions();
+        foreach (var key in SettingsStore.SpeedTestFields)
+        {
+            var property = typeof(SpeedTestOptions).GetProperty(key)!;
+            try
+            {
+                var value = section.GetValue(property.PropertyType, key);
+                if (value == null || value is double d && !double.IsFinite(d)) continue;
+                property.SetValue(options, value);
+            }
+            catch (InvalidOperationException)
+            {
+                Logger.Log($"Invalid SpeedTest:{key}, using the default value.");
+            }
+        }
+        SpeedSettingsPolicy.Clamp(options);
+        options.AverageDelaySec = Math.Min(options.AverageDelaySec, options.TestTimeoutSec);
+        return options;
+    }
+
     /// <summary>检查用户设置文件，必要时备份损坏文件。</summary>
     public static AppSettingsStatus Prepare(string userSettingsPath) => Prepare(userSettingsPath, out _);
 

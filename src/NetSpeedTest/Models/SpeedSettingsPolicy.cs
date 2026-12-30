@@ -38,6 +38,8 @@ public static class SpeedSettingsPolicy
         options.CompensationConfirmSec = System.Math.Clamp(
             options.CompensationConfirmSec, SpeedOptionLimits.CompensationConfirmSecMin, SpeedOptionLimits.CompensationConfirmSecMax);
 
+        options.AdaptiveStartThreads = System.Math.Clamp(options.AdaptiveStartThreads, 1, SpeedOptionLimits.ThreadCountMax);
+        if (string.IsNullOrWhiteSpace(options.JitterTargetHost)) options.JitterTargetHost = "8.8.8.8";
         if (string.IsNullOrWhiteSpace(options.PacketLossTargetHost)) options.PacketLossTargetHost = "8.8.8.8";
     }
 

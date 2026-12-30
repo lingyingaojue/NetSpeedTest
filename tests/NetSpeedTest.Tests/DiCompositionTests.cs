@@ -46,6 +46,45 @@ public sealed class DiCompositionTests : IDisposable
         .Build();
 
     [Fact]
+    public void Startup_uses_defaults_only_for_bad_fields_and_applies_engine_limits()
+    {
+        var values = new Dictionary<string, string?>
+        {
+            ["SpeedTest:ThreadCount"] = "oops",
+            ["SpeedTest:TestTimeoutSec"] = "8",
+            ["SpeedTest:AverageDelaySec"] = "25",
+            ["SpeedTest:RateWindowSec"] = "NaN",
+            ["SpeedTest:CompensationThreshold"] = "Infinity",
+            ["SpeedTest:LatencyPollIntervalMs"] = "no",
+            ["SpeedTest:ThreadRampUpMs"] = "-1",
+            ["SpeedTest:AdaptiveThreadsEnabled"] = "maybe",
+            ["SpeedTest:AdaptiveStartThreads"] = "3000",
+            ["SpeedTest:IncludeVirtualAdapters"] = "true",
+            ["SpeedTest:JitterTargetHost"] = "  ",
+            ["SpeedTest:PacketLossPollIntervalMs"] = "1500"
+        };
+        var services = new ServiceCollection();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        App.ConfigureServices(services, new AppPaths(_tempDir.Path), config);
+        using var provider = services.BuildServiceProvider();
+        var o = provider.GetRequiredService<SpeedTestOptions>();
+        Assert.Equal(128, o.ThreadCount);
+        Assert.Equal(10, o.TestTimeoutSec);
+        Assert.Equal(10, o.AverageDelaySec);
+        Assert.Equal(3, o.RateWindowSec);
+        Assert.Equal(0.5, o.CompensationThreshold);
+        Assert.Equal(1000, o.LatencyPollIntervalMs);
+        Assert.Equal(0, o.ThreadRampUpMs);
+        Assert.True(o.AdaptiveThreadsEnabled);
+        Assert.Equal(1024, o.AdaptiveStartThreads);
+        Assert.True(o.IncludeVirtualAdapters);
+        Assert.Equal("8.8.8.8", o.JitterTargetHost);
+        Assert.Equal(1500, o.PacketLossPollIntervalMs);
+        Assert.Null(SpeedSettingsPolicy.Validate(o));
+        Assert.Equal("oops", config["SpeedTest:ThreadCount"]);
+    }
+
+    [Fact]
     public void ConfigureServices_registrations_pass_validate_on_build()
     {
         var paths = new AppPaths(_tempDir.Path);

@@ -78,9 +78,7 @@ public partial class App : Application
         services.AddSingleton<IConfiguration>(configuration);
 
         // 注册测速配置选项
-        var speedOpts = new SpeedTestOptions();
-        configuration.GetSection("SpeedTest").Bind(speedOpts);
-        services.AddSingleton(speedOpts);
+        services.AddSingleton(AppSettingsLoader.ReadSpeedOptions(configuration));
 
         // 注册 HttpClient（全局单例复用）
         services.AddSingleton<HttpClient>(sp =>
