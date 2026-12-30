@@ -173,9 +173,9 @@
     }
   }
 
-  function applyLanguage(lang) {
+  function applyLanguage(lang, initial) {
     webLang = lang;
-    localStorage.setItem("nst-web-lang", lang);
+    if (!initial) localStorage.setItem("nst-web-lang", lang);
     captureTextNodes();
 
     textNodes.forEach(function (item) {
@@ -192,7 +192,7 @@
     var select = $("langSwitch");
     if (select) select.value = lang;
     setConnected(window._connected !== false);
-    refreshStaticDynamicText();
+    if (!initial) refreshStaticDynamicText();
   }
 
   function refreshStaticDynamicText() {
@@ -222,9 +222,9 @@
     return value;
   }
 
-  function applyTheme(theme) {
+  function applyTheme(theme, initial) {
     webTheme = theme;
-    localStorage.setItem("nst-web-theme", theme);
+    if (!initial) localStorage.setItem("nst-web-theme", theme);
     document.documentElement.classList.toggle("light", theme === "light");
     var btn = $("themeToggle");
     if (btn) btn.textContent = theme === "light" ? "☀️" : "🌙";
@@ -913,10 +913,10 @@
   async function loadPreferences() {
     try {
       var s = await api("/api/settings");
-      if (!localStorage.getItem("nst-web-theme")) {
+      if (s.theme && !localStorage.getItem("nst-web-theme")) {
         applyTheme(s.theme === "Light" ? "light" : "dark");
       }
-      if (!localStorage.getItem("nst-web-lang")) {
+      if (s.language && !localStorage.getItem("nst-web-lang")) {
         applyLanguage(s.language === "EnUS" ? "en" : "zh");
       }
     } catch (err) {
@@ -994,8 +994,9 @@
 
   /* ---------------- 启动 ---------------- */
 
-  applyTheme(webTheme);
-  applyLanguage(webLang);
+  // 首帧只渲染，不能让默认值抢先覆盖稍后返回的服务器偏好。
+  applyTheme(webTheme, true);
+  applyLanguage(webLang, true);
   loadAdapters();
   refreshStatus();
   loadServerInfo();

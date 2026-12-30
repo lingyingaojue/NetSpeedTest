@@ -105,3 +105,21 @@ test('a late status or connection error cannot undo a newer response', async () 
     assert.equal(page.element('startBtn').disabled, false);
   }
 });
+
+test('first visit inherits server appearance without overwriting a local choice', async () => {
+  for (const local of [false, true]) {
+    const prefs = local ? { 'nst-web-theme': 'dark', 'nst-web-lang': 'zh' } : {};
+    const page = await consolePage(url => url === '/api/settings' ? { theme: 'Light', language: 'EnUS' } : null, prefs);
+    assert.equal(page.element('html').lang, local ? 'zh-CN' : 'en');
+    assert.equal(page.element('themeToggle').textContent, local ? '🌙' : '☀️');
+    assert.equal(prefs['nst-web-theme'], local ? 'dark' : 'light');
+    assert.equal(prefs['nst-web-lang'], local ? 'zh' : 'en');
+    assert.ok(page.calls.every(x => x.startsWith('GET ')));
+  }
+});
+
+test('offline defaults do not prevent a future initial sync', async () => {
+  const prefs = {};
+  await consolePage(() => { throw new Error('offline'); }, prefs);
+  assert.deepEqual(prefs, {});
+});
