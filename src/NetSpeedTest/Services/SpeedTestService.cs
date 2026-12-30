@@ -217,8 +217,7 @@ public partial class SpeedTestService
             onAverageDownload, onAverageUpload, onAverageTotal, onAverageSpeed,
             onTotalBytes, downloadAdaptive: adaptive, mode: TestMode.Download);
 
-        var sourceIp = adapters.Count == 1 ? GetAdapterSourceIp(adapters) : null;
-        var gwTasks = StartGatewayAndWanLatency(gateway, ctLinked, onLatency, onWanLatency, onJitter, onPacketLoss, sourceIp, http);
+        var quality = StartQualityMonitoring(adapters, gateway, ctLinked, onLatency, onWanLatency, onJitter, onPacketLoss);
 
         var download = new DirectionRequests(TestMode.Download, urls, http, traffic, timeoutCts.Token, onUrlProgress);
 
@@ -274,7 +273,7 @@ public partial class SpeedTestService
         {
             overall.Stop();
             internalCts.Cancel();
-            await Task.WhenAll(gwTasks.gatewayTask ?? Task.CompletedTask, gwTasks.wanTask, gwTasks.jitterTask, gwTasks.lossTask, nicMonitorTask);
+            await Task.WhenAll(quality, nicMonitorTask);
         }
         ct.ThrowIfCancellationRequested();
 

@@ -65,8 +65,7 @@ public partial class SpeedTestService
         var nicMonitorFull = StartNicMonitor(overall, internalCts.Token, adapters, traffic,
             onDownloadProgress, onUploadProgress, onAdapterRates, onAverageDownload, onAverageUpload,
             onAverageTotal, null, onTotalBytes, downloadAdaptive, uploadAdaptive, mode: TestMode.Full);
-        var sourceIp = adapters.Count == 1 ? GetAdapterSourceIp(adapters) : null;
-        var gwFullTasks = StartGatewayAndWanLatency(gateway, ctLinked, onLatency, onWanLatency, onJitter, onPacketLoss, sourceIp, http);
+        var quality = StartQualityMonitoring(adapters, gateway, ctLinked, onLatency, onWanLatency, onJitter, onPacketLoss);
 
         var download = new DirectionRequests(TestMode.Download, dlUrls, http, traffic, timeoutCts.Token);
         var upload = new DirectionRequests(TestMode.Upload, ulUrls, http, traffic, timeoutCts.Token);
@@ -126,7 +125,7 @@ public partial class SpeedTestService
         {
             overall.Stop();
             internalCts.Cancel();
-            await Task.WhenAll(gwFullTasks.gatewayTask ?? Task.CompletedTask, gwFullTasks.wanTask, gwFullTasks.jitterTask, gwFullTasks.lossTask, nicMonitorFull);
+            await Task.WhenAll(quality, nicMonitorFull);
         }
         ct.ThrowIfCancellationRequested();
         return BuildResult(traffic, overall.Elapsed.TotalSeconds, profileName, adapters,

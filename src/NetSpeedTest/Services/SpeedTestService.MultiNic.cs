@@ -140,8 +140,9 @@ public partial class SpeedTestService
         {
             var single = adapters[0];
             var nicOnly = new List<NetworkAdapterInfo> { single };
-            var monitor = monitorAdapters ?? nicOnly;
-            var nicGw = !string.IsNullOrEmpty(single.Gateway) ? single.Gateway : gateway;
+            var monitor = monitorAdapters is { Count: 1 } && monitorAdapters[0].Id == single.Id &&
+                monitorAdapters[0].IPAddress == single.IPAddress ? monitorAdapters : nicOnly;
+            var nicGw = single.Gateway;
 
             Action<double, double, long> singleDl = (e, r, b) =>
             {
@@ -250,7 +251,8 @@ public partial class SpeedTestService
             {
                 var (adapter, client) = nicClients[idx];
                 var nicOnly = new List<NetworkAdapterInfo> { adapter };
-                var nicGw = !string.IsNullOrEmpty(adapter.Gateway) ? adapter.Gateway : gateway;
+                // 传入的公共网关可能来自另一张卡；缺少自己的网关时只跳过内网探测。
+                var nicGw = adapter.Gateway;
                 Action<double>? nicLatency = metricCallbacks?.OnLatency == null ? onLatency : v => metricCallbacks!.OnLatency!(adapter, v);
                 Action<double>? nicWanLatency = metricCallbacks?.OnWanLatency == null ? onWanLatency : v => metricCallbacks!.OnWanLatency!(adapter, v);
                 Action<double>? nicJitter = metricCallbacks?.OnJitterRtt == null ? onJitter : v => metricCallbacks!.OnJitterRtt!(adapter, v);

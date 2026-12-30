@@ -1,12 +1,6 @@
-using System.Buffers;
-using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.IO;
 using System.Net;
-using System.Net.Http;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Threading;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services.Net;
 
@@ -14,307 +8,139 @@ namespace NetSpeedTest.Services;
 
 public partial class SpeedTestService
 {
+    private const string WanHost = "8.8.8.8";
+    internal event Action<NetworkAdapterInfo, QualitySignal>? QualityStateChanged;
+
     internal static IPAddress? GetAdapterSourceIp(IReadOnlyList<NetworkAdapterInfo> adapters)
     {
-        // 0.0.0.0 是通配绑定，不能据此把默认路由上的探测归到某张网卡。
+        // 通配绑定或多张卡都不能证明样本属于某个源，不能退回默认路由。
         if (adapters is not { Count: 1 } || !IPAddress.TryParse(adapters[0].IPAddress, out var ip) ||
-            ip.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(ip)) return null;
+            !IsUnicastV4(ip) || IPAddress.IsLoopback(ip)) return null;
         var bytes = ip.GetAddressBytes();
-        return bytes[0] is 0 or >= 224 || (bytes[0] == 169 && bytes[1] == 254) ? null : ip;
+        return bytes[0] == 169 && bytes[1] == 254 ? null : ip;
     }
 
-    /// <summary>
-    /// UDP 探测单次发送的等待上限（毫秒）。
-    /// </summary>
+    private static bool IsUnicastV4(IPAddress address) =>
+        address.AddressFamily == AddressFamily.InterNetwork && address.GetAddressBytes()[0] is > 0 and < 224;
 
-    private const int UdpProbeTimeoutMs = 1000;
+    private static string TargetOrDefault(string? target) => string.IsNullOrWhiteSpace(target) ? WanHost : target.Trim();
 
-    /// <summary>
-    /// UDP 探测结果。用于区分“主机有响应”与“真的无响应”。
-    /// </summary>
-
-    internal enum UdpProbeOutcome
+    private static async Task<IPAddress?> ResolveTargetAsync(string host, CancellationToken ct)
     {
-        /// <summary>在超时前收到返回数据报。</summary>
-        Response = 0,
-
-        /// <summary>
-        /// 收到 ICMP Port Unreachable 导致连接被重置。对已连接 UDP socket 而言这是
-        /// 主机可达的确定性证据，必须计为成功，否则会误判为 100% 丢包 / 无延迟。
-        /// </summary>
-        PortUnreachable = 1,
-
-        /// <summary>超时且没有任何响应。</summary>
-        Timeout = 2
+        if (IPAddress.TryParse(host, out var ip)) return IsUnicastV4(ip) ? ip : null;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(1000);
+        var addresses = await Dns.GetHostAddressesAsync(host, AddressFamily.InterNetwork, deadline.Token).ConfigureAwait(false);
+        return addresses.FirstOrDefault(IsUnicastV4);
     }
 
-    /// <summary>
-    /// 判定已完成的 UDP 接收任务的探测结果（无网络依赖，供单测覆盖）。
-    /// </summary>
-
-    internal static UdpProbeOutcome ClassifyUdpProbeResult(Task receiveTask)
+    // 同一张网卡上，外网延迟与抖动经常指向同一地址；到期时间相同就共用一个 RTT。
+    private sealed class Subscription(int interval, Action<double> publish, QualitySignal missing)
     {
-        if (receiveTask == null || !receiveTask.IsCompleted) return UdpProbeOutcome.Timeout;
+        internal long Due;
+        internal int Interval => interval;
+        internal Action<double> Publish => publish;
+        internal QualitySignal Missing => missing;
+    }
 
-        if (receiveTask.IsCompletedSuccessfully) return UdpProbeOutcome.Response;
+    internal Task StartQualityMonitoring(IReadOnlyList<NetworkAdapterInfo> adapters, string? gateway,
+        CancellationToken ct, Action<double>? onLatency, Action<double>? onWanLatency, Action<double>? onJitter,
+        Action<PacketLossSample>? onPacketLoss)
+    {
+        if (ct.IsCancellationRequested || (onLatency == null && onWanLatency == null && onJitter == null && onPacketLoss == null)
+            || GetAdapterSourceIp(adapters) is not { } source) return Task.CompletedTask;
 
-        if (receiveTask.IsFaulted && receiveTask.Exception != null)
+        var adapter = adapters[0];
+        void Signal(QualitySignal signal)
         {
-            foreach (var inner in receiveTask.Exception.Flatten().InnerExceptions)
+            if (ct.IsCancellationRequested) return;
+            try { QualityStateChanged?.Invoke(adapter, signal); }
+            catch (Exception ex) { Logger.Log($"Quality state: {ex.Message}"); }
+        }
+        Signal(QualitySignal.Started);
+        var latencyInterval = Math.Clamp(_options.LatencyPollIntervalMs,
+            SpeedOptionLimits.LatencyPollIntervalMsMin, SpeedOptionLimits.LatencyPollIntervalMsMax);
+        var jitterInterval = Math.Clamp(_options.JitterPollIntervalMs,
+            SpeedOptionLimits.JitterPollIntervalMsMin, SpeedOptionLimits.JitterPollIntervalMsMax);
+        var lossInterval = Math.Clamp(_options.PacketLossPollIntervalMs,
+            SpeedOptionLimits.PacketLossPollIntervalMsMin, SpeedOptionLimits.PacketLossPollIntervalMsMax);
+        var targets = new List<(string Host, Subscription Metric)>();
+        if (onLatency != null && IPAddress.TryParse(adapter.Gateway ?? gateway, out var lan) && IsUnicastV4(lan) && !IPAddress.IsLoopback(lan))
+            targets.Add((lan.ToString(), new(latencyInterval, onLatency, QualitySignal.LanUnavailable)));
+        if (onWanLatency != null) targets.Add((WanHost, new(latencyInterval, onWanLatency, QualitySignal.WanUnavailable)));
+        if (onJitter != null) targets.Add((TargetOrDefault(_options.JitterTargetHost), new(jitterInterval, onJitter, QualitySignal.JitterUnavailable)));
+
+        var tasks = new List<Task>();
+        foreach (var group in targets.GroupBy(x => x.Host, StringComparer.OrdinalIgnoreCase))
+        {
+            var metrics = group.Select(x => x.Metric).ToArray();
+            LatencyMonitor? monitor = null;
+            tasks.Add(PollTargetAsync(group.Key, metrics.Min(m => m.Interval), async (ip, elapsed) =>
             {
-                if (inner is SocketException se && se.SocketErrorCode == SocketError.ConnectionReset)
-                    return UdpProbeOutcome.PortUnreachable;
-            }
+                monitor ??= new LatencyMonitor(source, ip);
+                await monitor.SampleAsync(value =>
+                {
+                    foreach (var metric in metrics)
+                        if (metric.Due <= elapsed && !ct.IsCancellationRequested) metric.Publish(value);
+                }, () =>
+                {
+                    foreach (var metric in metrics) Signal(metric.Missing);
+                }, ct, QualityProbe).ConfigureAwait(false);
+                foreach (var metric in metrics)
+                    if (metric.Due <= elapsed) metric.Due = NextDue(elapsed, metric.Interval);
+                return metrics.Min(m => m.Due);
+            }, ct));
         }
-
-        return UdpProbeOutcome.Timeout;
+        if (onPacketLoss != null)
+        {
+            var host = TargetOrDefault(_options.PacketLossTargetHost);
+            PacketLossMonitor? loss = null;
+            tasks.Add(PollTargetAsync(host, lossInterval, async (ip, elapsed) =>
+            {
+                loss ??= new PacketLossMonitor(source, ip, host, onPacketLoss);
+                await loss.RunBatchAsync(ct, QualityProbe).ConfigureAwait(false);
+                return NextDue(elapsed, lossInterval);
+            }, ct));
+        }
+        return Task.WhenAll(tasks);
     }
 
-    /// <summary>
-    /// 发送一次 UDP 探测并等待结果（数据报或 ICMP Port Unreachable），两者都算主机有响应。
-    /// </summary>
+    internal Func<IPAddress, IPAddress, ProbeMethod, CancellationToken, Task<ProbeResult>> QualityProbe { get; init; }
+        = QualityProbeTransport.ProbeAsync;
 
-    internal static async Task<UdpProbeOutcome> SendUdpProbeAsync(UdpClient udp, byte[] probe, int timeoutMs, CancellationToken ct)
+    internal static long NextDue(long elapsedMs, int periodMs) => (elapsedMs / periodMs + 1) * periodMs;
+
+    // 按开测时钟调度而不是「探测耗时 + 轮询间隔」。慢周期合并过期刻度，不并发补发。
+    internal static Task PollTargetAsync(string host, int retryMs, Func<IPAddress, long, Task<long>> sample,
+        CancellationToken ct, Func<string, CancellationToken, Task<IPAddress?>>? resolve = null) => Task.Run(async () =>
     {
-        await udp.SendAsync(probe, probe.Length);
-        var receiveTask = udp.ReceiveAsync();
-        using var probeCts = new CancellationTokenSource(timeoutMs);
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, probeCts.Token);
-        var winner = await Task.WhenAny(receiveTask, Task.Delay(Timeout.Infinite, linkedCts.Token));
-        if (winner != receiveTask)
-        {
-            // 超时：接收任务仍可能稍后因 ICMP 而失败，挂观察者避免未观察异常。
-            _ = receiveTask.ContinueWith(static t => _ = t.Exception,
-                CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-            return UdpProbeOutcome.Timeout;
-        }
-
-        // 关键：必须 await 以观察结果。ICMP Port Unreachable 会以 ConnectionReset 形式抛出。
+        var clock = Stopwatch.StartNew();
+        IPAddress? address = null;
+        resolve ??= ResolveTargetAsync;
         try
         {
-            await receiveTask;
-            return UdpProbeOutcome.Response;
-        }
-        catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionReset)
-        {
-            return UdpProbeOutcome.PortUnreachable;
-        }
-        catch (OperationCanceledException)
-        {
-            return UdpProbeOutcome.Timeout;
-        }
-    }
-
-    /// <summary>
-    /// 延迟测试：UDP → ICMP → TCP 443 → HTTPS HEAD → HTTP HEAD 五层回退
-    /// </summary>
-
-    private async Task<double> TestGatewayLatencyAsync(string host, CancellationToken ct, IPAddress? ip = null, IPAddress? sourceIp = null, HttpClient? probeClient = null)
-    {
-        var latencies = new List<double>();
-
-        // 第一层：UDP 探测（端口 33434，主机回 ICMP Port Unreachable）
-        try
-        {
-            var ipv4 = ip ?? (await Dns.GetHostAddressesAsync(host, ct)).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
-            if (ipv4 != null)
+            while (!ct.IsCancellationRequested)
             {
-                using var udp = sourceIp != null ? new UdpClient(new IPEndPoint(sourceIp, 0)) : new UdpClient();
-                udp.Connect(ipv4, 33434);
-                udp.Client.SendTimeout = 1000;
-                udp.Client.ReceiveTimeout = 1000;
-                var probe = new byte[] { 0x00 };
-                for (int i = 0; i < 5; i++)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    try
-                    {
-                        var sw = Stopwatch.StartNew();
-                        var outcome = await SendUdpProbeAsync(udp, probe, UdpProbeTimeoutMs, ct);
-                        // 数据报与 ICMP Port Unreachable 都证明主机可达，均应计入延迟。
-                        if (outcome != UdpProbeOutcome.Timeout)
-                            latencies.Add(sw.Elapsed.TotalMilliseconds);
-                    }
-                    catch (OperationCanceledException) { }
-                    catch { }
-                    if (ct.IsCancellationRequested) break;
-                    if (i < 4) try { await Task.Delay(50, ct); } catch { break; }
-                }
-            }
-        }
-        catch { }
-        if (latencies.Count > 0) { Logger.Log($"延迟({host}): UDP={latencies.Average():F1}ms"); return latencies.Average(); }
-
-        // 第二层：ICMP Ping
-        if (sourceIp == null)
-        {
-        const int count = 10;
-        using var ping = new Ping();
-        for (int i = 0; i < count; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            try
-            {
-                var reply = await ping.SendPingAsync(host, 1000);
-                if (reply.Status == IPStatus.Success && reply.RoundtripTime > 0)
-                    latencies.Add(reply.RoundtripTime);
-            }
-            catch { }
-            if (i < count - 1)
-                try { await Task.Delay(100, ct); } catch { break; }
-        }
-        if (latencies.Count > 0) { Logger.Log($"延迟({host}): ICMP={latencies.Average():F1}ms"); return latencies.Average(); }
-        }
-
-        // 第三层：TCP 连接 443
-        for (int i = 0; i < 5; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            try
-            {
-                using var tcp = sourceIp != null ? new TcpClient(new IPEndPoint(sourceIp, 0)) : new TcpClient();
-                var sw = Stopwatch.StartNew();
-                await tcp.ConnectAsync(host, 443, ct);
-                latencies.Add(sw.Elapsed.TotalMilliseconds);
-            }
-            catch { }
-            if (i < 4)
-                try { await Task.Delay(200, ct); } catch { break; }
-        }
-        if (latencies.Count > 0) { Logger.Log($"延迟({host}): TCP443={latencies.Average():F1}ms"); return latencies.Average(); }
-
-        // 第四层：HTTPS HEAD
-        for (int i = 0; i < 3; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            try
-            {
-                using var req = new HttpRequestMessage(HttpMethod.Head, "https://" + host);
-                var sw = Stopwatch.StartNew();
-                using var resp = await (probeClient ?? _httpClient).SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-                resp.EnsureSuccessStatusCode();
-                latencies.Add(sw.Elapsed.TotalMilliseconds);
-            }
-            catch { }
-            if (i < 2)
-                try { await Task.Delay(300, ct); } catch { break; }
-        }
-        if (latencies.Count > 0) { Logger.Log($"延迟({host}): HTTPS_HEAD={latencies.Average():F1}ms"); return latencies.Average(); }
-
-        // 第五层：HTTP HEAD（网关/路由器端口 80）
-        for (int i = 0; i < 3; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            try
-            {
-                using var req = new HttpRequestMessage(HttpMethod.Head, "http://" + host);
-                var sw = Stopwatch.StartNew();
-                using var resp = await (probeClient ?? _httpClient).SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-                resp.EnsureSuccessStatusCode();
-                latencies.Add(sw.Elapsed.TotalMilliseconds);
-            }
-            catch { }
-            if (i < 2)
-                try { await Task.Delay(300, ct); } catch { break; }
-        }
-        var final = latencies.Count > 0 ? latencies.Average() : 0;
-        Logger.Log(final > 0 ? $"延迟({host}): HTTP_HEAD={final:F1}ms" : $"延迟({host}): 四层全失败");
-        return final;
-    }
-
-    /// <summary>
-    /// 每张测速网卡各自启动并收尾有订阅的质量监测任务。
-    /// </summary>
-
-    private (Task? gatewayTask, Task wanTask, Task jitterTask, Task lossTask) StartGatewayAndWanLatency(string? gateway, CancellationToken ctLinked, Action<double>? onLatency, Action<double>? onWanLatency, Action<double>? onJitter, Action<PacketLossSample>? onPacketLoss, IPAddress? sourceIp = null, HttpClient? probeClient = null)
-    {
-        // 仅需吞吐量的调用不必启动与测速目标无关的网络探测。
-        if (onLatency == null && onWanLatency == null && onJitter == null && onPacketLoss == null)
-            return (null, Task.CompletedTask, Task.CompletedTask, Task.CompletedTask);
-
-        Task? gt = null;
-        if (onLatency != null && !string.IsNullOrEmpty(gateway))
-        {
-            Logger.Log($"网关延迟测试启动: gateway={gateway}");
-            gt = Task.Run(async () => { try { while (!ctLinked.IsCancellationRequested) { try { var v = await TestGatewayLatencyAsync(gateway, ctLinked, sourceIp: sourceIp, probeClient: probeClient); if (v > 0) onLatency?.Invoke(v); } catch { break; } try { await Task.Delay(_options.LatencyPollIntervalMs, ctLinked); } catch { break; } } } catch { } });
-        }
-        var wt = onWanLatency == null ? Task.CompletedTask : Task.Run(async () => { try { var wHost = "8.8.8.8"; while (!ctLinked.IsCancellationRequested) { try { var v = await TestGatewayLatencyAsync(wHost, ctLinked, sourceIp: sourceIp, probeClient: probeClient); if (v > 0) onWanLatency(v); } catch { } try { await Task.Delay(_options.LatencyPollIntervalMs, ctLinked); } catch { break; } } } catch { } });
-        var jt = onJitter == null ? Task.CompletedTask : Task.Run(async () => { try { try { await Task.Delay(TimeSpan.FromSeconds(_options.AverageDelaySec), ctLinked); } catch { return; } var jHost = string.IsNullOrEmpty(_options.JitterTargetHost) ? "8.8.8.8" : _options.JitterTargetHost; var jInterval = Math.Max(500, _options.JitterPollIntervalMs); while (!ctLinked.IsCancellationRequested) { try { var v = await TestGatewayLatencyAsync(jHost, ctLinked, sourceIp: sourceIp, probeClient: probeClient); if (v > 0) onJitter(v); } catch { } try { await Task.Delay(jInterval, ctLinked); } catch { break; } } } catch { } });
-        // Ping 不支持指定源地址；没有可绑定的 IPv4 时宁可缺测，也不采集默认路由的丢包。
-        var lossTask = onPacketLoss == null || sourceIp == null ? Task.CompletedTask
-            : StartPacketLossMonitor(_options.PacketLossTargetHost, sourceIp, ctLinked, onPacketLoss);
-        return (gt, wt, jt, lossTask);
-    }
-
-    // ====== 丢包率监测 ======
-
-    private Task StartPacketLossMonitor(string host, IPAddress sourceIp, CancellationToken ct, Action<PacketLossSample> onPacketLoss)
-    {
-        return Task.Run(async () =>
-        {
-            try
-            {
-                var target = string.IsNullOrWhiteSpace(host) ? "8.8.8.8" : host;
-                var ip = IPAddress.TryParse(target, out var address) ? address
-                    : (await Dns.GetHostAddressesAsync(target, AddressFamily.InterNetwork, ct)).FirstOrDefault();
-                if (ip?.AddressFamily != AddressFamily.InterNetwork) return;
-                var interval = Math.Clamp(_options.PacketLossPollIntervalMs,
-                    SpeedOptionLimits.PacketLossPollIntervalMsMin, SpeedOptionLimits.PacketLossPollIntervalMsMax);
-                var monitor = new PacketLossMonitor(sourceIp, ip, target, onPacketLoss);
-
-                while (!ct.IsCancellationRequested)
-                {
-                    await monitor.RunBatchAsync(ct);
-                    await Task.Delay(interval, ct);
-                }
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) { Logger.Log($"Packet loss monitor error: {ex.Message}"); }
-        });
-    }
-
-    internal sealed class PacketLossMonitor(IPAddress sourceIp, IPAddress targetIp, string target, Action<PacketLossSample> publish)
-    {
-        // 按本次测试的源、目标独立确认 UDP 可测性，不能沿用另一张卡的成功记录。
-        private bool _hasReply;
-
-        private static async Task<UdpProbeOutcome> ProbeAsync(IPAddress source, IPAddress destination, CancellationToken ct)
-        {
-            using var udp = new UdpClient(new IPEndPoint(source, 0));
-            udp.Connect(destination, 33434);
-            return await SendUdpProbeAsync(udp, new byte[] { 0 }, UdpProbeTimeoutMs, ct);
-        }
-
-        internal async Task RunBatchAsync(CancellationToken ct,
-            Func<IPAddress, IPAddress, CancellationToken, Task<UdpProbeOutcome>>? probe = null,
-            Func<int, CancellationToken, Task>? delay = null)
-        {
-            const int batchSize = 5;
-            probe ??= ProbeAsync;
-            delay ??= Task.Delay;
-            int sent = 0, received = 0;
-            for (var i = 0; i < batchSize; i++)
-            {
-                if (i > 0) await delay(50, ct);
-                ct.ThrowIfCancellationRequested();
+                long due;
                 try
                 {
-                    var outcome = await probe(sourceIp, targetIp, ct);
-                    sent++;
-                    if (outcome is UdpProbeOutcome.Response or UdpProbeOutcome.PortUnreachable) received++;
+                    address ??= await resolve(host, ct).ConfigureAwait(false);
+                    ct.ThrowIfCancellationRequested();
+                    var elapsed = clock.ElapsedMilliseconds;
+                    due = address == null ? NextDue(elapsed, retryMs) : await sample(address, elapsed).ConfigureAwait(false);
                 }
-                catch (SocketException)
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+                catch (Exception ex)
                 {
-                    // 本地绑定、连接或发送失败不等于网络丢包，不进入分母。
+                    Logger.Log($"Quality monitor ({host}): {ex.Message}");
+                    due = NextDue(clock.ElapsedMilliseconds, retryMs);
                 }
+                // 系统计时器可能略早唤醒，不能因此额外启动整批丢包探测。
+                long wait;
+                while ((wait = due - clock.ElapsedMilliseconds) > 0)
+                    await Task.Delay(TimeSpan.FromMilliseconds(wait), ct).ConfigureAwait(false);
             }
-
-            // 接收与取消相撞时 SendUdpProbeAsync 也可能返回 Timeout，整批必须丢弃。
-            ct.ThrowIfCancellationRequested();
-            if (sent == 0 || (!_hasReply && received == 0)) return;
-            _hasReply = true;
-            publish(new PacketLossSample { Sent = sent, Received = received, Target = target, Method = "UDP" });
         }
-    }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+    });
 }
