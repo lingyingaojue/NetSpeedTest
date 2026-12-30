@@ -1,8 +1,9 @@
 <UserControl x:Class="NetSpeedTest.Views.SettingsPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-        xmlns:converters="clr-namespace:NetSpeedTest.Converters"
+         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+         xmlns:converters="clr-namespace:NetSpeedTest.Converters"
+         xmlns:motion="clr-namespace:NetSpeedTest.Helpers"
         Foreground="{DynamicResource TextPrimaryBrush}" xml:lang="en-US">
     <UserControl.Resources>
         <converters:BoolInverterConverter x:Key="BoolInverter" />
@@ -75,7 +76,8 @@
                         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                         <Setter Property="Padding" Value="4,8" />
-                        <Setter Property="Cursor" Value="Hand" />
+                         <Setter Property="Cursor" Value="Hand" />
+                         <Setter Property="motion:InteractionMotion.IsEnabled" Value="True" />
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ListBoxItem">

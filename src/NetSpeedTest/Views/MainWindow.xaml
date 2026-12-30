@@ -4,6 +4,7 @@
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:views="clr-namespace:NetSpeedTest.Views"
         xmlns:converters="clr-namespace:NetSpeedTest.Converters"
+        xmlns:helpers="clr-namespace:NetSpeedTest.Helpers"
         Title="NetSpeedTest" Height="720" Width="1280" MinHeight="563" MinWidth="1000"
         Icon="/Resources/app.png" WindowStartupLocation="CenterScreen"
         ExtendsContentIntoTitleBar="True" WindowBackdropType="None" ResizeMode="CanResize"
@@ -32,19 +33,9 @@
         <ui:TitleBar x:Name="AppTitleBar" Grid.ColumnSpan="2" Title="NetSpeedTest" Background="{DynamicResource SurfaceBrush}">
             <ui:TitleBar.Icon><ui:ImageIcon Source="/NetSpeedTest;component/Resources/app.png" /></ui:TitleBar.Icon>
         </ui:TitleBar>
-        <Border x:Name="NavigationPane" Grid.Row="1" Background="{DynamicResource SurfaceBrush}" Padding="8,6,8,10"
+        <Border x:Name="NavigationPane" Grid.Row="1" Width="208" Background="{DynamicResource SurfaceBrush}" Padding="8,6,8,10"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0"
                 IsEnabled="{Binding IsBusy, Converter={StaticResource BoolInverter}}">
-            <Border.Style>
-                <Style TargetType="Border">
-                    <Setter Property="Width" Value="208" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsChecked, ElementName=CompactNavigation}" Value="True">
-                            <Setter Property="Width" Value="64" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Border.Style>
             <Grid>
                 <Grid.Resources>
                     <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
@@ -63,6 +54,8 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <ToggleButton x:Name="CompactNavigation" HorizontalAlignment="Left" Width="46" Height="36" Margin="0,0,0,6"
+                              Checked="CompactNavigation_Changed" Unchecked="CompactNavigation_Changed"
+                              helpers:InteractionMotion.IsEnabled="True"
                               Cursor="Hand" Foreground="{DynamicResource TextSecondaryBrush}"
                               AutomationProperties.Name="{DynamicResource Launch_ToggleNavigation}"
                               ToolTip="{DynamicResource Launch_ToggleNavigation}">
@@ -135,7 +128,7 @@
         </Border>
         <Grid Grid.Row="1" Grid.Column="1" Margin="24,16" MaxWidth="1440">
             <!-- 托盘或快捷键启动时隐藏当前表单，但保留其输入和滚动位置。 -->
-            <ContentControl Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <helpers:AnimatedContentControl Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                 <ContentControl.Style>
                     <Style TargetType="ContentControl">
                         <Style.Triggers>
@@ -144,7 +137,7 @@
                         </Style.Triggers>
                     </Style>
                 </ContentControl.Style>
-            </ContentControl>
+            </helpers:AnimatedContentControl>
             <views:HomeView x:Name="LaunchView">
                 <views:HomeView.Style>
                     <Style TargetType="views:HomeView">

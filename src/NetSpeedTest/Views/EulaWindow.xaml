@@ -4,7 +4,8 @@
         Title="{DynamicResource Dlg_Agreement}" Height="600" Width="840"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
         Icon="/Resources/app.png"
-        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}">
+         Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+         Style="{StaticResource {x:Type Window}}">
     <Grid Margin="24,20,24,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

@@ -11,20 +11,21 @@ namespace NetSpeedTest.Views;
 public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
     private bool _isReallyClosing;
+    private MainViewModel? _subscribedViewModel;
 
     public MainWindow()
     {
         InitializeComponent();
         SetupTray();
 
-        DataContextChanged += (_, _) =>
-        {
-            if (DataContext is MainViewModel vm)
-                vm.TestCompletedNotify += (t, m) => TrayIcon.ShowBalloon(t, m);
-            ApplyChartPalette();
-        };
+        DataContextChanged += OnDataContextChanged;
         ThemeService.ThemeChanged += ApplyChartPalette;
-        Closed += (_, _) => ThemeService.ThemeChanged -= ApplyChartPalette;
+        Closed += (_, _) =>
+        {
+            ThemeService.ThemeChanged -= ApplyChartPalette;
+            if (_subscribedViewModel is not null)
+                _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        };
 
         Loaded += (_, _) =>
         {
@@ -38,6 +39,42 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             Left = (area.Width - Width) / 2 + area.Left;
             Top = (area.Height - Height) / 2 + area.Top;
         };
+    }
+
+    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (_subscribedViewModel is not null)
+            _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _subscribedViewModel = DataContext as MainViewModel;
+        if (_subscribedViewModel is not null)
+        {
+            _subscribedViewModel.TestCompletedNotify += (t, m) => TrayIcon.ShowBalloon(t, m);
+            _subscribedViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        }
+        ApplyChartPalette();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (nameof(MainViewModel.IsTesting) or nameof(MainViewModel.CurrentPage))) return;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+        {
+            UIElement active = _subscribedViewModel?.IsTesting == true ? LiveView : LaunchView;
+            if (active.IsVisible)
+                InteractionMotion.FadeSlideIn(active, 8);
+        }));
+    }
+
+    private void CompactNavigation_Changed(object sender, RoutedEventArgs e)
+    {
+        var target = CompactNavigation.IsChecked == true ? 64 : 208;
+        if (!IsVisible)
+        {
+            NavigationPane.Width = target;
+            return;
+        }
+
+        InteractionMotion.AnimateWidth(NavigationPane, target, TimeSpan.FromMilliseconds(200));
     }
 
     private void SetupTray()

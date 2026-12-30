@@ -4,6 +4,7 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:models="clr-namespace:NetSpeedTest.Models"
              xmlns:converters="clr-namespace:NetSpeedTest.Converters"
+             xmlns:motion="clr-namespace:NetSpeedTest.Helpers"
              Foreground="{DynamicResource TextPrimaryBrush}" MaxWidth="1120">
     <UserControl.Resources>
         <converters:RateDisplayConverter x:Key="Rate" />
@@ -12,6 +13,7 @@
         <converters:NotNullConverter x:Key="WhenPresent" />
         <BooleanToVisibilityConverter x:Key="WhenTrue" />
         <Style x:Key="ModeSegment" TargetType="ListBoxItem">
+            <Setter Property="motion:InteractionMotion.IsEnabled" Value="True" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FontSize" Value="14" />
@@ -80,7 +82,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Margin="24,0" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource FieldLabel}" Text="{DynamicResource Home_Mode}" Margin="0,0,0,8" />
-                    <ListBox x:Name="ModeSelector" SelectedValuePath="Tag" Height="46"
+                    <ListBox x:Name="ModeSelector" SelectedValuePath="Tag" Height="46" SelectionChanged="ModeSelector_SelectionChanged"
                              SelectedValue="{Binding SelectedMode, Mode=TwoWay}" ItemContainerStyle="{StaticResource ModeSegment}"
                              AutomationProperties.Name="{DynamicResource Home_Mode}" KeyboardNavigation.DirectionalNavigation="Cycle">
                         <ListBox.Template>
@@ -201,7 +203,7 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" MinHeight="44" FontSize="14" Background="Transparent"
+                                    <CheckBox motion:InteractionMotion.IsEnabled="True" IsChecked="{Binding IsSelected, Mode=TwoWay}" MinHeight="44" FontSize="14" Background="Transparent"
                                               HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
                                               AutomationProperties.Name="{Binding Name}">
                                         <Grid Margin="10,0,0,0" Background="Transparent">

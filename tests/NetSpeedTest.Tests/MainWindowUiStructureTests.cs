@@ -13,6 +13,7 @@ public class MainWindowUiStructureTests
     private static readonly XNamespace Wpf = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
     private static readonly XNamespace Ui = "http://schemas.lepo.co/wpfui/2022/xaml";
+    private static readonly XNamespace Helpers = "clr-namespace:NetSpeedTest.Helpers";
     private static readonly XNamespace Lvc = "clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF";
 
     private static XElement ViewRoot(string view) => XDocument.Parse(
@@ -81,7 +82,41 @@ public class MainWindowUiStructureTests
             Assert.Contains(button.Descendants(Ui + "SymbolIcon"), icon => icon.Attribute("Symbol") != null);
             Assert.Contains(button.Descendants(Wpf + "TextBlock"), label => (string?)label.Attribute("Text") == $"{{DynamicResource {key}}}");
         }
-        Assert.Contains(root.Descendants(Wpf + "ContentControl"), c => Binds(c, "Content", "CurrentPage"));
+        var host = Assert.Single(root.Descendants(), c => Binds(c, "Content", "CurrentPage"));
+        Assert.Equal(Helpers + "AnimatedContentControl", host.Name);
+    }
+
+    [Fact]
+    public void Page_changes_and_both_navigation_toggle_states_use_the_shared_motion_policy()
+    {
+        var toggle = Named(MainWindowRoot(), "CompactNavigation");
+        var handler = (string?)toggle.Attribute("Checked");
+        Assert.False(string.IsNullOrWhiteSpace(handler));
+        Assert.Equal(handler, (string?)toggle.Attribute("Unchecked"));
+        var shell = ReadmeAssertions.ReadSourceFile(Path.Combine("Views", "MainWindow.xaml.cs"));
+        Assert.Contains("InteractionMotion.AnimateWidth(NavigationPane,", shell);
+
+        // 内存宿主没有 PresentationSource，不能触发仅在可见时播放的动画；这里只检查入口和系统开关。
+        var host = ReadmeAssertions.ReadSourceFile(Path.Combine("Helpers", "AnimatedContentControl.cs"));
+        Assert.Contains("OnContentChanged(", host);
+        Assert.Contains("InteractionMotion.FadeSlideIn(", host);
+        var motion = ReadmeAssertions.ReadSourceFile(Path.Combine("Helpers", "InteractionMotion.cs"));
+        Assert.Contains("SystemParameters.ClientAreaAnimation", motion);
+        Assert.Contains("FillBehavior.Stop", motion);
+        Assert.DoesNotContain("FillBehavior.HoldEnd", motion);
+    }
+
+    [Theory]
+    [InlineData("HomeView", "SelectedValue", "SelectedMode")]
+    [InlineData("SettingsWindow", "SelectedIndex", "SelectedCategoryIndex")]
+    [InlineData("MoreWindow", "SelectedIndex", "SelectedTab")]
+    public void Selection_changes_trigger_the_content_transition_also_for_keyboard_navigation(
+        string view, string property, string path)
+    {
+        var selector = Assert.Single(ViewRoot(view).Descendants(), e => Binds(e, property, path));
+        Assert.False(string.IsNullOrWhiteSpace((string?)selector.Attribute("SelectionChanged")));
+        var code = ReadmeAssertions.ReadSourceFile(Path.Combine("Views", view + ".xaml.cs"));
+        Assert.Contains("InteractionMotion.FadeSlideIn(", code);
     }
 
     [Fact]
@@ -150,6 +185,8 @@ public class MainWindowUiStructureTests
         Assert.Equal("OnHorizontalMouseWheel", (string?)scroller.Attribute("PreviewMouseWheel"));
         Assert.Contains(scroller.Descendants(), e => Binds(e, "ItemsSource", "AllAdapterRates"));
         var details = Assert.Single(root.Descendants(Wpf + "Expander"), e => e.Descendants().Any(child => Binds(child, "ItemsSource", "Adapters")));
+        Assert.False(string.IsNullOrWhiteSpace((string?)details.Attribute("Expanded")));
+        Assert.False(string.IsNullOrWhiteSpace((string?)details.Attribute("Collapsed")));
         foreach (var field in new[] { "IPAddress", "Gateway", "SubnetMask", "MacAddress", "IPv6Address", "DnsServers", "DhcpServer", "Mtu", "StatusText" })
             Assert.Contains(details.Descendants(), label => Binds(label, "Text", field));
         Assert.True(Binds(Named(root, "CancelButton"), "Command", "CancelTestCommand"));

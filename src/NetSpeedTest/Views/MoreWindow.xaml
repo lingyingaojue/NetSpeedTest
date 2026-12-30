@@ -2,7 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-        xmlns:converters="clr-namespace:NetSpeedTest.Converters">
+         xmlns:converters="clr-namespace:NetSpeedTest.Converters"
+         xmlns:motion="clr-namespace:NetSpeedTest.Helpers">
     <UserControl.Resources>
         <converters:BoolInverterConverter x:Key="BoolInverter" />
         <Style x:Key="ToolFieldLabel" TargetType="TextBlock" BasedOn="{StaticResource NstCaption}">
@@ -39,6 +40,7 @@
             </Setter>
         </Style>
         <Style x:Key="ToolTab" TargetType="TabItem">
+            <Setter Property="motion:InteractionMotion.IsEnabled" Value="True" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="FontSize" Value="14" />
             <Setter Property="Cursor" Value="Hand" />
@@ -76,7 +78,7 @@
     <DockPanel>
         <TextBlock DockPanel.Dock="Top" Style="{StaticResource NstPageTitle}" Text="{DynamicResource Nav_More}" Margin="0,0,0,16" />
         <!-- 每个 TabItem 定义一组输入与操作。Tag 绑定对应输出，切换工具时共享只读结果区。 -->
-        <TabControl SelectedIndex="{Binding SelectedTab, Mode=TwoWay}" TabStripPlacement="Left"
+            <TabControl x:Name="ToolTabs" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}" SelectionChanged="ToolTabs_SelectionChanged" TabStripPlacement="Left"
                     ItemContainerStyle="{StaticResource ToolTab}" AutomationProperties.Name="{DynamicResource Nav_More}">
             <TabControl.Template>
                 <ControlTemplate TargetType="TabControl">

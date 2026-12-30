@@ -219,7 +219,8 @@
 
         <!-- 速率横向滚动，详细信息纵向滚动。二者共享同一高度，展开或增加网卡都不会挤压图表。 -->
         <Border Grid.Row="3" Style="{StaticResource CardStyle}" Height="94" Padding="14,4,6,4" Margin="0,10,0,0">
-            <Expander x:Name="AdapterDetails" Header="{DynamicResource Nic_Details}" AutomationProperties.Name="{DynamicResource Nic_Details}">
+            <Expander x:Name="AdapterDetails" Header="{DynamicResource Nic_Details}" AutomationProperties.Name="{DynamicResource Nic_Details}"
+                      Expanded="AdapterDetails_Changed" Collapsed="AdapterDetails_Changed">
                 <Expander.Template>
                     <ControlTemplate TargetType="Expander">
                         <DockPanel>
@@ -240,18 +241,15 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="{TemplateBinding Header}" FontSize="12" Foreground="{DynamicResource AccentBrush}" />
                                         <Path x:Name="Chevron" Data="M 0,0 L 4,4 L 0,8" StrokeThickness="1.5" VerticalAlignment="Center"
-                                              Stroke="{DynamicResource AccentBrush}" Margin="8,0,0,0" RenderTransformOrigin="0.5,0.5" />
+                                              Stroke="{DynamicResource AccentBrush}" Margin="8,0,0,0" RenderTransformOrigin="0.5,0.5">
+                                            <Path.RenderTransform><RotateTransform Angle="0" /></Path.RenderTransform>
+                                        </Path>
                                     </StackPanel>
                                 </ToggleButton>
                             </StackPanel>
                             <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="0,6,14,6" />
                             <ContentPresenter />
                         </DockPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsExpanded" Value="True">
-                                <Setter TargetName="Chevron" Property="RenderTransform"><Setter.Value><RotateTransform Angle="180" /></Setter.Value></Setter>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Expander.Template>
                 <Grid>

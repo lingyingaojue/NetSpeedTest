@@ -5,7 +5,8 @@
         ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
         Icon="/Resources/app.png"
-        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}">
+         Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+         Style="{StaticResource {x:Type Window}}">
     <StackPanel>
         <StackPanel Margin="24">
             <TextBlock Text="{DynamicResource Launch_Preparing}" Style="{StaticResource NstPageTitle}" TextWrapping="Wrap" />

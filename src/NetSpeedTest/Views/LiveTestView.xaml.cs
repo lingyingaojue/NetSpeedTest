@@ -1,7 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 using NetSpeedTest.Helpers;
 using NetSpeedTest.Models;
 
@@ -48,4 +50,35 @@ public partial class LiveTestView : UserControl
         Duration = TimeSpan.FromMilliseconds(180),
         FillBehavior = FillBehavior.Stop
     };
+
+    private void AdapterDetails_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsVisible) return;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (AdapterDetails.Template?.FindName("Chevron", AdapterDetails) is not Path chevron) return;
+            if (chevron.RenderTransform is not RotateTransform rotate)
+            {
+                rotate = new RotateTransform();
+                chevron.RenderTransform = rotate;
+                chevron.RenderTransformOrigin = new Point(0.5, 0.5);
+            }
+            var target = AdapterDetails.IsExpanded ? 180.0 : 0.0;
+            var from = rotate.Angle;
+            rotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            rotate.Angle = target;
+            if (!SystemParameters.ClientAreaAnimation)
+                return;
+            rotate.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation
+            {
+                From = from,
+                To = target,
+                Duration = new Duration(TimeSpan.FromMilliseconds(180)),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop
+            });
+            if (AdapterDetails.IsExpanded && DetailsScrollViewer.IsVisible)
+                InteractionMotion.FadeSlideIn(DetailsScrollViewer, 5);
+        }));
+    }
 }

@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                    xmlns:motion="clr-namespace:NetSpeedTest.Helpers">
 
     <!-- 在 WPF UI 官方模板之上定义主操作和导航。选中态由当前页面派生，不与鼠标焦点混用。 -->
     <ResourceDictionary.MergedDictionaries>
@@ -34,6 +35,7 @@
                 <Setter Property="HorizontalContentAlignment" Value="Left" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
                 <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="motion:InteractionMotion.IsEnabled" Value="True" />
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
                         <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
@@ -73,6 +75,7 @@
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
                 <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="motion:InteractionMotion.IsEnabled" Value="True" />
             </Style>
         </ResourceDictionary>
     </ResourceDictionary.MergedDictionaries>
@@ -84,6 +87,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
         <Setter Property="UseLayoutRounding" Value="True" />
+        <Setter Property="motion:InteractionMotion.AnimateOnLoaded" Value="True" />
     </Style>
 
     <!-- 不给所有 TextBlock 强设前景色：模板内生成的标签必须能继承按钮和列表的实际前景色。 -->
@@ -115,6 +119,7 @@
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei" />
         <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="motion:InteractionMotion.IsEnabled" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -199,6 +204,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="motion:InteractionMotion.IsEnabled" Value="True" />
     </Style>
 
     <!-- ScrollViewer -->
@@ -302,6 +308,7 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="Padding" Value="10,6" />
+        <Setter Property="motion:InteractionMotion.IsEnabled" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">

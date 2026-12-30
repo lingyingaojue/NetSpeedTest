@@ -5,7 +5,8 @@
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         Title="{DynamicResource Res_Title}" Width="736" SizeToContent="Height" MaxHeight="640"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize" Icon="/Resources/app.png"
-        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}">
+         Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+         Style="{StaticResource {x:Type Window}}">
     <Window.Resources>
         <converters:RateDisplayConverter x:Key="Rate" />
         <converters:LatencyDisplayConverter x:Key="Latency" />
