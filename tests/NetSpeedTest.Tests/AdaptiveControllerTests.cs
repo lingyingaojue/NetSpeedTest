@@ -222,11 +222,14 @@ public class FatalLoggingTests
             var afterDisabled = File.Exists(path) ? File.ReadAllText(path) : "";
             Assert.Equal(before, afterDisabled);
 
-            // F-22 的处理程序先强制打开日志，再写入崩溃信息。
-            Logger.Enabled = true;
-            Logger.Log("nst-test-fatal-marker-" + Guid.NewGuid().ToString("N"));
+            var marker = "nst-test-fatal-marker-" + Guid.NewGuid().ToString("N");
+            Logger.Fatal(marker);
+            Assert.False(Logger.Enabled);
+            Assert.Contains(marker, File.ReadAllText(path), StringComparison.Ordinal);
 
-            Assert.Contains("nst-test-fatal-marker-", File.ReadAllText(path), StringComparison.Ordinal);
+            Logger.Enabled = true;
+            Logger.Log("debug-" + marker);
+            Assert.Contains("debug-" + marker, File.ReadAllText(path), StringComparison.Ordinal);
         }
         finally
         {

@@ -7,6 +7,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <!-- 在 WPF 生成的 InitializeComponent 之前建立启动异常边界。 -->
+    <StartupObject>NetSpeedTest.Program</StartupObject>
     <ApplicationIcon>Resources\app.ico</ApplicationIcon>
     <!-- 决策 D8①：requireAdministrator，使 Web 服务具备 netsh 写防火墙规则 / URL ACL 权限。 -->
     <ApplicationManifest>app.manifest</ApplicationManifest>

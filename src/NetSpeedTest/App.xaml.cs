@@ -17,91 +17,48 @@ namespace NetSpeedTest;
 /// <summary>
 /// 应用程序入口，负责 DI 容器注册和初始化
 /// </summary>
-    public partial class App : Application
+public partial class App : Application
 {
     private readonly ServiceProvider _serviceProvider;
     private readonly IConfiguration _configuration;
-    private readonly StartupDataDirectoryResult? _startupDataDirectory;
+    private readonly StartupDataDirectoryResult _startupDataDirectory;
     private bool _startupNoticeShown;
 
     public App()
     {
-        _serviceProvider = null!;
-        _configuration = null!;
-        _startupDataDirectory = null;
-
-        if (Environment.GetCommandLineArgs().Contains("--debug"))
-            Logger.Enabled = true;
-
-        // 启动数据目录容错：必须在任何 AppPaths.Default / 配置 / SQLite 服务使用之前完成决策并统一接管。
-        // 默认目录真实可写 → 原地使用；默认不可写且原库健康 → 校验复制到程序旁便携副本后才切换；任何失败都不写标记、不切换。
-        try
-        {
-            _startupDataDirectory = StartupDataDirectory.PrepareAndActivate();
-            Logger.Log($"Startup data directory selected: {_startupDataDirectory.Kind} -> {_startupDataDirectory.RootDirectory}");
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"Startup data directory preparation failed: {ex}");
-            var message = ex is StartupDataDirectoryException
-                ? ex.Message
-                : $"启动数据目录准备失败：{ex.Message}";
-            System.Windows.MessageBox.Show(message, "启动错误", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-            Environment.Exit(1);
-        }
-
-        var services = new ServiceCollection();
-
-        // 用户数据与配置路径的唯一来源（P3）：数据库、四类配置、日志目录都从这里派生。
+        // 必须在 AppPaths.Default / 配置 / SQLite 服务首次使用前选定目录。
+        _startupDataDirectory = StartupDataDirectory.PrepareAndActivate();
+        Logger.Startup.Write($"Data directory: {_startupDataDirectory.Kind} -> {_startupDataDirectory.RootDirectory}");
         var paths = AppPaths.Default;
         paths.EnsureLocalDataDirectory();
 
-        // P1-4：构建配置之前先体检用户覆盖层。损坏文件改名备份后只用内嵌默认值，
-        // 绝不因为一份坏 JSON 让整个进程在启动阶段崩掉。
         var settingsStatus = AppSettingsLoader.Prepare(paths.UserSettingsPath);
         if (settingsStatus == AppSettingsStatus.Corrupt)
-            Logger.Log("User appsettings.json was corrupted and backed up; running on embedded defaults.");
+            Logger.Startup.Write("User appsettings.json was corrupted and backed up; running on embedded defaults.");
 
-        // 加载配置：内嵌默认配置（exe 自带）+ 用户自定义覆盖层
         var configBuilder = new ConfigurationBuilder();
-        MemoryStream? embeddedMs = null;
+        using var embedded = new MemoryStream();
         try
         {
-            // 内嵌默认配置（WPF Resource → g.resources，经 pack:// 读取）
             var resUri = new Uri("pack://application:,,,/appsettings.json", UriKind.Absolute);
-            var stream = System.Windows.Application.GetResourceStream(resUri)?.Stream;
+            using var stream = GetResourceStream(resUri)?.Stream;
             if (stream != null)
             {
-                embeddedMs = new MemoryStream();
-                stream.CopyTo(embeddedMs);
-                embeddedMs.Position = 0;
-                configBuilder.AddJsonStream(embeddedMs);
-                stream.Dispose();
+                stream.CopyTo(embedded);
+                embedded.Position = 0;
+                configBuilder.AddJsonStream(embedded);
             }
         }
-        catch (Exception ex) { Logger.Log($"Embedded config load failed: {ex.Message}"); }
+        catch (Exception ex) { Logger.Startup.Write($"Embedded config load failed: {ex}"); }
         if (settingsStatus == AppSettingsStatus.Ok)
             configBuilder.AddJsonFile(paths.UserSettingsPath, optional: true, reloadOnChange: false);
         _configuration = configBuilder.Build();
-        embeddedMs?.Dispose();
-        var configuration = _configuration;
 
-        // 全部 DI 注册集中在这里，单测可直接调用 ConfigureServices 用真实容器跑 ValidateOnBuild。
-        ConfigureServices(services, paths, configuration);
-
+        var services = new ServiceCollection();
+        ConfigureServices(services, paths, _configuration);
         _serviceProvider = services.BuildServiceProvider();
-
-        // 初始化 SQLite 数据库（自动建表）
-        try
-        {
-            var dataService = _serviceProvider.GetRequiredService<DataService>();
-            dataService.Initialize();
-        }
-        catch (Exception ex)
-        {
-            System.Windows.MessageBox.Show($"数据库初始化失败: {ex.Message}", "启动错误", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-            Environment.Exit(1);
-        }
+        Logger.Startup.Write("Initializing database.");
+        _serviceProvider.GetRequiredService<DataService>().Initialize();
     }
 
     /// <summary>
@@ -180,8 +137,7 @@ namespace NetSpeedTest;
     {
         base.OnStartup(e);
 
-        // F-22：注册全局异常处理，避免后台任务/UI 异常无声终止进程。
-        RegisterGlobalExceptionHandlers();
+        Logger.Startup.Write("Starting user interface.");
 
         // 仅本次新建便携副本（首次回退）提示一次；已有便携标记的后续启动不再提示，也不重复探测/复制。
         if (!_startupNoticeShown && _startupDataDirectory is { ShouldNotifyUser: true, UserNotice: not null })
@@ -207,16 +163,17 @@ namespace NetSpeedTest;
 
         if (!eulaAccepted)
         {
+            Logger.Startup.Write("Opening license agreement.");
             var eula = new EulaWindow(isFirstLaunch: true);
             eula.ShowDialog();
-            if (!eula.Agreed) { Shutdown(); return; }
+            if (!eula.Agreed) { Logger.Startup.Write("License not accepted; exiting."); Shutdown(); return; }
             try
             {
                 using var eulaKey = Microsoft.Win32.Registry.CurrentUser
                     .CreateSubKey(@"Software\NetSpeedTest");
                 eulaKey?.SetValue("EulaAccepted", 1);
             }
-        catch (Exception ex) { System.Windows.MessageBox.Show($"EULA 保存失败: {ex.Message}", "NetSpeedTest"); }
+            catch (Exception ex) { System.Windows.MessageBox.Show($"EULA 保存失败: {ex.Message}", "NetSpeedTest"); }
         }
 
         var mainViewModel = _serviceProvider.GetRequiredService<MainViewModel>();
@@ -228,6 +185,9 @@ namespace NetSpeedTest;
         // 标题栏、窗口三键与圆角主题由 ui:FluentWindow / ui:TitleBar 自行处理，主窗口不再调用旧的 WindowHelper.ApplyWindowChrome。
 
         mainWindow.Show();
+        // 首窗显示前不能将调度器异常标成已处理，否则显式退出模式会留下无窗口进程。
+        RegisterGlobalExceptionHandlers();
+        Logger.Startup.Write("Main window shown.");
 
         // 启动内置 Web 服务器（如果上次已启用）
         _ = Task.Run(() =>
@@ -331,9 +291,7 @@ namespace NetSpeedTest;
     /// </summary>
     private static void LogFatal(string prefix, Exception? exception)
     {
-        // Logger.Log 在 Enabled=false 时静默丢弃，崩溃信息不能丢。
-        Logger.Enabled = true;
-        Logger.Log($"{prefix} {exception}");
+        Logger.Fatal($"{prefix} {exception}");
     }
 
     public T GetService<T>() where T : notnull => _serviceProvider.GetRequiredService<T>();

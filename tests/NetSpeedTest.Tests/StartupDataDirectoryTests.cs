@@ -555,10 +555,9 @@ public class StartupDataDirectoryTests
     {
         var source = ReadmeAssertions.ReadSourceFile("App.xaml.cs");
 
-        var debugIndex = source.IndexOf("Logger.Enabled = true;", StringComparison.Ordinal);
         var prepareIndex = source.IndexOf("StartupDataDirectory.PrepareAndActivate()", StringComparison.Ordinal);
         var firstDefaultUseIndex = source.IndexOf("var paths = AppPaths.Default;", StringComparison.Ordinal);
-        Assert.True(debugIndex >= 0 && prepareIndex > debugIndex, "启动数据目录准备必须在 Logger 开关之后、配置/SQLite 服务之前");
+        Assert.True(prepareIndex >= 0);
         Assert.True(firstDefaultUseIndex > prepareIndex, "AppPaths.Default 首次业务使用必须晚于 PrepareAndActivate");
         Assert.Equal(1, CountOccurrences(source, "StartupDataDirectory.PrepareAndActivate()"));
 
@@ -573,10 +572,9 @@ public class StartupDataDirectoryTests
         Assert.Contains("_startupNoticeShown = true;", source, StringComparison.Ordinal);
         Assert.Contains("System.Windows.MessageBox.Show(_startupDataDirectory.UserNotice", source, StringComparison.Ordinal);
         Assert.Equal(1, CountOccurrences(source, "MessageBox.Show(_startupDataDirectory.UserNotice"));
-        // 两处都失败/标记损坏等明确错误必须可见，并正常结束进程而非无提示静默退出。
-        Assert.Contains("ex is StartupDataDirectoryException", source, StringComparison.Ordinal);
-        Assert.Contains("System.Windows.MessageBox.Show(message, \"启动错误\"", source, StringComparison.Ordinal);
-        Assert.Contains("Environment.Exit(1);", source, StringComparison.Ordinal);
+        // 首窗显示前的异常必须传到入口，不能被常规运行期处理器吞掉。
+        var shown = source.IndexOf("mainWindow.Show();", StringComparison.Ordinal);
+        Assert.True(shown >= 0 && source.IndexOf("RegisterGlobalExceptionHandlers();", StringComparison.Ordinal) > shown);
     }
 
     private static StartupDataDirectoryOptions CreateOptions(
