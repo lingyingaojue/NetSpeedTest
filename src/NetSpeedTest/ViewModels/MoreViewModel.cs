@@ -99,20 +99,36 @@ public partial class MoreViewModel : ObservableObject
     [ObservableProperty] private string _dnsResult = "";
     [ObservableProperty] private bool _isResolving;
 
+    internal Func<string, CancellationToken, Task<IPAddress[]>> DnsLookup { get; init; }
+        = Dns.GetHostAddressesAsync;
+
     [RelayCommand]
     private async Task StartDns()
     {
-        if (IsResolving) return; IsResolving = true; DnsResult = "";
+        if (IsResolving) return;
+        var host = DnsHost.Trim();
+        // 系统解析空字符串会返回本机地址，不能把它展示成用户请求的域名结果。
+        if (host.Length == 0) { DnsResult = "请输入域名或 IP 地址"; return; }
+        IsResolving = true;
+        DnsResult = "";
+        var sb = new StringBuilder().AppendLine($"DNS 查询: {host}").AppendLine(new string('-', 40));
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            var sb = new StringBuilder(); sb.AppendLine($"DNS 查询: {DnsHost}"); sb.AppendLine(new string('-', 40));
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            try { var a = await Dns.GetHostAddressesAsync(DnsHost); sw.Stop(); sb.AppendLine($"耗时: {sw.ElapsedMilliseconds}ms"); sb.AppendLine($"结果 ({a.Length} 条):"); foreach (var addr in a) sb.AppendLine($"  {addr} ({addr.AddressFamily})"); }
-            catch (Exception ex) { sw.Stop(); sb.AppendLine($"耗时: {sw.ElapsedMilliseconds}ms"); sb.AppendLine($"解析失败: {ex.Message}"); }
-            DnsResult = sb.ToString();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var addresses = await DnsLookup(host, timeout.Token);
+            sb.AppendLine($"耗时: {sw.ElapsedMilliseconds}ms");
+            if (addresses.Length == 0) sb.AppendLine("未返回可用地址");
+            else sb.AppendLine($"结果 ({addresses.Length} 条):");
+            foreach (var address in addresses) sb.AppendLine($"  {address} ({address.AddressFamily})");
         }
-        catch (Exception ex) { DnsResult = $"查询失败: {ex.Message}"; }
-        finally { IsResolving = false; }
+        catch (OperationCanceledException) { sb.AppendLine("域名解析超时"); }
+        catch (Exception ex) { sb.AppendLine($"解析失败: {ex.Message}"); }
+        finally
+        {
+            DnsResult = sb.ToString();
+            IsResolving = false;
+        }
     }
 
     // ========== 2: HTTP 测速 ==========
