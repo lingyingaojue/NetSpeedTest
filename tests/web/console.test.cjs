@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const script = new vm.Script(fs.readFileSync(path.join(__dirname, '../../src/NetSpeedTest/wwwroot/assets/web.js'), 'utf8'));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-async function consolePage(respond, preferences = {}) {
+async function consolePage(respond, preferences = {}, fields = []) {
   const calls = [], elements = new Map();
   const element = id => {
     if (!elements.has(id)) {
@@ -19,6 +19,7 @@ async function consolePage(respond, preferences = {}) {
     }
     return elements.get(id);
   };
+  element('settingsForm').querySelectorAll = () => fields;
   const settings = element('settings');
   settings.dataset.view = 'settings';
   let poll, confirmed = true;
@@ -29,6 +30,7 @@ async function consolePage(respond, preferences = {}) {
       createTreeWalker: () => ({ nextNode: () => null }), addEventListener() {},
       querySelector: () => null,
       querySelectorAll(selector) {
+        if (selector === '#settingsForm [data-key]') return fields;
         if (selector === '.nav-btn') return [settings];
         if (selector === '#adapterList input:checked') return [{ dataset: { id: 'nic1' } }];
         return [];
@@ -162,4 +164,37 @@ test('a refused start releases the pending command and shows the failure', async
   assert.match(page.element('toast').textContent, /rejected/);
   assert.equal(page.element('startBtn').disabled, false);
   assert.equal(page.element('stopBtn').disabled, true);
+});
+
+test('settings use desktop limits and only supported keys, then read back the committed state', async () => {
+  let saved, threads = 1024;
+  const field = { type: 'number', dataset: { key: 'threadCount' } };
+  const page = await consolePage((url, method, opts) => {
+    if (url !== '/api/settings') return null;
+    if (method === 'POST') { saved = JSON.parse(opts.body); threads = 32; return { ok: true }; }
+    return { threadCount: threads, includeVirtualAdapters: true };
+  }, {}, [field]);
+  page.element('settings').click();
+  await tick();
+  const form = page.element('settingsForm').innerHTML;
+  assert.match(form, /data-key="threadCount" min="2" max="1024"/);
+  assert.match(form, /data-key="testTimeoutSec" min="10" max="600"/);
+  assert.match(form, /data-key="threadRampUpMs" min="0" max="2000"/);
+  assert.match(form, /data-key="includeVirtualAdapters"/);
+  assert.doesNotMatch(form, /compensationExtraThreads/);
+  assert.equal(field.value, 1024);
+  field.value = '64';
+  await page.element('settingsSaveBtn').click();
+  await tick();
+  assert.deepEqual(saved, { threadCount: 64 });
+  assert.equal(field.value, 32);
+});
+
+test('blank or invalid numeric edits never submit an accidental zero', async () => {
+  const field = { type: 'number', dataset: { key: 'threadCount' }, value: '', reportValidity: () => false };
+  const page = await consolePage(() => null, {}, [field]);
+  page.element('settings').click();
+  await tick();
+  await page.element('settingsSaveBtn').click();
+  assert.ok(!page.calls.includes('POST /api/settings'));
 });

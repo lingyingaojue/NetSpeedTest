@@ -133,22 +133,22 @@
     "运行中": "Running",
     "已停止": "Stopped",
     "无法获取": "Unavailable",
-    "并发线程数（1–512）": "Thread count (1–512)",
-    "整体超时（秒，5–600）": "Timeout (sec, 5–600)",
+    "并发线程数（2–1024）": "Thread count (2–1024)",
+    "整体超时（秒，10–600）": "Timeout (sec, 10–600)",
     "平均计量延迟（秒，1–30）": "Average delay (sec, 1–30)",
     "速率平滑窗口（秒，0.5–10）": "Rate window (sec, 0.5–10)",
     "网卡轮询间隔（ms，200–5000）": "NIC poll interval (ms, 200–5000)",
-    "线程启动间隔（ms，0–5000）": "Thread ramp-up (ms, 0–5000)",
+    "线程启动间隔（ms，0–2000）": "Thread ramp-up (ms, 0–2000)",
     "延迟采样间隔（ms，500–10000）": "Latency interval (ms, 500–10000)",
     "抖动探测主机": "Jitter target host",
     "丢包率探测主机": "Packet loss target host",
     "抖动采样间隔（ms，500–5000）": "Jitter interval (ms, 500–5000)",
     "丢包率采样间隔（ms，500–5000）": "Packet loss interval (ms, 500–5000)",
     "掉速补偿阈值（0.3–0.8）": "Compensation threshold (0.3–0.8)",
-    "补偿额外线程（0–64）": "Extra threads (0–64)",
+    "包含虚拟网卡": "Include virtual adapters",
     "补偿确认时间（秒，1–10）": "Confirm time (sec, 1–10)",
     "启用掉速紧急补偿": "Enable drop compensation",
-    "CPU 自适应线程上限": "CPU adaptive thread limit",
+    "自适应线程": "Adaptive threads",
     "启用 Web 服务器（关闭后本页面将断开）": "Enable Web server (page disconnects if off)",
     "主题": "Theme",
     "暗色": "Dark",
@@ -175,7 +175,7 @@
     }
   }
 
-  function applyLanguage(lang, initial) {
+  function applyLanguage(lang, initial, skipRefresh) {
     webLang = lang;
     if (!initial) localStorage.setItem("nst-web-lang", lang);
     captureTextNodes();
@@ -194,7 +194,7 @@
     var select = $("langSwitch");
     if (select) select.value = lang;
     setConnected(window._connected !== false);
-    if (!initial) refreshStaticDynamicText();
+    if (!initial && !skipRefresh) refreshStaticDynamicText();
   }
 
   function refreshStaticDynamicText() {
@@ -837,41 +837,49 @@
 
   function numberField(key, label, min, max, step) {
     return '<label class="field"><span>' + label + "</span>" +
-      '<input type="number" data-key="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" /></label>';
+      '<input type="number" required data-key="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" /></label>';
   }
 
   function boolField(key, label) {
     return '<label class="field check-field"><input type="checkbox" data-key="' + key + '" /><span>' + label + "</span></label>";
   }
 
-  async function loadSettings() {
+  var settingsRequest = 0;
+  async function loadSettings(syncAppearance) {
+    var request = ++settingsRequest;
+    $("settingsSaveBtn").disabled = true;
     var form = $("settingsForm");
     form.innerHTML = '<div class="empty">' + esc(t("加载中…")) + "</div>";
     try {
       var s = await api("/api/settings");
+      if (request !== settingsRequest) return;
+      if (syncAppearance) {
+        if (s.theme) applyTheme(s.theme === "Light" ? "light" : "dark");
+        if (s.language) applyLanguage(s.language === "EnUS" ? "en" : "zh", false, true);
+      }
       var engineFields =
-        numberField("threadCount", t("并发线程数（1–512）"), 1, 512, 1) +
-        numberField("testTimeoutSec", t("整体超时（秒，5–600）"), 5, 600, 1) +
+        numberField("threadCount", t("并发线程数（2–1024）"), 2, 1024, 1) +
+        numberField("testTimeoutSec", t("整体超时（秒，10–600）"), 10, 600, 1) +
         numberField("averageDelaySec", t("平均计量延迟（秒，1–30）"), 1, 30, 1) +
-        numberField("rateWindowSec", t("速率平滑窗口（秒，0.5–10）"), 0.5, 10, 0.1) +
-        numberField("threadRampUpMs", t("线程启动间隔（ms，0–5000）"), 0, 5000, 10);
+        numberField("rateWindowSec", t("速率平滑窗口（秒，0.5–10）"), 0.5, 10, "any") +
+        numberField("threadRampUpMs", t("线程启动间隔（ms，0–2000）"), 0, 2000, 1);
 
       var networkFields =
-        numberField("nicPollIntervalMs", t("网卡轮询间隔（ms，200–5000）"), 200, 5000, 10) +
-        numberField("latencyPollIntervalMs", t("延迟采样间隔（ms，500–10000）"), 500, 10000, 100) +
+        numberField("nicPollIntervalMs", t("网卡轮询间隔（ms，200–5000）"), 200, 5000, 1) +
+        numberField("latencyPollIntervalMs", t("延迟采样间隔（ms，500–10000）"), 500, 10000, 1) +
         '<label class="field"><span>' + esc(t("丢包率探测主机")) + '</span><input type="text" data-key="packetLossTargetHost" /></label>' +
-        numberField("packetLossPollIntervalMs", t("丢包率采样间隔（ms，500–5000）"), 500, 5000, 100) +
+        numberField("packetLossPollIntervalMs", t("丢包率采样间隔（ms，500–5000）"), 500, 5000, 1) +
         '<label class="field"><span>' + esc(t("抖动探测主机")) + '</span><input type="text" data-key="jitterTargetHost" /></label>' +
-        numberField("jitterPollIntervalMs", t("抖动采样间隔（ms，500–5000）"), 500, 5000, 100);
+        numberField("jitterPollIntervalMs", t("抖动采样间隔（ms，500–5000）"), 500, 5000, 1);
 
       var compensationFields =
-        numberField("compensationThreshold", t("掉速补偿阈值（0.3–0.8）"), 0.3, 0.8, 0.05) +
-        numberField("compensationExtraThreads", t("补偿额外线程（0–64）"), 0, 64, 1) +
+        numberField("compensationThreshold", t("掉速补偿阈值（0.3–0.8）"), 0.3, 0.8, "any") +
         numberField("compensationConfirmSec", t("补偿确认时间（秒，1–10）"), 1, 10, 1) +
         boolField("compensationEnabled", t("启用掉速紧急补偿")) +
-        boolField("adaptiveThreadsEnabled", t("CPU 自适应线程上限"));
+        boolField("adaptiveThreadsEnabled", t("自适应线程"));
 
       var preferenceFields =
+        boolField("includeVirtualAdapters", t("包含虚拟网卡")) +
         boolField("webServerEnabled", t("启用 Web 服务器（关闭后本页面将断开）")) +
         '<label class="field"><span>' + esc(t("主题")) + '</span><select data-key="theme">' +
         '<option value="Dark">' + esc(t("暗色")) + '</option><option value="Light">' + esc(t("亮色")) + '</option></select></label>' +
@@ -894,25 +902,35 @@
 
       if (s.theme) form.querySelector('select[data-key="theme"]').value = s.theme;
       if (s.language) form.querySelector('select[data-key="language"]').value = s.language;
+      $("settingsSaveBtn").disabled = false;
     } catch (err) {
+      if (request !== settingsRequest) return;
       form.innerHTML = '<div class="empty">' + esc(err.message) + "</div>";
     }
   }
 
   $("settingsSaveBtn").addEventListener("click", async function () {
+    if ($("settingsSaveBtn").disabled) return;
     var payload = {};
-    document.querySelectorAll("#settingsForm [data-key]").forEach(function (input) {
+    for (var input of document.querySelectorAll("#settingsForm [data-key]")) {
+      if (input.reportValidity && !input.reportValidity()) return;
       var key = input.dataset.key;
       if (input.type === "checkbox") payload[key] = input.checked;
       else if (input.type === "number") payload[key] = Number(input.value);
       else payload[key] = input.value;
-    });
+    }
 
+    $("settingsSaveBtn").disabled = true;
     try {
       await api("/api/settings", { method: "POST", body: JSON.stringify(payload) });
+      if (payload.webServerEnabled !== false) {
+        await loadSettings(true);
+        loadAdapters();
+        refreshStatus();
+      }
       toast(t("设置已保存"), "ok");
-      refreshStatus();
     } catch (err) {
+      $("settingsSaveBtn").disabled = false;
       toast(t("保存失败：") + err.message, "err");
     }
   });
