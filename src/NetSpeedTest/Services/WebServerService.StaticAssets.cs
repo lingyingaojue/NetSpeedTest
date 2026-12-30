@@ -31,24 +31,19 @@ public partial class WebServerService
     internal const string VersionPlaceholder = "%%NST_VERSION%%";
 
     /// <summary>
-    /// 请求级超时，防止慢连接长期占用 RequestGate。
+    /// 首页和写入请求共用本次运行的会话令牌。
     /// </summary>
 
     internal static string SessionToken => WebSecurity.SessionToken;
 
-    /// <summary>
-    /// 请求级取消：超时后中止本次响应，避免不再需要的连接继续占用资源。
-    /// </summary>
-
-    private async Task ServeStaticAsync(HttpListenerContext ctx, string path, CancellationToken ct)
+    private static WebReply ServeStatic(string path)
     {
         // 「/」映射到首页；其余为相对路径，解析顺序：用户覆盖目录 → 内嵌资源（无 exe 同级 wwwroot）。
         var relative = path == "/" ? "index.html" : path.TrimStart('/');
         if (!StaticAssetResolver.TryResolve(AppPaths.Default.WebOverrideDirectory, relative, out var bytes, out _)
             || bytes == null)
         {
-            await WriteJsonAsync(ctx, 404, new { error = "Not Found" }, ct);
-            return;
+            return JsonReply(404, new { error = "Not Found" });
         }
 
         var ext = Path.GetExtension(relative).ToLowerInvariant();
@@ -67,11 +62,7 @@ public partial class WebServerService
             ".svg" => "image/svg+xml",
             _ => "application/octet-stream"
         };
-        ctx.Response.StatusCode = 200;
-        ctx.Response.ContentType = contentType;
-        ctx.Response.ContentLength64 = bytes.Length;
-        await ctx.Response.OutputStream.WriteAsync(bytes, ct);
-        ctx.Response.OutputStream.Close();
+        return new WebReply(200, contentType, bytes);
     }
 
     /// <summary>

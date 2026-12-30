@@ -105,7 +105,7 @@
 
 ## 🌐 Web Console & REST API
 
-A built-in HTTP server (enabled by default, implemented with `HttpListener`, no extra runtime component to install) — a phone or another PC on the same subnet can watch and drive the speed test from a browser.
+Enable the built-in web server to monitor or control a test from a browser on the same subnet. If HTTP.sys cannot initialize, the app uses Kestrel with the same LAN access settings. Self-contained builds include the runtime.
 
 | Capability | Description |
 |:--|:--|
@@ -229,7 +229,7 @@ All user data lives under `%LOCALAPPDATA%\NetSpeedTest\`:
 | Real-time charts | LiveChartsCore.SkiaSharpView.WPF |
 | Data persistence | Microsoft.Data.Sqlite |
 | Configuration | Microsoft.Extensions.Configuration (embedded defaults + user override layer) |
-| Web server | `System.Net.HttpListener` + embedded `wwwroot` static assets |
+| Web server | `System.Net.HttpListener` / Kestrel + embedded `wwwroot` static assets |
 | Test framework | xUnit (`NetSpeedTest.Tests`) |
 | AI collaboration | **DeepSeek** (AI-assisted programming) |
 

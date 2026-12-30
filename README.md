@@ -105,7 +105,7 @@
 
 ## 🌐 Web 控制台与 REST API
 
-内置 HTTP 服务器（默认开启，`HttpListener` 实现，无需额外安装运行时组件），手机或同网段电脑用浏览器即可远程查看与控制测速。
+开启内置 Web 服务后，手机或同网段电脑可以通过浏览器查看和控制测速。系统无法初始化 HTTP.sys 时，程序会自动改用 Kestrel，仍遵循原有的局域网访问设置。自包含版无需另装运行时。
 
 | 能力 | 说明 |
 |:--|:--|
@@ -229,7 +229,7 @@
 | 实时图表 | LiveChartsCore.SkiaSharpView.WPF |
 | 数据持久化 | Microsoft.Data.Sqlite |
 | 配置系统 | Microsoft.Extensions.Configuration（内嵌默认值 + 用户覆盖层） |
-| Web 服务器 | `System.Net.HttpListener` + 内嵌 `wwwroot` 静态资源 |
+| Web 服务器 | `System.Net.HttpListener` / Kestrel + 内嵌 `wwwroot` 静态资源 |
 | 测试框架 | xUnit（`NetSpeedTest.Tests`） |
 | AI 协作 | **DeepSeek**（AI 辅助编程） |
 

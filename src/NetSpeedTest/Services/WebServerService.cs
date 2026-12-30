@@ -44,16 +44,7 @@ public partial class WebServerService : IWebServerControl
 
     private static readonly SemaphoreSlim RequestGate = new(64, 64);
 
-    /// <summary>
-    /// index.html 中用于注入会话令牌的占位符，避免把令牌硬编码进静态资源。
-    /// </summary>
-
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
-
-    /// <summary>
-    /// 每次启动生成的随机会话令牌（实现见 <see cref="WebSecurity"/>）。
-    /// 保留在这里是因为 HTML 注入与既有测试都从这里取，值必须与鉴权用的是同一个。
-    /// </summary>
 
     private static void AbortOnCancellation(HttpListenerContext ctx, CancellationToken ct)
     {
@@ -264,11 +255,11 @@ public partial class WebServerService : IWebServerControl
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "端口启动失败" : error);
         }
     }
-        public void Start()
+    public void Start()
     {
         lock (_gate)
         {
-            if (_listeners.Count > 0) return;
+            if (_enabled) return;
 
             try
             {
@@ -347,9 +338,10 @@ public partial class WebServerService : IWebServerControl
                     entered = true;
                     await HandleContextAsync(ctx, requestCts.Token);
                 }
-                catch (OperationCanceledException) { }
+                catch (OperationCanceledException) { ctx.Response.Abort(); }
                 catch (Exception ex)
                 {
+                    ctx.Response.Abort();
                     Logger.Log($"Unhandled web request error: {ex}");
                 }
                 finally
@@ -362,102 +354,78 @@ public partial class WebServerService : IWebServerControl
 
     private async Task HandleContextAsync(HttpListenerContext ctx, CancellationToken requestCt)
     {
-        try
+        AbortOnCancellation(ctx, requestCt);
+        var request = ctx.Request;
+        var query = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in request.QueryString.AllKeys)
         {
-            ApplySecurityHeaders(ctx);
-            AbortOnCancellation(ctx, requestCt);
-
-            var path = ctx.Request.Url?.AbsolutePath ?? "/";
-            var method = ctx.Request.HttpMethod;
-            var isLoopback = WebSecurity.IsLoopbackRequest(ctx.Request.RemoteEndPoint);
-            var isRemoteAllowed = IsRemoteAllowed(ctx.Request.RemoteEndPoint);
-
-            // F-01：路由前统一鉴权（恢复 E2b 之前的语义）：网段不允许，或「非回环 + 写方法 + 令牌无效」
-            // 一律 403——非 API 的写请求也不能落到 404，否则「写操作被拒」的语义会被改写。
-            if (WebSecurity.ShouldRejectWrite(method, isLoopback, isRemoteAllowed,
-                    ctx.Request.Headers[WebSecurity.TokenHeaderName]))
-            {
-                Logger.Log($"Web request rejected: remote={ctx.Request.RemoteEndPoint} method={method} " +
-                           $"loopback={isLoopback} allowed={isRemoteAllowed}");
-                await WriteJsonAsync(ctx, 403, WebSecurity.ErrorPayload(403), requestCt);
-                return;
-            }
-
-            if (method == "GET" && (path == "/" || path == "/index.html" || path.StartsWith("/assets/")))
-            {
-                await ServeStaticAsync(ctx, path, requestCt);
-                return;
-            }
-
-            if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
-            {
-                // P1-2：路由与业务逻辑在 WebApiDispatcher；这里只把 HttpListener 上下文翻译成请求/响应。
-                // 分派层用同一个 ShouldRejectWrite 再判一次，API 行为不变。
-                var query = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var key in ctx.Request.QueryString.AllKeys)
-                {
-                    if (key == null) continue;
-                    query[key] = ctx.Request.QueryString[key] ?? "";
-                }
-
-                var body = method == "GET" ? "" : await ReadBodyAsync(ctx.Request, requestCt);
-                var request = new WebApiRequest(
-                    method,
-                    path,
-                    query,
-                    body,
-                    isLoopback,
-                    isRemoteAllowed,
-                    ctx.Request.Headers[WebSecurity.TokenHeaderName]);
-
-                var response = await _dispatcher.DispatchAsync(request, requestCt);
-                if (response.Payload is WebStatusSnapshot { Preparing: true })
-                    ctx.Response.Headers["X-NST-Preparing"] = "1";
-                await WriteJsonAsync(ctx, response.Status, response.Payload, requestCt);
-
-                // F-11：关闭服务器必须在响应写出之后执行，否则客户端拿到的是连接重置。
-                if (response.Effect == WebApiEffect.DisableServer) DeferStop();
-                return;
-            }
-
-            await WriteJsonAsync(ctx, 404, new { error = "Not Found" }, requestCt);
+            if (key != null) query[key] = request.QueryString[key] ?? "";
         }
-        catch (JsonException ex)
-        {
-            // 格式错误的请求体属于客户端问题，固定回 400 而不是 500。
-            Logger.Log($"Malformed request body rejected: {ex.Message}");
-            await SafeWriteErrorAsync(ctx, 400, CancellationToken.None);
-        }
-        catch (InvalidDataException ex)
-        {
-            Logger.Log($"Invalid request body rejected: {ex.Message}");
-            await SafeWriteErrorAsync(ctx, 400, CancellationToken.None);
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"Web request failed: {ex.Message}");
-            await SafeWriteErrorAsync(ctx, 500, CancellationToken.None);
-        }
+        var reply = await ProcessRequestAsync(request.HttpMethod, request.Url?.AbsolutePath ?? "/",
+            request.RemoteEndPoint, request.Headers[WebSecurity.TokenHeaderName], query,
+            request.InputStream, request.ContentLength64, requestCt);
+        var response = ctx.Response;
+        ApplyHeaders(reply, (key, value) => response.Headers[key] = value);
+        response.StatusCode = reply.Status;
+        response.ContentType = reply.ContentType;
+        response.ContentLength64 = reply.Bytes.Length;
+        await response.OutputStream.WriteAsync(reply.Bytes, requestCt);
+        response.Close();
+        if (reply.Effect == WebApiEffect.DisableServer) DeferStop();
     }
 
-    /// <summary>
-    /// FN-06：对所有响应统一追加安全响应头。
-    /// </summary>
+    private readonly record struct WebReply(int Status, string ContentType, byte[] Bytes,
+        bool Preparing = false, WebApiEffect Effect = WebApiEffect.None);
 
-    private static void ApplySecurityHeaders(HttpListenerContext ctx)
+    private static WebReply JsonReply(int status, object? payload, WebApiEffect effect = WebApiEffect.None) =>
+        new(status, "application/json; charset=utf-8", JsonSerializer.SerializeToUtf8Bytes(payload, JsonOptions),
+            payload is WebStatusSnapshot { Preparing: true }, effect);
+
+    private static void ApplyHeaders(WebReply reply, Action<string, string> set)
+    {
+        set("X-Content-Type-Options", "nosniff");
+        set("X-Frame-Options", "DENY");
+        set("Referrer-Policy", "no-referrer");
+        if (reply.Preparing) set("X-NST-Preparing", "1");
+    }
+
+    // 两种监听方式共用同一入口，网段限制、写入校验、请求上限和响应格式保持一致。
+    private async Task<WebReply> ProcessRequestAsync(string method, string path, IPEndPoint? remote,
+        string? token, IReadOnlyDictionary<string, string> query, Stream input, long? length, CancellationToken ct)
     {
         try
         {
-            ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
-            ctx.Response.Headers["X-Frame-Options"] = "DENY";
-            ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+            var loopback = WebSecurity.IsLoopbackRequest(remote);
+            var allowed = IsRemoteAllowed(remote);
+            if (WebSecurity.ShouldRejectWrite(method, loopback, allowed, token))
+            {
+                Logger.Log($"Web request rejected: remote={remote} method={method} loopback={loopback} allowed={allowed}");
+                return JsonReply(403, WebSecurity.ErrorPayload(403));
+            }
+
+            if (method == "GET" && (path == "/" || path == "/index.html" || path.StartsWith("/assets/", StringComparison.Ordinal)))
+                return ServeStatic(path);
+
+            if (!path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
+                return JsonReply(404, new { error = "Not Found" });
+
+            var body = method == "GET" ? "" : await ReadBodyAsync(input, length, ct);
+            var request = new WebApiRequest(method, path, query, body, loopback, allowed, token);
+            var response = await _dispatcher.DispatchAsync(request, ct);
+            return JsonReply(response.Status, response.Payload, response.Effect);
         }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException)
+        {
+            Logger.Log($"Invalid request body rejected: {ex.Message}");
+            return JsonReply(400, WebSecurity.ErrorPayload(400));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            Logger.Log($"Security header apply failed: {ex.Message}");
+            Logger.Log($"Web request failed: {ex.Message}");
+            return JsonReply(500, WebSecurity.ErrorPayload(500));
         }
     }
-
 
     /// <summary>
     /// F-11：先让响应完成写出，再在后台停止服务器。
@@ -481,35 +449,12 @@ public partial class WebServerService : IWebServerControl
         });
     }
 
-    /// <summary>
-    /// FN-09：错误响应自身也要容错，避免在已中止的连接上再次抛出。
-    /// </summary>
-
-    private static async Task SafeWriteErrorAsync(HttpListenerContext ctx, int statusCode, CancellationToken ct)
+    private static async Task<string> ReadBodyAsync(Stream input, long? length, CancellationToken ct)
     {
-        try
-        {
-            await WriteJsonAsync(ctx, statusCode, WebSecurity.ErrorPayload(statusCode), ct);
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"Failed to write error response {statusCode}: {ex.Message}");
-            try { ctx.Response.Abort(); } catch { }
-        }
-    }
-
-    /// <summary>
-    /// F-10：设置应用逻辑（已迁到 WebApiDispatcher）。
-    /// 返回请求中显式指定的 webServerEnabled 值（未指定为 null），
-    /// 由调用方在响应之后决定启停时机（F-11）。
-    /// </summary>
-
-    private static async Task<string> ReadBodyAsync(HttpListenerRequest request, CancellationToken ct)
-    {
-        if (request.ContentLength64 > MaxRequestBodyChars)
+        if (length > MaxRequestBodyChars)
             throw new InvalidDataException("Request body too large");
 
-        using var reader = new StreamReader(request.InputStream, Encoding.UTF8);
+        using var reader = new StreamReader(input, Encoding.UTF8, leaveOpen: true);
         var buffer = new char[4096];
         var sb = new StringBuilder();
         var total = 0;
@@ -524,15 +469,5 @@ public partial class WebServerService : IWebServerControl
             sb.Append(buffer, 0, read);
         }
         return sb.ToString();
-    }
-
-    private static async Task WriteJsonAsync(HttpListenerContext ctx, int statusCode, object? payload, CancellationToken ct)
-    {
-        var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload, JsonOptions));
-        ctx.Response.StatusCode = statusCode;
-        ctx.Response.ContentType = "application/json; charset=utf-8";
-        ctx.Response.ContentLength64 = bytes.Length;
-        await ctx.Response.OutputStream.WriteAsync(bytes, ct);
-        ctx.Response.OutputStream.Close();
     }
 }

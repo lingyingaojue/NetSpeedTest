@@ -46,6 +46,14 @@ public partial class WebServerService
             _bindings = BuildAdapterBindings(port);
             _bindingsBuiltAtUtc = DateTime.UtcNow;
 
+            // 在部分 Windows 环境中 HTTP.sys 无法初始化，端口避让无法解决该错误。
+            if (!HttpListener.IsSupported || UseKestrel)
+            {
+                StartKestrel(port);
+                _enabled = true;
+                return true;
+            }
+
             var loopback = StartListener($"http://127.0.0.1:{port}/", $"http://localhost:{port}/");
             if (loopback == null)
             {
@@ -78,7 +86,7 @@ public partial class WebServerService
             return false;
         }
     }
-public void Stop()
+    public void Stop()
     {
         lock (_gate)
         {
@@ -100,7 +108,9 @@ public void Stop()
             try { l.Close(); } catch { }
         }
         _listeners.Clear();
+        _cts?.Dispose();
         _cts = null;
+        StopKestrel();
     }
 
     private void StartLanListeners(int port)
@@ -122,19 +132,7 @@ public void Stop()
             Logger.Log($"URL ACL setup failed: {ex.Message}");
         }
 
-        try
-        {
-            // BUG-FW-006：就绪状态必须反映真实探测结果，不再无条件置 true。
-            _firewallReady = EnsureFirewallRule(port);
-            if (!_firewallReady && string.IsNullOrWhiteSpace(_lanError))
-                _lanError = LocalizationService.Get("WebServer_LanNeedAdmin");
-        }
-        catch (Exception ex)
-        {
-            _firewallReady = false;
-            if (string.IsNullOrWhiteSpace(_lanError)) _lanError = ex.Message;
-            Logger.Log($"Firewall rule setup failed: {ex.Message}");
-        }
+        ConfigureFirewall(port);
 
         // 优先通配符监听：网卡/网段变化后无需重设 ACL
         var wildcard = StartListener($"http://+:{port}/");
@@ -161,6 +159,23 @@ public void Stop()
         _aclReady = _lanReady;
         if (!_lanReady && string.IsNullOrWhiteSpace(_lanError))
             _lanError = LocalizationService.Get("WebServer_LanNeedAdmin");
+    }
+
+    private void ConfigureFirewall(int port)
+    {
+        try
+        {
+            // BUG-FW-006：就绪状态必须反映真实探测结果，不再无条件置 true。
+            _firewallReady = EnsureFirewallRule(port);
+            if (!_firewallReady && string.IsNullOrWhiteSpace(_lanError))
+                _lanError = LocalizationService.Get("WebServer_LanNeedAdmin");
+        }
+        catch (Exception ex)
+        {
+            _firewallReady = false;
+            if (string.IsNullOrWhiteSpace(_lanError)) _lanError = ex.Message;
+            Logger.Log($"Firewall rule setup failed: {ex.Message}");
+        }
     }
 
     private HttpListener? StartListener(params string[] prefixes)
