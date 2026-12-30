@@ -63,11 +63,11 @@
 
 ### Full-Chain Latency Probing
 
-- **Five-tier fallback**: UDP → ICMP → TCP 443 → HTTPS HEAD → HTTP HEAD
-- **Internet latency, jitter and LAN latency share one probe chain**
-- **Jitter is smoothed with a sliding-window standard deviation**
-- **Packet loss is probed in 5-packet batches** with an automatic UDP recheck
-- **Every adapter shows its own latency, jitter and packet loss**
+- **Each adapter** initially tries ICMP, UDP and TCP 443/80 in parallel
+- **Latency is sampled periodically**; 3 consecutive failures clear the live value and trigger reselection
+- **Jitter** is the mean absolute difference between consecutive valid round trips on the same adapter
+- **Loss probes** are staggered in batches of 5, using ICMP first and UDP if ICMP is unavailable
+- **Loss uses actual packet counts**; a target that never replies shows -- instead of 100%
 
 ### NIC-Level Precision Metering
 
@@ -315,6 +315,14 @@ Website and live tour: <https://lingyingaojue.github.io/NetSpeedTest/>
 See [CHANGELOG.md](CHANGELOG.md) for the latest release. Current version: **v1.4.6** rebuilds the speed-test engine and web service architecture, expands the automated suite to 446 tests, and adds the single-file publish script plus an extraction-free folder build.
 
 ## ❓ FAQ
+
+### Why does latency or packet loss show -- even when the speed test works?
+
+Speed tests and probes may use different targets and protocols. Each adapter uses its own source IPv4 address and gateway. Without an IPv4 gateway, that adapter shows `--` for LAN latency. A valid reply updates live latency immediately. Final results use valid samples after warm-up if available, or valid samples from the whole test otherwise. Across adapters, LAN and Internet latency are each averaged equally over adapters with data. Overall jitter is the highest per-adapter value.
+
+Only a probe method that has received a reply counts toward packet loss. `Recv 4/5` means 4 replies to 5 probes, or `20.0%` loss. If every probe gets a reply, loss is `0.0%`. Once a method has worked, even a batch of timeouts counts toward the running total. Combined loss uses the sums of packets sent and received, not an average of percentages. Local send failures and probes still pending at cancellation do not count.
+
+If neither ICMP nor UDP ever gets a reply, loss shows `--`. Try another packet loss target in Settings. The target may rate-limit or filter probes, so the result describes probes to that target, not packet loss across the entire link.
 
 ### Why do the results differ from browser speed tests?
 

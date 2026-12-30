@@ -430,6 +430,50 @@ public class ReadmeBilingualTests
     // ========== 两文镜像 ==========
 
     [Fact]
+    public void Latency_card_matches_both_readmes_and_the_design_guide()
+    {
+        var site = ReadmeAssertions.ReadSourceFile("index.html");
+        var design = ReadmeAssertions.ReadSourceFile(Path.Combine("design", "DESIGN.md"));
+        var chinese = ReadmeAssertions.Readme().Replace("**", "");
+        var english = EnglishReadme().Replace("**", "");
+        var bullets = Regex.Matches(site, @"<li data-i18n=""(feature\.latency\.b\d+)"">([^<]+)</li>");
+        Assert.Equal(5, bullets.Count);
+        using var json = JsonDocument.Parse(Regex.Match(site, @"(?s)id=""i18n-data"">(.*?)</script>").Groups[1].Value);
+        var translations = json.RootElement.GetProperty("en");
+        foreach (Match bullet in bullets)
+        {
+            var zh = bullet.Groups[2].Value;
+            var en = translations.GetProperty(bullet.Groups[1].Value).GetString()!;
+            Assert.Contains("- " + zh, chinese, StringComparison.Ordinal);
+            Assert.Contains("- " + en, english, StringComparison.Ordinal);
+            Assert.Contains(zh, design, StringComparison.Ordinal);
+            Assert.Contains(en, design, StringComparison.Ordinal);
+        }
+
+        // 元数据和首屏文案也不能继续宣传已移除的探测方式。
+        Assert.DoesNotMatch(@"(?i)五层延迟|五层回退|UDP 优先|UDP-first|five-tier|HTTPS HEAD|滑动窗口标准差|standard deviation", site);
+    }
+
+    [Theory]
+    [InlineData("README.md", "收 4/5")]
+    [InlineData("README.en.md", "Recv 4/5")]
+    [InlineData("安装与使用说明.md", "收 4/5")]
+    public void Packet_loss_guides_distinguish_unavailable_zero_and_partial_loss(string file, string received)
+    {
+        var guide = ReadmeAssertions.ReadSourceFile(file);
+        foreach (var term in new[] { "ICMP", "UDP", "`--`", "`0.0%`", $"`{received}`", "`20.0%`" })
+            Assert.Contains(term, guide, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Published_guide_explains_submillisecond_rtt_and_measured_versus_unknown_loss()
+    {
+        var guide = ReadmeAssertions.ReadSourceFile(Path.Combine("tools", "publish", "startup-guide.txt"));
+        foreach (var term in new[] { "<1 ms", "收 4/5", "20.0%", "0.0%", "--，不代表 100% 丢包" })
+            Assert.Contains(term, guide, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Both_readmes_are_mirrored_across_the_two_languages()
     {
         var chinese = ReadmeAssertions.Readme();

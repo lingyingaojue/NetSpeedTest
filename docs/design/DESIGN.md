@@ -135,11 +135,11 @@
    - 单卡失败不影响其余网卡出结果
    - 虚拟网卡默认过滤，可在设置中放行
 3. **全链路延迟探测**
-   - 五层回退：UDP → ICMP → TCP 443 → HTTPS HEAD → HTTP HEAD
-   - 外网延迟、抖动、内网延迟共用同一探测链路
-   - 抖动按滑动窗口标准差实时平滑
-   - 丢包率 5 包 / 批轮询，首轮全失败自动 UDP 复核
-   - 每张网卡独立呈现延迟、抖动与丢包率
+   - 每张网卡独立探测，首次并行尝试 ICMP、UDP 和 TCP 443/80
+   - 延迟按周期采样，连续 3 次失败后清空实时值并重选探测方式
+   - 抖动：同一网卡相邻有效往返时间的平均绝对差
+   - 丢包探测每批错开发送 5 包，优先 ICMP，不可测时改用 UDP
+   - 丢包率按实际收发数计算，目标从未响应时显示 -- 而非 100%
 4. **NIC 级精准计量**
    - 基于 IPv4Statistics 差分计算，排除 HTTP 协议开销
    - Kbps / Mbps / Gbps 自动切换
@@ -171,11 +171,11 @@
    · Download/upload charts switch between combined and per-NIC curves
    · One failing adapter never blocks the others
    · Virtual adapters are filtered by default and can be allowed in Settings
-3. Five-tier fallback: UDP → ICMP → TCP 443 → HTTPS HEAD → HTTP HEAD
-   · Internet latency, jitter and LAN latency share one probe chain
-   · Jitter is smoothed with a sliding-window standard deviation
-   · Packet loss is probed in 5-packet batches with an automatic UDP recheck
-   · Every adapter shows its own latency, jitter and packet loss
+3. Each adapter initially tries ICMP, UDP and TCP 443/80 in parallel
+   · Latency is sampled periodically; 3 consecutive failures clear the live value and trigger reselection
+   · Jitter is the mean absolute difference between consecutive valid round trips on the same adapter
+   · Loss probes are staggered in batches of 5, using ICMP first and UDP if ICMP is unavailable
+   · Loss uses actual packet counts; a target that never replies shows -- instead of 100%
 4. Differentially derived from IPv4Statistics, free of HTTP overhead
    · Kbps / Mbps / Gbps switch automatically
    · Dual LiveCharts2 line charts, 200 ms sampling, 500-point window

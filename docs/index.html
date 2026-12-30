@@ -4,19 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NetSpeedTest — Windows 专业级网络测速工具</title>
-  <meta name="description" content="NetSpeedTest 是一款开源免费的 Windows 桌面网络测速工具：128 线程智能测速引擎、多网卡并行测速、UDP 优先五层延迟探测、18 合 1 网络工具箱与 Web 远程控制台。" />
+  <meta name="description" content="NetSpeedTest 是一款开源免费的 Windows 桌面网络测速工具：128 线程智能测速引擎、多网卡并行测速、延迟与丢包监测、18 合 1 网络工具箱与 Web 远程控制台。" />
   <meta name="theme-color" content="#1c1c1e" />
   <link rel="canonical" href="https://lingyingaojue.github.io/NetSpeedTest/" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://lingyingaojue.github.io/NetSpeedTest/" />
   <meta property="og:title" content="NetSpeedTest — Windows 专业级网络测速工具" />
-  <meta property="og:description" content="128 线程智能测速引擎、多网卡并行测速、UDP 五层延迟探测、18 合 1 工具箱，开源免费。" />
+  <meta property="og:description" content="128 线程智能测速引擎、多网卡并行测速、延迟与丢包监测、18 合 1 工具箱，开源免费。" />
   <meta property="og:image" content="https://lingyingaojue.github.io/NetSpeedTest/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="NetSpeedTest — Windows 专业级网络测速工具" />
-  <meta name="twitter:description" content="128 线程智能测速引擎、多网卡并行测速、UDP 五层延迟探测、18 合 1 工具箱，开源免费。" />
+  <meta name="twitter:description" content="128 线程智能测速引擎、多网卡并行测速、延迟与丢包监测、18 合 1 工具箱，开源免费。" />
   <meta name="twitter:image" content="https://lingyingaojue.github.io/NetSpeedTest/assets/og-cover.png" />
   <link rel="icon" href="assets/site-icon.svg" type="image/svg+xml" />
   <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png" />
@@ -144,7 +144,7 @@
               <span data-i18n="hero.badge">v1.4.6 已发布 · 架构重构与 446 项测试</span>
             </span>
             <h1 data-i18n-html="hero.title">把网络测速<br />做到<span class="grad">专业级</span></h1>
-            <p class="hero-subtitle" data-i18n="hero.sub">CDN 智能调度 · 自适应线程引擎 · 多网卡并行测速 · UDP 五层延迟探测 · 18 合 1 工具箱，一款工具全部搞定。</p>
+            <p class="hero-subtitle" data-i18n="hero.sub">CDN 智能调度 · 自适应线程引擎 · 多网卡并行测速 · 延迟与丢包监测 · 18 合 1 工具箱，一款工具全部搞定。</p>
             <div class="hero-actions">
               <a class="btn btn-primary btn-lg" href="https://github.com/lingyingaojue/NetSpeedTest/releases/latest">
                 <svg aria-hidden="true"><use href="#i-download"></use></svg>
@@ -256,11 +256,11 @@
             <span class="feature-icon"><svg aria-hidden="true"><use href="#i-wave"></use></svg></span>
             <h3 data-i18n="feature.latency.title">全链路延迟探测</h3>
             <ul>
-              <li data-i18n="feature.latency.b1">五层回退：UDP → ICMP → TCP 443 → HTTPS HEAD → HTTP HEAD</li>
-              <li data-i18n="feature.latency.b2">外网延迟、抖动、内网延迟共用同一探测链路</li>
-              <li data-i18n="feature.latency.b3">抖动按滑动窗口标准差实时平滑</li>
-              <li data-i18n="feature.latency.b4">丢包率 5 包 / 批轮询，首轮全失败自动 UDP 复核</li>
-              <li data-i18n="feature.latency.b5">每张网卡独立呈现延迟、抖动与丢包率</li>
+              <li data-i18n="feature.latency.b1">每张网卡独立探测，首次并行尝试 ICMP、UDP 和 TCP 443/80</li>
+              <li data-i18n="feature.latency.b2">延迟按周期采样，连续 3 次失败后清空实时值并重选探测方式</li>
+              <li data-i18n="feature.latency.b3">抖动：同一网卡相邻有效往返时间的平均绝对差</li>
+              <li data-i18n="feature.latency.b4">丢包探测每批错开发送 5 包，优先 ICMP，不可测时改用 UDP</li>
+              <li data-i18n="feature.latency.b5">丢包率按实际收发数计算，目标从未响应时显示 -- 而非 100%</li>
             </ul>
           </article>
 
@@ -635,7 +635,7 @@
   {
     "en": {
       "meta.title": "NetSpeedTest — Professional Windows Network Speed Test",
-      "meta.description": "An open-source, free Windows desktop network speed test tool: 128-thread engine, multi-NIC parallel testing, UDP-first latency probing, 18-in-1 toolbox and a remote web console.",
+      "meta.description": "An open-source, free Windows desktop network speed test tool: 128-thread engine, multi-NIC parallel testing, latency and packet loss monitoring, 18-in-1 toolbox and a remote web console.",
       "header.skip": "Skip to content",
       "header.menu": "Open navigation menu",
       "header.nav": "Main navigation",
@@ -652,7 +652,7 @@
       "nav.download": "Download",
       "hero.badge": "v1.4.6 released · architecture rebuild and 446 tests",
       "hero.title": "Network speed tests,<br /><span class=\"grad\">done right</span>",
-      "hero.sub": "Smart CDN routing · adaptive threading · multi-NIC parallel testing · UDP-first five-tier latency probing · 18-in-1 toolbox. One app covers it all.",
+      "hero.sub": "Smart CDN routing · adaptive threading · multi-NIC parallel testing · latency and packet loss monitoring · 18-in-1 toolbox. One app covers it all.",
       "hero.cta.download": "Download for Windows",
       "hero.cta.github": "GitHub repository",
       "hero.meta.os": "Windows 10 / 11",
@@ -691,11 +691,11 @@
       "feature.multinic.b4": "One failing adapter never blocks the others",
       "feature.multinic.b5": "Virtual adapters are filtered by default and can be allowed in Settings",
       "feature.latency.title": "Full-Chain Latency Probing",
-      "feature.latency.b1": "Five-tier fallback: UDP → ICMP → TCP 443 → HTTPS HEAD → HTTP HEAD",
-      "feature.latency.b2": "Internet latency, jitter and LAN latency share one probe chain",
-      "feature.latency.b3": "Jitter is smoothed with a sliding-window standard deviation",
-      "feature.latency.b4": "Packet loss is probed in 5-packet batches with an automatic UDP recheck",
-      "feature.latency.b5": "Every adapter shows its own latency, jitter and packet loss",
+      "feature.latency.b1": "Each adapter initially tries ICMP, UDP and TCP 443/80 in parallel",
+      "feature.latency.b2": "Latency is sampled periodically; 3 consecutive failures clear the live value and trigger reselection",
+      "feature.latency.b3": "Jitter is the mean absolute difference between consecutive valid round trips on the same adapter",
+      "feature.latency.b4": "Loss probes are staggered in batches of 5, using ICMP first and UDP if ICMP is unavailable",
+      "feature.latency.b5": "Loss uses actual packet counts; a target that never replies shows -- instead of 100%",
       "feature.metering.title": "NIC-Level Precision Metering",
       "feature.metering.b1": "Differentially derived from IPv4Statistics, free of HTTP overhead",
       "feature.metering.b2": "Kbps / Mbps / Gbps switch automatically",
