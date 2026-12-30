@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
@@ -39,24 +40,46 @@ public partial class MoreViewModel : ObservableObject
     [ObservableProperty] private string _pingResult = "";
     [ObservableProperty] private bool _isPinging;
 
+    // PingReply 只报告整数毫秒；成功回包的 0 表示不到 1 ms，而不是缺测。
+    private static string FormatPingTime(double ms, bool average = false) => ms < 1
+        ? "<1 ms" : ms.ToString(average ? "F1" : "F0", CultureInfo.InvariantCulture) + " ms";
+
+    internal static string FormatPingSummary(int sent, IReadOnlyList<long> times)
+    {
+        if (sent == 0) return "已发送=0 已接收=0 丢包率=--（无有效发送）";
+        var lost = sent - times.Count;
+        var summary = string.Create(CultureInfo.InvariantCulture,
+            $"已发送={sent} 已接收={times.Count} 丢失={lost} ({lost * 100d / sent:0.#}% 丢包)");
+        if (times.Count == 0) return summary;
+        return summary + Environment.NewLine +
+            $"最短={FormatPingTime(times.Min())} 最长={FormatPingTime(times.Max())} 平均={FormatPingTime(times.Average(), average: true)}";
+    }
+
     [RelayCommand]
     private async Task StartPing()
     {
         if (IsPinging) return; IsPinging = true; PingResult = "";
         try
         {
-            using var ping = new Ping(); var sb = new StringBuilder();
-            sb.AppendLine($"Ping {PingHost} ({PingCount} 次)");
-            sb.AppendLine(new string('-', 40));
-            var times = new List<long>(); int sent = 0, received = 0;
+            using var ping = new Ping();
+            var host = PingHost;
             var count = Math.Clamp(PingCount, 1, 100);
+            var sb = new StringBuilder();
+            sb.AppendLine($"Ping {host} ({count} 次)");
+            sb.AppendLine(new string('-', 40));
+            var times = new List<long>(count);
+            int sent = 0;
             for (int i = 0; i < count; i++)
             {
                 try
                 {
-                    var reply = await ping.SendPingAsync(PingHost, 3000); sent++;
+                    var reply = await ping.SendPingAsync(host, 3000);
+                    sent++; // 发送异常不进入分母；已发送但超时则计丢失。
                     if (reply.Status == IPStatus.Success)
-                    { received++; times.Add(reply.RoundtripTime); sb.AppendLine($"来自 {reply.Address}: 时间={reply.RoundtripTime}ms TTL={reply.Options?.Ttl}"); }
+                    {
+                        times.Add(reply.RoundtripTime);
+                        sb.AppendLine($"来自 {reply.Address}: 时间={FormatPingTime(reply.RoundtripTime)} TTL={reply.Options?.Ttl}");
+                    }
                     else { sb.AppendLine($"来自 {reply.Address}: {reply.Status}"); }
                 }
                 catch (Exception ex) { sb.AppendLine($"发送失败: {ex.Message}"); }
@@ -64,9 +87,7 @@ public partial class MoreViewModel : ObservableObject
                 if (i < count - 1) await Task.Delay(500);
             }
             sb.AppendLine(new string('-', 40));
-            if (received > 0)
-            { sb.AppendLine($"已发送={sent} 已接收={received} 丢失={sent - received} ({100 - received * 100 / sent}% 丢包)"); sb.AppendLine($"最短={times.Min()}ms 最长={times.Max()}ms 平均={times.Average():F1}ms"); }
-            else { sb.AppendLine($"已发送={sent} 已接收=0 (100% 丢包)"); }
+            sb.AppendLine(FormatPingSummary(sent, times));
             PingResult = sb.ToString();
         }
         catch (Exception ex) { PingResult = $"Ping 失败: {ex.Message}\n\n提示：部分系统需要管理员权限才能发送 ICMP 包"; }
