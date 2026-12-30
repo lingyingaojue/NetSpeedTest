@@ -548,8 +548,9 @@ public partial class MoreViewModel : ObservableObject
             var sb = new StringBuilder();
             sb.AppendLine($"Base64 编码:"); sb.AppendLine(Convert.ToBase64String(Encoding.UTF8.GetBytes(B64Input)));
             sb.AppendLine(); sb.AppendLine($"Base64 解码:");
-            try { sb.AppendLine(Encoding.UTF8.GetString(Convert.FromBase64String(B64Input))); }
-            catch { sb.AppendLine("(无法解码为 UTF-8 文本)"); }
+            try { sb.AppendLine(new UTF8Encoding(false, true).GetString(Convert.FromBase64String(B64Input))); }
+            catch (FormatException) { sb.AppendLine("(无法解码：Base64 格式无效)"); }
+            catch (DecoderFallbackException) { sb.AppendLine("(无法解码为 UTF-8 文本)"); }
             B64Result = sb.ToString();
         }
         catch (Exception ex) { B64Result = $"转换失败: {ex.Message}"; }
