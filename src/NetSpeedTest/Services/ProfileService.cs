@@ -165,18 +165,21 @@ public class ProfileService
     /// </summary>
     public void DeleteProfile(string id)
     {
-        DeleteProfileCore(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        using (var conn = new SqliteConnection(_connectionString))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            // 检查与写入在同一条语句中完成，避免桌面与 Web 同时删除最后两项。
+            cmd.CommandText = """
+                DELETE FROM SpeedTestProfiles WHERE Id = @id
+                    AND EXISTS (SELECT 1 FROM SpeedTestProfiles WHERE Id <> @id)
+                """;
+            cmd.Parameters.AddWithValue("@id", id);
+            if (cmd.ExecuteNonQuery() != 1)
+                throw new InvalidOperationException("配置不存在或已是最后一个测速配置");
+        }
         ProfilesChanged?.Invoke();
-    }
-
-    private void DeleteProfileCore(string id)
-    {
-        using var conn = new SqliteConnection(_connectionString);
-        conn.Open();
-        var cmd = conn.CreateCommand();
-        cmd.CommandText = "DELETE FROM SpeedTestProfiles WHERE Id = @id";
-        cmd.Parameters.AddWithValue("@id", id);
-        cmd.ExecuteNonQuery();
     }
 
     // ========== 导入导出 ==========
