@@ -281,10 +281,14 @@ public class DataService
     /// <summary>
     /// 分页获取测速记录
     /// </summary>
-    public List<SpeedTestResult> GetRecords(int page = 1, int pageSize = 20)
-    {
-        var results = new List<SpeedTestResult>();
+    public List<SpeedTestResult> GetRecords(int page = 1, int pageSize = 20) =>
+        ReadRecords(pageSize, (page - 1L) * pageSize).ToList();
 
+    // SQLite 的 LIMIT -1 不限行数。用同一个读取器遍历快照，跳过损坏行后仍能继续读取。
+    internal IEnumerable<SpeedTestResult> EnumerateAllRecords() => ReadRecords(-1, 0);
+
+    private IEnumerable<SpeedTestResult> ReadRecords(int limit, long offset)
+    {
         using var connection = OpenConnection();
 
         using var cmd = connection.CreateCommand();
@@ -296,19 +300,20 @@ public class DataService
             ORDER BY Timestamp DESC, Id DESC
             LIMIT @limit OFFSET @offset
             """;
-        cmd.Parameters.AddWithValue("@limit", pageSize);
-        cmd.Parameters.AddWithValue("@offset", (page - 1L) * pageSize);
+        cmd.Parameters.AddWithValue("@limit", limit);
+        cmd.Parameters.AddWithValue("@offset", offset);
 
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
+            SpeedTestResult record;
             try
             {
                 int threadCount = reader.IsDBNull(12) ? 1 : reader.GetInt32(12);
                 double peakMbps = reader.IsDBNull(13) ? 0 : reader.GetDouble(13);
                 string testType = reader.IsDBNull(17) ? "" : reader.GetString(17);
 
-                results.Add(new SpeedTestResult
+                record = new SpeedTestResult
                 {
                     Id = reader.GetInt32(0),
                     Timestamp = DateTime.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
@@ -331,12 +336,16 @@ public class DataService
                     TestType = testType,
                     BatchId = reader.IsDBNull(18) ? null : reader.GetString(18),
                     ErrorMessage = reader.IsDBNull(19) ? null : reader.GetString(19),
-                });
+                };
             }
-            catch (Exception ex) { Logger.Log($"Record read failed: {ex.Message}"); }
-        }
+            catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
+            {
+                Logger.Log($"Record read failed: {ex.Message}");
+                continue;
+            }
 
-        return results;
+            yield return record;
+        }
     }
 
     /// <summary>
@@ -579,6 +588,6 @@ public class DataService
 
     public List<SpeedTestResult> GetAllRecords()
     {
-        return GetRecords(1, 100000);
+        return EnumerateAllRecords().ToList();
     }
 }

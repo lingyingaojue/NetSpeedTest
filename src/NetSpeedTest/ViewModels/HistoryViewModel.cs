@@ -282,7 +282,7 @@ public partial class HistoryViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ExportCsv()
+    private async Task ExportCsvAsync()
     {
         try
         {
@@ -294,25 +294,41 @@ public partial class HistoryViewModel : ObservableObject
             };
             if (dialog.ShowDialog() != true) return;
 
-            var sb = new System.Text.StringBuilder();
-            sb.AppendLine("Time,Type,Profile,Threads,DownloadAvg(Mbps),UploadAvg(Mbps),LANLatency(ms),WANLatency(ms),PacketLoss(%),TotalAvg(Mbps),TotalBytes,Duration(s),Adapter,BatchId");
-            int totalExported = 0;
-            const int batchSize = 500;
-            for (int page = 1; ; page++)
-            {
-                var records = _dataService.GetRecords(page, batchSize);
-                if (records.Count == 0) break;
-                foreach (var r in records)
-                {
-                    sb.AppendLine(FormatCsvRow(r));
-                    totalExported++;
-                }
-                if (records.Count < batchSize) break;
-            }
-            File.WriteAllText(dialog.FileName, sb.ToString(), System.Text.Encoding.UTF8);
+            var path = dialog.FileName;
+            int totalExported = await Task.Run(() => WriteCsv(_dataService, path));
             MessageBox.Show($"已导出 {totalExported} 条记录", "导出成功", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) { MessageBox.Show($"导出失败: {ex.Message}", "NetSpeedTest"); }
+    }
+
+    internal static int WriteCsv(DataService data, string filePath)
+    {
+        // 在目标目录写完再替换，避免读取或写入失败时破坏原文件。
+        var destination = Path.GetFullPath(filePath);
+        var tempPath = Path.Combine(Path.GetDirectoryName(destination)!, Path.GetRandomFileName());
+        var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write);
+        try
+        {
+            int totalExported = 0;
+            using (stream)
+            using (var writer = new StreamWriter(stream, System.Text.Encoding.UTF8))
+            {
+                writer.WriteLine("Time,Type,Profile,Threads,DownloadAvg(Mbps),UploadAvg(Mbps),LANLatency(ms),WANLatency(ms),PacketLoss(%),TotalAvg(Mbps),TotalBytes,Duration(s),Adapter,BatchId");
+                foreach (var record in data.EnumerateAllRecords())
+                {
+                    writer.WriteLine(FormatCsvRow(record));
+                    totalExported++;
+                }
+            }
+            File.Move(tempPath, destination, overwrite: true);
+            return totalExported;
+        }
+        catch
+        {
+            try { File.Delete(tempPath); }
+            catch (Exception ex) { Logger.Log($"CSV cleanup failed: {ex.Message}"); }
+            throw;
+        }
     }
 
     internal static string FormatCsvRow(SpeedTestResult r) => string.Create(CultureInfo.InvariantCulture,
