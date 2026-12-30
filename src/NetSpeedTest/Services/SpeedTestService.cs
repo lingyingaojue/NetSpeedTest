@@ -79,6 +79,7 @@ public partial class SpeedTestService
         if (adapters == null || adapters.Count == 0)
             throw new ArgumentException("至少需要一个活跃网卡");
 
+        ct.ThrowIfCancellationRequested();
         threadCount = Math.Clamp(threadCount, 2, 1024);
 
         var overall = Stopwatch.StartNew();
@@ -110,7 +111,7 @@ public partial class SpeedTestService
         var http = CreateEgressClient(adapters, client, out var isAdapterBound, out var ownsHttpClient);
         using var ownedClient = ownsHttpClient ? http : null;
 
-        var nicMonitorTask = StartNicMonitor(overall, ctLinked, adapters, traffic,
+        var nicMonitorTask = StartNicMonitor(overall, internalCts.Token, adapters, traffic,
             onDownloadProgress, onUploadProgress, onAdapterRates,
             onAverageDownload, onAverageUpload, onAverageTotal, onAverageSpeed,
             onTotalBytes, downloadAdaptive: adaptive);
@@ -216,12 +217,19 @@ public partial class SpeedTestService
             }
         }
 
-        // 等待所有 URL 测速完成
-        if (adaptive != null) { await adaptive.WaitAsync(); }
-
-        await Task.WhenAll(tasks);
-
-        overall.Stop();
+        // 超时先停止下载，等工作线程交付尾段数据后再做网卡最终采样。
+        try
+        {
+            if (adaptive != null) await adaptive.WaitAsync();
+            await Task.WhenAll(tasks);
+        }
+        finally
+        {
+            overall.Stop();
+            internalCts.Cancel();
+            await Task.WhenAll(gwTasks.gatewayTask ?? Task.CompletedTask, gwTasks.wanTask, gwTasks.jitterTask, gwTasks.lossTask, nicMonitorTask);
+        }
+        ct.ThrowIfCancellationRequested();
 
         // 汇总结果
         var (peakAggMbps, minAggMbps) = allRateSamples.Count > 0 ? (allRateSamples.Max(), allRateSamples.Min()) : (0, 0);
@@ -250,12 +258,6 @@ public partial class SpeedTestService
             .Where(d => d != null)
             .Select(d => d!)
             .ToList();
-
-        // 停止所有后台报告任务
-        internalCts.Cancel();
-        await Task.WhenAll(gwTasks.gatewayTask ?? Task.CompletedTask, gwTasks.wanTask, gwTasks.jitterTask, gwTasks.lossTask, nicMonitorTask);
-
-        if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
 
         // 网卡级平均速率
         var totalSec = Math.Max(overall.Elapsed.TotalSeconds, 0.1);

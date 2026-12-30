@@ -148,7 +148,7 @@ public class NetworkInfoService
     /// <summary>
     /// 获取指定网卡当前累计收/发字节数（系统级计数器）
     /// </summary>
-    public (long Received, long Sent)? GetCurrentBytes(string adapterId)
+    public virtual (long Received, long Sent)? GetCurrentBytes(string adapterId)
     {
         try
         {

@@ -98,6 +98,8 @@ public class MultiNicSchedulingTests
     [Theory]
     [InlineData(0)]
     [InlineData(16)]
+    [InlineData(24)]
+    [InlineData(64)]
     public async Task Cancel_DrainsStartedWorkWithoutLaunchingQueuedOrStaggeredNics(int adaptiveMax)
     {
         using var cts = new CancellationTokenSource();
@@ -130,7 +132,7 @@ public class MultiNicSchedulingTests
         finally { release.TrySetResult(); }
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(Timeout));
         Assert.Equal(new[] { 0 }, started);
-        Assert.Equal(adaptiveMax == 0 ? Array.Empty<int>() : new[] { 300 }, delays);
+        Assert.Equal(Enumerable.Range(1, Math.Max(0, adaptiveMax / 8 - 1)).Select(i => 300 * i), delays);
     }
 
     [Fact]

@@ -35,6 +35,8 @@ public partial class SpeedTestService
             await gate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
+                // 取消回调释放的名额可能先于排队者的取消回调生效，不能再启动错峰计时。
+                ct.ThrowIfCancellationRequested();
                 if (adaptiveCap > 0 && index > 0)
                     await delay(300 * index, ct).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
