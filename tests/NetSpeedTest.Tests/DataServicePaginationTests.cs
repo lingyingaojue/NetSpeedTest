@@ -1,9 +1,11 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services;
 using NetSpeedTest.Tests.Support;
+using NetSpeedTest.ViewModels;
 using Xunit;
 
 namespace NetSpeedTest.Tests;
@@ -76,6 +78,68 @@ public sealed class DataServicePaginationTests : IDisposable
         Assert.Equal(10, _data.GetRecords(1, 10).Count);
         Assert.Equal(5, _data.GetRecords(3, 10).Count);
         Assert.Empty(_data.GetRecords(4, 10));
+    }
+
+    [Fact]
+    public async Task Api_history_extreme_page_does_not_wrap_to_first_page()
+    {
+        using var ctx = new WebApiTestContext();
+        ctx.Data.SaveResult(MakeResult(1));
+        var response = await ctx.DispatchAsync("GET", "/api/history", query: new Dictionary<string, string>
+        {
+            ["page"] = "2147483647", ["pageSize"] = "500"
+        });
+        Assert.Equal(200, response.Status);
+        var json = WebApiTestContext.JsonOf(response.Payload);
+        Assert.Equal(1, json.GetProperty("total").GetInt32());
+        Assert.Empty(json.GetProperty("records").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task History_requires_explicit_clear_and_resets_cached_statistics()
+    {
+        using var ctx = new WebApiTestContext();
+        ctx.Data.SaveResult(MakeResult(1));
+        Assert.Equal(1, ctx.Data.GetStatistics().TotalCount);
+        Assert.Equal(400, (await ctx.DispatchAsync("DELETE", "/api/history")).Status);
+        Assert.Equal(1, ctx.Data.GetRecordCount());
+        var response = await ctx.DispatchAsync("DELETE", "/api/history", query: new Dictionary<string, string> { ["all"] = "true" });
+        Assert.Equal(200, response.Status);
+        Assert.Empty(ctx.Data.GetRecords());
+        Assert.Equal(0, ctx.Data.GetRecordCount());
+        Assert.Equal(0, ctx.Data.GetStatistics().TotalCount);
+    }
+
+    [Fact]
+    public void Same_timestamp_splits_across_pages_in_reverse_insert_order()
+    {
+        var rows = Enumerable.Range(1, 4).Select(MakeResult).ToList();
+        foreach (var row in rows)
+        {
+            row.Timestamp = rows[0].Timestamp;
+            _data.SaveResult(row);
+        }
+        Assert.Equal(rows.AsEnumerable().Reverse().Select(r => r.NodeName),
+            _data.GetRecords(1, 2).Concat(_data.GetRecords(2, 2)).Select(r => r.NodeName));
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("ar-SA")]
+    public void Csv_preserves_fields_and_decimal_points_regardless_of_culture(string culture)
+    {
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            var row = MakeResult(1);
+            row.NodeName = "节点,\"A\"";
+            row.TestType = "旧,模式";
+            row.DurationSeconds = 1.5;
+            Assert.Equal("2026-09-01 12:00:01,\"旧,模式\",\"节点,\"\"A\"\"\",128,101.0,21.0,6,,0.0,0.0,0,1.5,\"QA-ETH\",\"\"",
+                HistoryViewModel.FormatCsvRow(row));
+        }
+        finally { CultureInfo.CurrentCulture = original; }
     }
 
     [Fact]

@@ -211,11 +211,11 @@ public class DataService
                    NodeName, NetworkAdapterName, BytesDownloaded, BytesUploaded, DurationSeconds, ThreadCount, PeakMbps,
                    WanLatencyMs, AverageTotalMbps, TotalBytes, TestType, BatchId, ErrorMessage
             FROM SpeedTestRecords
-            ORDER BY Timestamp DESC
+            ORDER BY Timestamp DESC, Id DESC
             LIMIT @limit OFFSET @offset
             """;
         cmd.Parameters.AddWithValue("@limit", pageSize);
-        cmd.Parameters.AddWithValue("@offset", (page - 1) * pageSize);
+        cmd.Parameters.AddWithValue("@offset", (page - 1L) * pageSize);
 
         using var reader = cmd.ExecuteReader();
         while (reader.Read())

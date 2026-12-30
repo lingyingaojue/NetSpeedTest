@@ -304,10 +304,7 @@ public partial class HistoryViewModel : ObservableObject
                 if (records.Count == 0) break;
                 foreach (var r in records)
                 {
-                    sb.AppendLine($"{r.Timestamp:yyyy-MM-dd HH:mm:ss},{r.TestType},{EscapeCsv(r.NodeName)},{r.ThreadCount}," +
-                        $"{FormatCsv(r.DownloadMbps)},{FormatCsv(r.UploadMbps)},{FormatCsvLatency(r.LatencyMs)}," +
-                        $"{FormatCsv(r.WanLatencyMs)},{r.PacketLoss.ToString("F1", CultureInfo.InvariantCulture)},{FormatCsv(r.AverageTotalMbps)},{r.TotalBytes},{r.DurationSeconds:F1}," +
-                        $"{EscapeCsv(r.NetworkAdapterName)},{EscapeCsv(r.BatchId)}");
+                    sb.AppendLine(FormatCsvRow(r));
                     totalExported++;
                 }
                 if (records.Count < batchSize) break;
@@ -317,6 +314,12 @@ public partial class HistoryViewModel : ObservableObject
         }
         catch (Exception ex) { MessageBox.Show($"导出失败: {ex.Message}", "NetSpeedTest"); }
     }
+
+    internal static string FormatCsvRow(SpeedTestResult r) => string.Create(CultureInfo.InvariantCulture,
+        $"{r.Timestamp:yyyy-MM-dd HH:mm:ss},{EscapeCsv(r.TestType)},{EscapeCsv(r.NodeName)},{r.ThreadCount}," +
+        $"{FormatCsv(r.DownloadMbps)},{FormatCsv(r.UploadMbps)},{FormatCsvLatency(r.LatencyMs)}," +
+        $"{FormatCsv(r.WanLatencyMs)},{r.PacketLoss:F1},{FormatCsv(r.AverageTotalMbps)},{r.TotalBytes},{r.DurationSeconds:F1}," +
+        $"{EscapeCsv(r.NetworkAdapterName)},{EscapeCsv(r.BatchId)}");
 
     private static string EscapeCsv(string? s) => $"\"{(s ?? "").Replace("\"", "\"\"")}\"";
     private static string FormatCsv(double? v) => v.HasValue && !double.IsNaN(v.Value) ? v.Value.ToString("F1", CultureInfo.InvariantCulture) : "";
