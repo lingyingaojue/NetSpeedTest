@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -437,35 +438,81 @@ public partial class MoreViewModel : ObservableObject
     [ObservableProperty] private string _sslResult = "";
     [ObservableProperty] private bool _isSslChecking;
 
+    internal static string DescribeValidity(DateTime from, DateTime to, DateTime now)
+    {
+        if (now < from) return "尚未生效";
+        if (now >= to) return "已过期";
+        var remaining = to - now;
+        return $"剩余: {Math.Ceiling(remaining.TotalDays)} 天" + (remaining.TotalDays < 30 ? " ⚠ 即将到期" : "");
+    }
+
     [RelayCommand]
     private async Task CheckSsl()
     {
-        if (IsSslChecking) return; IsSslChecking = true; SslResult = "";
+        if (IsSslChecking) return;
+        IsSslChecking = true;
+        SslResult = "";
         try
         {
-            var sb = new StringBuilder(); sb.AppendLine($"SSL 证书: {SslHost}"); sb.AppendLine(new string('-', 40));
-            X509Certificate2? cert = null;
-            using var handler = new SocketsHttpHandler();
-            handler.SslOptions.RemoteCertificateValidationCallback = (_, c, _, _) => { cert = new X509Certificate2(c!.GetRawCertData()); return true; };
-            using var temp = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
-            try
+            var host = SslHost.Trim();
+            var input = host.Contains("://", StringComparison.Ordinal) ? host : $"https://{host}";
+            if (!Uri.TryCreate(input, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps ||
+                url.UserInfo.Length > 0 || url.Port < 1)
             {
-                var url = SslHost.StartsWith("https://") ? SslHost : $"https://{SslHost}";
-                using var _ = await temp.GetAsync(url);
-                if (cert != null)
-                {
-                    sb.AppendLine($"颁发者: {cert.Issuer}"); sb.AppendLine($"主题: {cert.Subject}");
-                    sb.AppendLine($"生效: {cert.NotBefore:yyyy-MM-dd HH:mm}"); sb.AppendLine($"到期: {cert.NotAfter:yyyy-MM-dd HH:mm}");
-                    var daysLeft = (cert.NotAfter - DateTime.Now).Days;
-                    sb.AppendLine($"剩余: {daysLeft} 天 {(daysLeft < 30 ? "⚠ 即将到期" : "✓")}");
-                    sb.AppendLine($"序列号: {cert.SerialNumber}"); sb.AppendLine($"算法: {cert.SignatureAlgorithm.FriendlyName}");
-                }
+                SslResult = "请输入有效的域名或 HTTPS 地址";
+                return;
             }
-            catch (Exception ex) { sb.AppendLine($"连接失败: {ex.Message}"); }
-            cert?.Dispose(); SslResult = sb.ToString();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            SslResult = await CertificateLookup(url, timeout.Token);
         }
+        catch (OperationCanceledException) { SslResult = "证书查询超时"; }
         catch (Exception ex) { SslResult = $"证书查询失败: {ex.Message}"; }
         finally { IsSslChecking = false; }
+    }
+
+    internal Func<Uri, CancellationToken, Task<string>> CertificateLookup { get; init; } = ReadCertificateAsync;
+
+    private static async Task<string> ReadCertificateAsync(Uri url, CancellationToken ct)
+    {
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(url.IdnHost, url.Port, ct);
+
+        // 只读取用户指定主机的证书，不请求网页或跟随跳转。验证未通过时保留展示信息，
+        // 同时让 TLS 握手按系统策略失败。
+        string? details = null;
+        var rejected = false;
+        using var tls = new SslStream(tcp.GetStream(), false, (_, certificate, _, errors) =>
+        {
+            if (certificate == null) return false;
+            details = FormatCertificate(url.IdnHost, certificate, errors);
+            rejected = errors != SslPolicyErrors.None;
+            return !rejected;
+        });
+        try
+        {
+            await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                { TargetHost = url.IdnHost }, ct);
+        }
+        catch (AuthenticationException) when (rejected)
+        {
+            // 系统已拒绝证书，仍可显示以上验证结果。
+        }
+        return details ?? "连接失败: 未收到服务器证书";
+    }
+
+    internal static string FormatCertificate(string host, X509Certificate certificate, SslPolicyErrors errors)
+    {
+        using var cert = new X509Certificate2(certificate.GetRawCertData());
+        var sb = new StringBuilder().AppendLine($"SSL 证书: {host}").AppendLine(new string('-', 40));
+        sb.AppendLine(errors == SslPolicyErrors.None ? "证书验证通过" : $"证书验证未通过: {errors}");
+        sb.AppendLine($"颁发者: {cert.Issuer}");
+        sb.AppendLine($"主题: {cert.Subject}");
+        sb.AppendLine($"生效: {cert.NotBefore:yyyy-MM-dd HH:mm}");
+        sb.AppendLine($"到期: {cert.NotAfter:yyyy-MM-dd HH:mm}");
+        sb.AppendLine(DescribeValidity(cert.NotBefore, cert.NotAfter, DateTime.Now));
+        sb.AppendLine($"序列号: {cert.SerialNumber}");
+        sb.AppendLine($"算法: {cert.SignatureAlgorithm.FriendlyName}");
+        return sb.ToString();
     }
 
     // ========== 10: HTTP Header ==========
