@@ -555,21 +555,47 @@ public partial class MoreViewModel : ObservableObject
     {
         try
         {
-            if (!IPAddress.TryParse(SubnetIp, out var ip) || !IPAddress.TryParse(SubnetMask, out var mask)) { SubnetResult = "IP 地址或掩码格式无效"; return; }
-            var ib = ip.GetAddressBytes(); var mb = mask.GetAddressBytes();
-            if (ib.Length != 4 || mb.Length != 4) { SubnetResult = "仅支持 IPv4"; return; }
-            var nb = new byte[4]; var bb = new byte[4]; uint ipv4 = 0, m = 0;
-            for (int i = 0; i < 4; i++) { nb[i] = (byte)(ib[i] & mb[i]); bb[i] = (byte)(ib[i] | (byte)(~mb[i])); ipv4 = (ipv4 << 8) | ib[i]; m = (m << 8) | mb[i]; }
-            // BUG-SUBNET-005：IPAddress.TryParse 只保证可解析为 IPv4，不保证是形如 1…10…0 的合法子网掩码；
-            // 非连续掩码（如 255.0.255.0）必须拒绝，否则会标出与网络地址自相矛盾的 CIDR。
+            var address = SubnetIp.Trim();
+            var maskText = SubnetMask.Trim();
+            if (!IPAddress.TryParse(address, out var ip) || !IPAddress.TryParse(maskText, out var mask))
+            {
+                SubnetResult = "IP 地址或掩码格式无效";
+                return;
+            }
+            if (ip.AddressFamily != AddressFamily.InterNetwork || mask.AddressFamily != AddressFamily.InterNetwork)
+            {
+                SubnetResult = "仅支持 IPv4";
+                return;
+            }
+            // IPAddress.TryParse 也接受缩写、整数和八进制表示，可能把输入静默转换为另一地址。
+            if (address != ip.ToString() || maskText != mask.ToString())
+            {
+                SubnetResult = "IP 地址或掩码格式无效，请输入四段十进制 IPv4 地址";
+                return;
+            }
+            var m = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(mask.GetAddressBytes());
             if (!IsValidSubnetMask(m)) { SubnetResult = "无效的子网掩码：二进制位必须连续（如 255.255.255.0）"; return; }
-            uint cidr = MaskToCidr(m);
-            uint hosts = cidr >= 32 ? 1u : cidr == 31 ? 0u : (uint)((1L << (32 - (int)cidr)) - 2);
-            var sb = new StringBuilder(); sb.AppendLine($"子网计算: {SubnetIp}/{cidr}"); sb.AppendLine(new string('-', 40));
-            sb.AppendLine($"网络地址: {new IPAddress(nb)}"); sb.AppendLine($"广播地址: {new IPAddress(bb)}"); sb.AppendLine($"子网掩码: {mask} (/{cidr})"); sb.AppendLine($"可用主机: {hosts}"); sb.AppendLine($"IP 范围: {new IPAddress(nb)} ~ {new IPAddress(bb)}"); sb.AppendLine(new string('-', 40));
+            var cidr = MaskToCidr(m);
+            var network = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(ip.GetAddressBytes()) & m;
+            var last = network | ~m;
+            // RFC 3021 的点对点 /31 可使用两个端点，/32 仅有一个主机地址。
+            var hasBroadcast = cidr < 31;
+            var hosts = hasBroadcast ? last - network - 1 : last - network + 1;
+            static string Format(uint value) =>
+                $"{value >> 24}.{(value >> 16) & 255}.{(value >> 8) & 255}.{value & 255}";
+
+            var sb = new StringBuilder();
+            sb.AppendLine($"子网计算: {ip}/{cidr}");
+            sb.AppendLine(new string('-', 40));
+            sb.AppendLine($"网络地址: {Format(network)}");
+            sb.AppendLine($"广播地址: {(hasBroadcast ? Format(last) : "无")}");
+            sb.AppendLine($"子网掩码: {mask} (/{cidr})");
+            sb.AppendLine($"可用主机: {hosts}");
+            sb.AppendLine($"IP 范围: {Format(network)} ~ {Format(last)}");
+            sb.AppendLine(new string('-', 40));
             if (cidr == 32) sb.AppendLine("单个主机地址 (子网掩码 /32)");
-            else if (cidr == 31) sb.AppendLine("可用范围: 无可用主机 (点对点 /31)");
-            else { var net = (uint)((nb[0] << 24) | (nb[1] << 16) | (nb[2] << 8) | nb[3]); var broad = (uint)((bb[0] << 24) | (bb[1] << 16) | (bb[2] << 8) | bb[3]); var first = net + 1; var last = broad - 1; sb.AppendLine($"可用范围: {(first >> 24) & 255}.{(first >> 16) & 255}.{(first >> 8) & 255}.{first & 255} ~ {(last >> 24) & 255}.{(last >> 16) & 255}.{(last >> 8) & 255}.{last & 255}"); }
+            else if (cidr == 31) sb.AppendLine($"可用范围: {Format(network)} ~ {Format(last)} (点对点 /31，RFC 3021)");
+            else sb.AppendLine($"可用范围: {Format(network + 1)} ~ {Format(last - 1)}");
             if (cidr == 0) sb.AppendLine("提示: /0 (0.0.0.0) 为默认路由掩码，覆盖全部 IPv4（约 42.9 亿地址），通常不用于实际子网划分。");
             SubnetResult = sb.ToString();
         }

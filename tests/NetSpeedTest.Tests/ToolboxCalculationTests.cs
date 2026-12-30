@@ -62,11 +62,11 @@ public class ToolboxCalculationTests
     }
 
     [Fact]
-    public void Subnet_31_ReportsPointToPoint_NoUsableHosts()
+    public void Subnet_31_ReportsPointToPoint_TwoEndpoints()
     {
         var r = CalcSubnet("172.16.5.4", "255.255.255.254");
         Assert.Contains("/31", r);
-        Assert.Contains("可用主机: 0", r);
+        Assert.Contains("可用主机: 2", r);
         Assert.Contains("点对点 /31", r);
     }
 
@@ -249,6 +249,26 @@ public class ToolboxCalculationTests
         Assert.DoesNotContain("Infinity", result);
         Assert.DoesNotContain("∞", result);
         Assert.Contains(" KB/s", result);
+    }
+
+    [Theory]
+    [InlineData("127.1", "255.255.255.0")]
+    [InlineData("1", "255.255.255.0")]
+    [InlineData("010.0.0.1", "255.255.255.0")]
+    [InlineData("10.0.0.1", "0")]
+    public void Subnet_requires_four_decimal_octets(string ip, string mask)
+    {
+        Assert.Contains("无效", CalcSubnet(ip, mask));
+    }
+
+    [Fact]
+    public void Point_to_point_31_identifies_both_endpoints_without_a_broadcast()
+    {
+        var result = CalcSubnet(" 172.16.5.5 ", " 255.255.255.254 ");
+        Assert.Contains("172.16.5.4 ~ 172.16.5.5", result);
+        Assert.Contains("点对点 /31", result);
+        Assert.Contains("可用主机: 2", result);
+        Assert.DoesNotContain("广播地址: 172.16.5.5", result);
     }
 
     // ===== 辅助 =====
