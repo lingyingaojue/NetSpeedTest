@@ -54,6 +54,7 @@ public static class FormatHelper
     {
         if (double.IsNaN(ms) || double.IsInfinity(ms) || ms < 0) return "--";
         if (ms == 0) return "0 ms";
+        if (ms < 1) return "<1 ms";
         return ms.ToString("F0", CultureInfo.InvariantCulture) + " ms";
     }
 }

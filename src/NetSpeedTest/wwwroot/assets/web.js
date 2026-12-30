@@ -272,14 +272,14 @@
     return (v * 1000).toFixed(0) + " Kbps";
   }
 
-  function fmtNumber(v) {
-    if (v == null || isNaN(v)) return "--";
-    return Number(v).toFixed(1);
+  function fmtLatency(v) {
+    if (!Number.isFinite(v) || v < 0) return "--";
+    return v > 0 && v < 1 ? "<1" : v.toFixed(1);
   }
 
   function fmtPacketLoss(v) {
-    if (v == null || isNaN(v)) return "--";
-    return Number(v).toFixed(1) + "%";
+    if (!Number.isFinite(v) || v < 0 || v > 100) return "--";
+    return v.toFixed(1) + "%";
   }
 
   function fmtBytes(v) {
@@ -385,9 +385,9 @@
     $("mUpload").textContent = fmtRate(s.uploadMbps);
     $("mTotal").textContent = fmtRate(s.totalMbps);
     $("mAvgTotal").textContent = fmtRate(s.averageTotalMbps);
-    $("mLatency").textContent = fmtNumber(s.latencyMs);
-    $("mWan").textContent = fmtNumber(s.wanLatencyMs);
-    $("mJitter").textContent = fmtNumber(s.jitterMs);
+    $("mLatency").textContent = fmtLatency(s.latencyMs);
+    $("mWan").textContent = fmtLatency(s.wanLatencyMs);
+    $("mJitter").textContent = fmtLatency(s.jitterMs);
     $("mPacketLoss").textContent = fmtPacketLoss(s.packetLossPercent);
     $("mPacketLossDetail").textContent = (s.packetLossSent == null || s.packetLossReceived == null)
       ? "--"
@@ -403,7 +403,7 @@
       $("recentResult").textContent =
         t("下载") + " " + fmtRate(s.recentResult.downloadMbps) +
         " · " + t("上传") + " " + fmtRate(s.recentResult.uploadMbps) +
-        " · " + (webLang === "en" ? "Latency" : "延迟") + " " + fmtNumber(s.recentResult.latencyMs) + " ms";
+        " · " + (webLang === "en" ? "Latency" : "延迟") + " " + fmtLatency(s.recentResult.latencyMs) + " ms";
     }
 
     if (running && !wasRunning) {
@@ -653,8 +653,8 @@
             "<td>" + esc(fmtRate(r.downloadMbps)) + "</td>" +
             "<td>" + esc(fmtRate(r.uploadMbps)) + "</td>" +
             "<td>" + esc(fmtRate(r.averageTotalMbps)) + "</td>" +
-            "<td>" + esc(fmtNumber(r.latencyMs)) + "</td>" +
-            "<td>" + esc(fmtNumber(r.jitterMs)) + "</td>" +
+            "<td>" + esc(fmtLatency(r.latencyMs)) + "</td>" +
+            "<td>" + esc(fmtLatency(r.jitterMs)) + "</td>" +
             "<td>" + esc(fmtPacketLoss(r.packetLoss)) + "</td>" +
             "<td>" + esc(r.networkAdapterName || "--") + "</td>" +
             "<td>" + esc(r.nodeName || "--") + "</td>" +

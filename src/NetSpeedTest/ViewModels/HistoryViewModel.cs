@@ -318,10 +318,12 @@ public partial class HistoryViewModel : ObservableObject
     internal static string FormatCsvRow(SpeedTestResult r) => string.Create(CultureInfo.InvariantCulture,
         $"{r.Timestamp:yyyy-MM-dd HH:mm:ss},{EscapeCsv(r.TestType)},{EscapeCsv(r.NodeName)},{r.ThreadCount}," +
         $"{FormatCsv(r.DownloadMbps)},{FormatCsv(r.UploadMbps)},{FormatCsvLatency(r.LatencyMs)}," +
-        $"{FormatCsv(r.WanLatencyMs)},{FormatCsv(r.PacketLoss)},{FormatCsv(r.AverageTotalMbps)},{r.TotalBytes},{r.DurationSeconds:F1}," +
+        $"{FormatCsvLatency(r.WanLatencyMs)},{FormatCsv(r.PacketLoss)},{FormatCsv(r.AverageTotalMbps)},{r.TotalBytes},{r.DurationSeconds:F1}," +
         $"{EscapeCsv(r.NetworkAdapterName)},{EscapeCsv(r.BatchId)}");
 
     private static string EscapeCsv(string? s) => $"\"{(s ?? "").Replace("\"", "\"\"")}\"";
     private static string FormatCsv(double? v) => v.HasValue && !double.IsNaN(v.Value) ? v.Value.ToString("F1", CultureInfo.InvariantCulture) : "";
-    private static string FormatCsvLatency(double? v) => v is > 0 ? v.Value.ToString("F0", CultureInfo.InvariantCulture) : "";
+    // CSV 保留可回读的毫秒数，不把亚毫秒结果取整成零或写成界面用的“<1”。
+    private static string FormatCsvLatency(double? v) => v is > 0 && double.IsFinite(v.Value)
+        ? v.Value.ToString("R", CultureInfo.InvariantCulture) : "";
 }
