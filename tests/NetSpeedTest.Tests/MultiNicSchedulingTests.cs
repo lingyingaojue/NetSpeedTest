@@ -12,22 +12,24 @@ public class MultiNicSchedulingTests
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     [Theory]
-    [InlineData(64, 0, 1, 2)]
-    [InlineData(64, 2, 1, 2)]
-    [InlineData(64, 3, 1, 3)]
-    [InlineData(64, 5, 2, 2)]
-    [InlineData(128, 16, 8, 2)]
-    [InlineData(3, 25, 3, 8)]
+    [InlineData(64, 0, 1)]
+    [InlineData(64, 2, 1)]
+    [InlineData(64, 3, 1)]
+    [InlineData(64, 5, 2)]
+    [InlineData(128, 16, 8)]
+    [InlineData(3, 25, 3)]
+    [InlineData(3, 4096, 3)]
     public async Task Fixed_BoundsActualStartsAndPreservesInputOrder(
-        int count, int budget, int slots, int perNic)
+        int count, int budget, int slots)
     {
+        var effective = Math.Clamp(budget, 2, 1024);
         var full = Signal();
         var release = Signal();
         int active = 0, peak = 0, started = 0;
         var sync = new object();
         async Task<SpeedTestResult> Run(int index, int threads, int adaptiveCap)
         {
-            Assert.Equal(perNic, threads);
+            Assert.InRange(threads, effective / slots, (effective + slots - 1) / slots);
             Assert.Equal(0, adaptiveCap);
             lock (sync)
             {
@@ -57,7 +59,7 @@ public class MultiNicSchedulingTests
         var results = await run.WaitAsync(Timeout);
         Assert.Equal(Enumerable.Range(0, count), results.Select(r => r.Id));
         Assert.Equal(count, started);
-        Assert.Equal(slots * perNic, peak);
+        Assert.Equal(effective, peak);
         Assert.Equal(0, active);
     }
 
@@ -77,7 +79,7 @@ public class MultiNicSchedulingTests
 
         var run = SpeedTestService.ScheduleNicTestsAsync(3, 2, 1024, async (index, _, cap) =>
         {
-            Assert.Equal(341, cap);
+            Assert.Equal(index == 0 ? 342 : 341, cap);
             started.Enqueue(index);
             if (started.Count == 3) allStarted.TrySetResult();
             await finish.Task;
@@ -93,6 +95,36 @@ public class MultiNicSchedulingTests
         finally { finish.TrySetResult(); }
         var results = await run.WaitAsync(Timeout);
         Assert.Equal(new[] { 0, 1, 2 }, results.Select(r => r.Id));
+    }
+
+    [Theory]
+    [InlineData(5, 0, 3, 2)]
+    [InlineData(2, 17, 9, 8)]
+    public async Task QueuedNic_InheritsReleasedSlotEvenWhenSmallerShareFinishesFirst(
+        int threads, int adaptiveMax, int large, int small)
+    {
+        var releaseFirst = Signal();
+        var releaseSecond = Signal();
+        var thirdStarted = Signal();
+        var shares = new int[3];
+        var delays = new List<int>();
+        var run = SpeedTestService.ScheduleNicTestsAsync(3, threads, adaptiveMax, async (index, count, cap) =>
+        {
+            shares[index] = adaptiveMax == 0 ? count : cap;
+            if (index == 0) await releaseFirst.Task;
+            else if (index == 1) await releaseSecond.Task;
+            else thirdStarted.TrySetResult();
+            return new SpeedTestResult { Id = index };
+        }, CancellationToken.None, (ms, _) => { delays.Add(ms); return Task.CompletedTask; });
+        releaseSecond.SetResult();
+        try
+        {
+            await thirdStarted.Task.WaitAsync(Timeout);
+            Assert.Equal(new[] { large, small, small }, shares);
+            Assert.Equal(adaptiveMax == 0 ? Array.Empty<int>() : new[] { 300 }, delays);
+        }
+        finally { releaseFirst.TrySetResult(); }
+        Assert.Equal(new[] { 0, 1, 2 }, (await run.WaitAsync(Timeout)).Select(r => r.Id));
     }
 
     [Theory]

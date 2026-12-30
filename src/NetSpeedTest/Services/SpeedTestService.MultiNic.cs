@@ -21,32 +21,35 @@ public partial class SpeedTestService
     {
         // 底层固定模式每卡至少 2 线程；自适应使用独立的每方向预算，每卡至少 8。
         const int adaptiveMin = 8;
+        ct.ThrowIfCancellationRequested();
+        if (count == 0) return [];
         var threads = Math.Clamp(threadCount, SpeedOptionLimits.ThreadCountMin, SpeedOptionLimits.ThreadCountMax);
         var slots = Math.Min(count, adaptiveMax > 0
             ? Math.Max(1, adaptiveMax / adaptiveMin)
             : threads / SpeedOptionLimits.ThreadCountMin);
-        var perNicThreads = Math.Max(SpeedOptionLimits.ThreadCountMin, threads / slots);
-        var adaptiveCap = adaptiveMax > 0 ? Math.Max(adaptiveMin, adaptiveMax / slots) : 0;
-        using var gate = new SemaphoreSlim(slots, slots);
+        var results = new SpeedTestResult[count];
+        var next = slots - 1;
         delay ??= Task.Delay;
 
-        async Task<SpeedTestResult> RunAsync(int index)
+        // 余数分给前几个槽位，而非网卡序号；下一张卡继承空闲槽位的预算，乱序完成也不会超额。
+        int Share(int budget, int slot) => budget / slots + (slot < budget % slots ? 1 : 0);
+        async Task RunSlotAsync(int slot)
         {
-            await gate.WaitAsync(ct).ConfigureAwait(false);
-            try
+            var perNicThreads = Math.Max(SpeedOptionLimits.ThreadCountMin, Share(threads, slot));
+            var adaptiveCap = adaptiveMax > 0 ? Math.Max(adaptiveMin, Share(adaptiveMax, slot)) : 0;
+            ct.ThrowIfCancellationRequested();
+            if (adaptiveCap > 0 && slot > 0)
+                await delay(300 * slot, ct).ConfigureAwait(false);
+
+            for (var index = slot; index < count; index = Interlocked.Increment(ref next))
             {
-                // 取消回调释放的名额可能先于排队者的取消回调生效，不能再启动错峰计时。
                 ct.ThrowIfCancellationRequested();
-                if (adaptiveCap > 0 && index > 0)
-                    await delay(300 * index, ct).ConfigureAwait(false);
-                ct.ThrowIfCancellationRequested();
-                return await runNic(index, perNicThreads, adaptiveCap).ConfigureAwait(false);
+                results[index] = await runNic(index, perNicThreads, adaptiveCap).ConfigureAwait(false);
             }
-            finally { gate.Release(); }
         }
 
         // 取消排队/错峰中的网卡也要等已启动的测速收尾，再由调用者释放绑定客户端。
-        var results = await Task.WhenAll(Enumerable.Range(0, count).Select(RunAsync)).ConfigureAwait(false);
+        await Task.WhenAll(Enumerable.Range(0, slots).Select(RunSlotAsync)).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         return results.ToList();
     }
