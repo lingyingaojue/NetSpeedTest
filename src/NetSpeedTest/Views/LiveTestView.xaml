@@ -308,6 +308,8 @@
                                                 <TextBlock Text="{Binding WanLatencyMs, Converter={StaticResource LatencyDisplayConverter}}" Style="{StaticResource AdapterValue}" />
                                                 <TextBlock Text="{DynamicResource Metric_Jitter}" Style="{StaticResource AdapterLabel}" />
                                                 <TextBlock Text="{Binding JitterMs, Converter={StaticResource LatencyDisplayConverter}}" Style="{StaticResource AdapterValue}" />
+                                                <TextBlock Text="{DynamicResource Recent_PacketLoss}" Style="{StaticResource AdapterLabel}" />
+                                                <TextBlock Text="{Binding PacketLossDisplay}" Style="{StaticResource AdapterValue}" />
                                             </StackPanel>
                                         </StackPanel>
                                     </Border>

@@ -34,6 +34,11 @@
     <sys:String x:Key="Launch_NoResults">多网卡测速无结果</sys:String>
     <sys:String x:Key="Launch_AdaptersPartial">多网卡测速完成 · {0} 成功 / {1} 失败</sys:String>
     <sys:String x:Key="Launch_AdaptersDone">多网卡测速完成 · {0} 张网卡</sys:String>
+    <sys:String x:Key="Launch_AdaptersFailed">测速失败 · {0} 张网卡均未取得有效结果</sys:String>
+    <sys:String x:Key="Launch_Incomplete">部分测速方向未取得有效结果</sys:String>
+    <sys:String x:Key="Launch_AdapterDone">已完成</sys:String>
+    <sys:String x:Key="Launch_AdapterPartial">部分完成</sys:String>
+    <sys:String x:Key="Launch_AdapterFailed">失败</sys:String>
     <sys:String x:Key="Launch_NothingToExport">暂无测速结果可导出</sys:String>
     <sys:String x:Key="Launch_Exported">已导出：{0}</sys:String>
     <sys:String x:Key="Launch_ExportFailed">导出失败：{0}</sys:String>

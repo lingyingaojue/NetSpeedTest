@@ -10,6 +10,7 @@
         <converters:BytesDisplayConverter x:Key="BytesDisplayConverter" />
         <converters:DurationDisplayConverter x:Key="DurationDisplayConverter" />
         <converters:LatencyDisplayConverter x:Key="LatencyDisplayConverter" />
+        <converters:PacketLossDisplayConverter x:Key="PacketLossDisplayConverter" />
         <views:HistoryModeConverter x:Key="HistoryModeConverter" />
         <converters:BoolInverterConverter x:Key="NotBusy" />
         <converters:NotNullConverter x:Key="HasSelection" />
@@ -126,7 +127,7 @@
                                             Width="124" ElementStyle="{StaticResource HistoryCell}" />
                         <DataGridTextColumn Header="{DynamicResource Hist_LanAvg}" Binding="{Binding LatencyMs, Converter={StaticResource LatencyDisplayConverter}}"
                                             Width="122" ElementStyle="{StaticResource HistoryCell}" />
-                        <DataGridTextColumn Header="{DynamicResource Hist_Loss}" Binding="{Binding PacketLoss, StringFormat={}{0:F1}%}"
+                        <DataGridTextColumn Header="{DynamicResource Hist_Loss}" Binding="{Binding PacketLoss, Converter={StaticResource PacketLossDisplayConverter}}"
                                             Width="84" ElementStyle="{StaticResource HistoryCell}" />
                         <DataGridTextColumn Header="{DynamicResource Hist_TotalAvg}" Binding="{Binding AverageTotalMbps, Converter={StaticResource RateDisplayConverter}}"
                                             Width="125" ElementStyle="{StaticResource HistoryCell}" />

@@ -34,6 +34,11 @@
     <sys:String x:Key="Launch_NoResults">No results from the selected adapters</sys:String>
     <sys:String x:Key="Launch_AdaptersPartial">Adapters tested · {0} succeeded / {1} failed</sys:String>
     <sys:String x:Key="Launch_AdaptersDone">Test complete · Adapters: {0}</sys:String>
+    <sys:String x:Key="Launch_AdaptersFailed">Test failed · No valid results from any of the {0} adapters</sys:String>
+    <sys:String x:Key="Launch_Incomplete">Some test directions returned no valid result</sys:String>
+    <sys:String x:Key="Launch_AdapterDone">Complete</sys:String>
+    <sys:String x:Key="Launch_AdapterPartial">Partial</sys:String>
+    <sys:String x:Key="Launch_AdapterFailed">Failed</sys:String>
     <sys:String x:Key="Launch_NothingToExport">No results to export yet</sys:String>
     <sys:String x:Key="Launch_Exported">Exported to: {0}</sys:String>
     <sys:String x:Key="Launch_ExportFailed">Export failed: {0}</sys:String>

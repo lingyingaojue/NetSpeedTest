@@ -58,29 +58,16 @@ public class DataService
         return connection;
     }
 
-    /// <summary>
-    /// 初始化数据库，自动建表
-    /// </summary>
-    public void Initialize()
-    {
-        using var connection = OpenConnection();
-        using var pragma = connection.CreateCommand();
-        pragma.CommandText = "PRAGMA journal_mode = WAL";
-        pragma.ExecuteNonQuery();
-        pragma.CommandText = "PRAGMA busy_timeout = 5000";
-        pragma.ExecuteNonQuery();
-
-        // 测速记录表
-        using var cmd1 = connection.CreateCommand();
-        cmd1.CommandText = """
-            CREATE TABLE IF NOT EXISTS SpeedTestRecords (
+    // 新建与旧库迁移共用表结构，保证缺测字段的可空性一致。
+    private const string RecordColumns = """
+            (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 Timestamp TEXT NOT NULL,
                 DownloadMbps REAL,
                 UploadMbps REAL,
-                LatencyMs REAL NOT NULL,
-                JitterMs REAL NOT NULL,
-                PacketLoss REAL NOT NULL,
+                LatencyMs REAL,
+                JitterMs REAL,
+                PacketLoss REAL,
                 NodeName TEXT NOT NULL,
                 NetworkAdapterName TEXT NOT NULL,
                 BytesDownloaded INTEGER NOT NULL,
@@ -89,13 +76,23 @@ public class DataService
                 ThreadCount INTEGER NOT NULL DEFAULT 1,
                 PeakMbps REAL NOT NULL DEFAULT 0,
                 WanLatencyMs REAL,
-                AverageTotalMbps REAL NOT NULL DEFAULT 0,
+                AverageTotalMbps REAL,
                 TotalBytes INTEGER NOT NULL DEFAULT 0,
                 TestType TEXT NOT NULL DEFAULT '',
                 BatchId TEXT,
                 ErrorMessage TEXT
             )
             """;
+
+    public void Initialize()
+    {
+        using var connection = OpenConnection();
+        using var pragma = connection.CreateCommand();
+        pragma.CommandText = "PRAGMA journal_mode = WAL";
+        pragma.ExecuteNonQuery();
+
+        using var cmd1 = connection.CreateCommand();
+        cmd1.CommandText = "CREATE TABLE IF NOT EXISTS SpeedTestRecords " + RecordColumns;
         cmd1.ExecuteNonQuery();
 
         // 自动迁移：兼容旧版本数据库
@@ -122,7 +119,7 @@ public class DataService
     }
 
     /// <summary>
-    /// 自动迁移：兼容旧版本数据库缺失列
+    /// 自动迁移：兼容旧版本数据库缺失列，并把历史 NOT NULL 质量字段迁移为真正可空。
     /// </summary>
     private static void MigrateTable(SqliteConnection connection)
     {
@@ -130,30 +127,115 @@ public class DataService
         {
             ["PeakMbps"] = "ALTER TABLE SpeedTestRecords ADD COLUMN PeakMbps REAL NOT NULL DEFAULT 0",
             ["WanLatencyMs"] = "ALTER TABLE SpeedTestRecords ADD COLUMN WanLatencyMs REAL",
-            ["AverageTotalMbps"] = "ALTER TABLE SpeedTestRecords ADD COLUMN AverageTotalMbps REAL NOT NULL DEFAULT 0",
+            ["AverageTotalMbps"] = "ALTER TABLE SpeedTestRecords ADD COLUMN AverageTotalMbps REAL",
             ["TotalBytes"] = "ALTER TABLE SpeedTestRecords ADD COLUMN TotalBytes INTEGER NOT NULL DEFAULT 0",
             ["BatchId"] = "ALTER TABLE SpeedTestRecords ADD COLUMN BatchId TEXT",
             ["ErrorMessage"] = "ALTER TABLE SpeedTestRecords ADD COLUMN ErrorMessage TEXT",
             ["TestType"] = "ALTER TABLE SpeedTestRecords ADD COLUMN TestType TEXT NOT NULL DEFAULT ''",
         };
 
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = "PRAGMA table_info(SpeedTestRecords)";
-        var existing = new HashSet<string>();
-        using (var reader = cmd.ExecuteReader())
-        {
-            while (reader.Read())
-                existing.Add(reader.GetString(1));
-        }
+        var existing = ReadTableInfo(connection);
 
         foreach (var (name, sql) in columns)
         {
-            if (!existing.Contains(name))
+            if (!existing.ContainsKey(name))
             {
                 using var alter = connection.CreateCommand();
                 alter.CommandText = sql;
                 try { alter.ExecuteNonQuery(); } catch (Exception ex) { Logger.Log($"Migration failed: {ex.Message}"); }
             }
+        }
+
+        existing = ReadTableInfo(connection);
+        if (IsNotNull(existing, "LatencyMs") || IsNotNull(existing, "AverageTotalMbps") ||
+            IsNotNull(existing, "JitterMs") || IsNotNull(existing, "PacketLoss") ||
+            IsNotNull(existing, "DownloadMbps") || IsNotNull(existing, "UploadMbps"))
+            RebuildNullableQualityColumns(connection);
+    }
+
+    private static Dictionary<string, bool> ReadTableInfo(SqliteConnection connection)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "PRAGMA table_info(SpeedTestRecords)";
+        var result = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+            result[reader.GetString(1)] = reader.GetInt32(3) != 0;
+        return result;
+    }
+
+    private static bool IsNotNull(IReadOnlyDictionary<string, bool> columns, string name) =>
+        columns.TryGetValue(name, out var notNull) && notNull;
+
+    private static void RebuildNullableQualityColumns(SqliteConnection connection)
+    {
+        using var tx = connection.BeginTransaction();
+        var schemaObjects = new List<string>();
+        using (var indexQuery = connection.CreateCommand())
+        {
+            indexQuery.Transaction = tx;
+            indexQuery.CommandText = "SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = 'SpeedTestRecords' AND sql IS NOT NULL";
+            using var reader = indexQuery.ExecuteReader();
+            while (reader.Read()) schemaObjects.Add(reader.GetString(0));
+        }
+
+        try
+        {
+            using var create = connection.CreateCommand();
+            create.Transaction = tx;
+            create.CommandText = "CREATE TABLE SpeedTestRecords_new " + RecordColumns;
+            create.ExecuteNonQuery();
+
+            using var copy = connection.CreateCommand();
+            copy.Transaction = tx;
+            copy.CommandText = """
+                INSERT INTO SpeedTestRecords_new
+                    (Id, Timestamp, DownloadMbps, UploadMbps, LatencyMs, JitterMs, PacketLoss,
+                     NodeName, NetworkAdapterName, BytesDownloaded, BytesUploaded, DurationSeconds,
+                     ThreadCount, PeakMbps, WanLatencyMs, AverageTotalMbps, TotalBytes, TestType,
+                     BatchId, ErrorMessage)
+                SELECT Id, Timestamp, DownloadMbps, UploadMbps, LatencyMs, JitterMs, PacketLoss,
+                       NodeName, NetworkAdapterName, BytesDownloaded, BytesUploaded, DurationSeconds,
+                       ThreadCount, PeakMbps, WanLatencyMs, AverageTotalMbps, TotalBytes, TestType,
+                       BatchId, ErrorMessage
+                FROM SpeedTestRecords
+                """;
+            copy.ExecuteNonQuery();
+
+            // sqlite_sequence.name 没有唯一约束，INSERT OR REPLACE 会追加重复行。
+            // 在旧表仍存在时保留已分配过的最大编号，即使对应记录已被删除。
+            using var sequence = connection.CreateCommand();
+            sequence.Transaction = tx;
+            sequence.CommandText = """
+                UPDATE sqlite_sequence
+                SET seq = MAX(seq, (SELECT COALESCE(MAX(seq), 0) FROM sqlite_sequence WHERE name = 'SpeedTestRecords'))
+                WHERE name = 'SpeedTestRecords_new'
+                """;
+            sequence.ExecuteNonQuery();
+
+            using var drop = connection.CreateCommand();
+            drop.Transaction = tx;
+            drop.CommandText = "DROP TABLE SpeedTestRecords";
+            drop.ExecuteNonQuery();
+
+            using var rename = connection.CreateCommand();
+            rename.Transaction = tx;
+            rename.CommandText = "ALTER TABLE SpeedTestRecords_new RENAME TO SpeedTestRecords";
+            rename.ExecuteNonQuery();
+
+            foreach (var sql in schemaObjects)
+            {
+                using var restore = connection.CreateCommand();
+                restore.Transaction = tx;
+                restore.CommandText = sql;
+                restore.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+        catch
+        {
+            try { tx.Rollback(); } catch { }
+            throw;
         }
     }
 
@@ -175,9 +257,9 @@ public class DataService
         cmd.Parameters.AddWithValue("@ts", result.Timestamp.ToString("o"));
         cmd.Parameters.AddWithValue("@dl", (object?)result.DownloadMbps ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@ul", (object?)result.UploadMbps ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@lat", result.LatencyMs);
-        cmd.Parameters.AddWithValue("@jit", (object?)result.JitterMs ?? 0.0);
-        cmd.Parameters.AddWithValue("@pl", result.PacketLoss);
+        cmd.Parameters.AddWithValue("@lat", result.LatencyMs is > 0 ? result.LatencyMs.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("@jit", (object?)result.JitterMs ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@pl", (object?)result.PacketLoss ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@nn", result.NodeName);
         cmd.Parameters.AddWithValue("@na", result.NetworkAdapterName);
         cmd.Parameters.AddWithValue("@bd", result.BytesDownloaded);
@@ -186,7 +268,7 @@ public class DataService
         cmd.Parameters.AddWithValue("@tc", result.ThreadCount);
         cmd.Parameters.AddWithValue("@pk", result.PeakMbps);
         cmd.Parameters.AddWithValue("@wl", (object?)result.WanLatencyMs ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@at", result.AverageTotalMbps);
+        cmd.Parameters.AddWithValue("@at", (object?)result.AverageTotalMbps ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@tb", result.TotalBytes);
         cmd.Parameters.AddWithValue("@tt", result.TestType);
         cmd.Parameters.AddWithValue("@bid", (object?)result.BatchId ?? DBNull.Value);
@@ -232,9 +314,10 @@ public class DataService
                     Timestamp = DateTime.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
                     DownloadMbps = reader.IsDBNull(2) ? null : reader.GetDouble(2),
                     UploadMbps = reader.IsDBNull(3) ? null : reader.GetDouble(3),
-                    LatencyMs = reader.GetDouble(4),
-                    JitterMs = reader.IsDBNull(5) ? null : (reader.GetDouble(5) == 0 ? null : reader.GetDouble(5)),
-                    PacketLoss = reader.GetDouble(6),
+                    // 旧库以 0 表示延迟探测没有响应，不能把占位值显示为实测延迟。
+                    LatencyMs = reader.IsDBNull(4) || reader.GetDouble(4) <= 0 ? null : reader.GetDouble(4),
+                    JitterMs = reader.IsDBNull(5) ? null : reader.GetDouble(5),
+                    PacketLoss = reader.IsDBNull(6) ? null : reader.GetDouble(6),
                     NodeName = reader.GetString(7),
                     NetworkAdapterName = reader.GetString(8),
                     BytesDownloaded = reader.GetInt64(9),
@@ -243,7 +326,7 @@ public class DataService
                     ThreadCount = threadCount,
                     PeakMbps = peakMbps,
                     WanLatencyMs = reader.IsDBNull(14) ? null : reader.GetDouble(14),
-                    AverageTotalMbps = reader.GetDouble(15),
+                    AverageTotalMbps = reader.IsDBNull(15) ? null : reader.GetDouble(15),
                     TotalBytes = reader.GetInt64(16),
                     TestType = testType,
                     BatchId = reader.IsDBNull(18) ? null : reader.GetString(18),
@@ -396,7 +479,7 @@ public class DataService
             using var connection = OpenConnection();
             using var cmd = connection.CreateCommand();
             cmd.CommandText = """
-                SELECT COUNT(*), MAX(DownloadMbps), MAX(UploadMbps), AVG(DownloadMbps), MIN(LatencyMs),
+                SELECT COUNT(*), MAX(DownloadMbps), MAX(UploadMbps), AVG(DownloadMbps), MIN(CASE WHEN LatencyMs > 0 THEN LatencyMs END),
                        COALESCE(SUM(DownloadMbps), 0), COUNT(DownloadMbps)
                 FROM SpeedTestRecords
                 """;
@@ -459,8 +542,7 @@ public class DataService
                 stats.MaxUploadMbps = uploadMbps;
             }
 
-            if (!double.IsNaN(result.LatencyMs)
-                && (!stats.MinLatencyMs.HasValue || result.LatencyMs < stats.MinLatencyMs.Value))
+            if (result.LatencyMs is > 0 && (!stats.MinLatencyMs.HasValue || result.LatencyMs < stats.MinLatencyMs.Value))
             {
                 stats.MinLatencyMs = result.LatencyMs;
             }

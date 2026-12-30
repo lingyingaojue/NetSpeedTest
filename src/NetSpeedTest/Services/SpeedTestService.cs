@@ -1,14 +1,9 @@
-using System.Buffers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.IO;
 using System.Net;
 using System.Net.Http;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using System.Threading;
 using NetSpeedTest.Models;
-using NetSpeedTest.Services.Net;
 
 namespace NetSpeedTest.Services;
 
@@ -30,6 +25,115 @@ public partial class SpeedTestService
         _httpClient = httpClient;
         _networkInfo = networkInfo;
         _options = options;
+    }
+
+    // 单向与双向使用相同的请求判定。每个方向独立统计，同一 URL 的 GET 与 POST 不能互相抵消。
+    internal sealed class DirectionRequests(TestMode direction, List<string> urls, HttpClient http,
+        TrafficState traffic, CancellationToken testDeadline,
+        Action<string, string, double, double, long>? onUrlProgress = null)
+    {
+        private readonly UrlBalancer _balancer = new(urls, useFastestAfterProbe: direction == TestMode.Download);
+        private readonly byte[]? _payload = direction == TestMode.Upload ? CreateUploadPayload() : null;
+        private readonly Dictionary<string, (long Bytes, double Duration, double Peak)> _downloads =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        public async Task RunAsync(int workerId, CancellationToken requestCt)
+        {
+            var url = _balancer.GetUrlForWorker(workerId);
+            try
+            {
+                if (_payload != null)
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(requestCt);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                    await SendUploadAsync(http, url, _payload, timeout.Token);
+                    _balancer.ReportSuccess(url, 0, 0);
+                    return;
+                }
+
+                Action<double, double, long>? progress = null;
+                if (onUrlProgress != null)
+                {
+                    var host = GetHostFromUrl(url);
+                    progress = (elapsed, rate, bytes) => onUrlProgress(url, host, elapsed, rate, bytes);
+                }
+                var result = await TestDownloadCoreAsync(url, progress, requestCt, http, traffic, testDeadline);
+                _balancer.ReportSuccess(url, result.avgMbps, result.duration);
+                lock (_downloads)
+                {
+                    var prior = _downloads.GetValueOrDefault(url);
+                    _downloads[url] = (prior.Bytes + result.totalBytes, prior.Duration + result.duration,
+                        Math.Max(prior.Peak, result.peakMbps));
+                }
+            }
+            catch (OperationCanceledException) when (requestCt.IsCancellationRequested)
+            {
+                // 测速结束、用户取消或自适应缩容：没有请求结果，不能算作超时或成功。
+                throw;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+            {
+                _balancer.ReportTimeout(url);
+                await Task.Delay(200, requestCt);
+            }
+            catch (Exception ex)
+            {
+                _balancer.ReportFailure(url);
+                Logger.Log($"[{direction}] url={url} FAIL {ex.Message}");
+                await Task.Delay(500, requestCt);
+            }
+        }
+
+        // 在所有 worker 退出后读取快照，不为未分配或只有取消的 URL 生成明细。
+        public List<UrlTestDetail> BuildDetails()
+        {
+            var details = _balancer.BuildDetails(attemptedOnly: true);
+            foreach (var detail in details)
+            {
+                if (!_downloads.TryGetValue(detail.Url, out var download)) continue;
+                detail.BytesDownloaded = download.Bytes;
+                detail.DurationSeconds = download.Duration;
+                detail.PeakMbps = download.Peak;
+                detail.AvgMbps = Mbps(download.Bytes, download.Duration);
+            }
+            return details;
+        }
+    }
+
+    private static SpeedTestResult BuildResult(TrafficState traffic, double elapsed, string profileName,
+        List<NetworkAdapterInfo> adapters, int threadCount, DirectionRequests? download = null, DirectionRequests? upload = null)
+    {
+        var downloads = download?.BuildDetails() ?? [];
+        var uploads = upload?.BuildDetails() ?? [];
+        var downloadOk = downloads.Any(d => !d.IsFailed);
+        var uploadOk = uploads.Any(d => !d.IsFailed);
+        var (dl, ul) = traffic.AverageRates(elapsed);
+        // 网卡同时记录双向流量，即使 HTTP 失败也可能有握手、错误页或其他应用的流量。
+        return new SpeedTestResult
+        {
+            Timestamp = DateTime.Now,
+            DownloadMbps = downloadOk && traffic.HasCounterSample ? dl : null,
+            UploadMbps = uploadOk && traffic.HasCounterSample ? ul : null,
+            // 双向中只有一侧成功时，另一侧的错误页、握手等不能垫高峰值。
+            PeakMbps = !traffic.HasCounterSample ? 0 : (downloadOk, uploadOk) switch
+            {
+                (true, true) => traffic.PeakRate,
+                (true, false) => traffic.PeakDownload,
+                (false, true) => traffic.PeakUpload,
+                _ => 0
+            },
+            ErrorMessage = !downloadOk && !uploadOk ? "没有成功的测速请求" :
+                !traffic.HasCounterSample ? "未获取有效网卡流量样本" : null,
+            NodeName = profileName,
+            NetworkAdapterName = string.Join(", ", adapters.Select(a => a.Name)),
+            NetworkAdapterId = adapters.Count == 1 ? adapters[0].Id : null,
+            BytesDownloaded = traffic.Downloaded,
+            BytesUploaded = traffic.Sent,
+            TotalBytes = traffic.TotalBytes,
+            DurationSeconds = elapsed,
+            ThreadCount = threadCount,
+            UrlDetails = MergeFullUrlDetails(downloads, uploads)
+        };
     }
 
     /// <summary>
@@ -83,9 +187,6 @@ public partial class SpeedTestService
         threadCount = Math.Clamp(threadCount, 2, 1024);
 
         var overall = Stopwatch.StartNew();
-        var urlDetails = new List<UrlTestDetail>();
-        var allRateSamples = new List<double>();
-        var globalLock = new object();
         int activeThreads = 0;
         var traffic = new TrafficState();
 
@@ -108,78 +209,24 @@ public partial class SpeedTestService
         // 信号量控制并发度
         using var semaphore = new SemaphoreSlim(workerCount, workerCount);
 
-        var http = CreateEgressClient(adapters, client, out var isAdapterBound, out var ownsHttpClient);
+        var http = CreateEgressClient(adapters, client, out _, out var ownsHttpClient);
         using var ownedClient = ownsHttpClient ? http : null;
 
         var nicMonitorTask = StartNicMonitor(overall, internalCts.Token, adapters, traffic,
             onDownloadProgress, onUploadProgress, onAdapterRates,
             onAverageDownload, onAverageUpload, onAverageTotal, onAverageSpeed,
-            onTotalBytes, downloadAdaptive: adaptive);
+            onTotalBytes, downloadAdaptive: adaptive, mode: TestMode.Download);
 
-        var sourceIp = isAdapterBound ? GetAdapterSourceIp(adapters) : null;
+        var sourceIp = adapters.Count == 1 ? GetAdapterSourceIp(adapters) : null;
         var gwTasks = StartGatewayAndWanLatency(gateway, ctLinked, onLatency, onWanLatency, onJitter, onPacketLoss, sourceIp, http);
 
-        var urlBalancer = new UrlBalancer(urls, useFastestAfterProbe: true);
-
-        // 单次下载迭代：先轮转探测所有 URL，之后自动选择最优 URL；超时/失败自动避让
-        async Task RunOneDownloadAsync(int workerId, CancellationToken requestCt, CancellationToken globalCt)
-        {
-            var url = urlBalancer.GetUrlForWorker(workerId);
-            var detail = new UrlTestDetail { Url = url, Host = GetHostFromUrl(url) };
-            lock (globalLock) { urlDetails.Add(detail); }
-
-            try
-            {
-                var result = await TestDownloadCoreAsync(url,
-                    (elapsed, rate, bytes) =>
-                    {
-                        detail.BytesDownloaded = bytes;
-                        detail.AvgMbps = rate;
-                        detail.DurationSeconds = elapsed;
-                        onUrlProgress?.Invoke(url, detail.Host, elapsed, rate, bytes);
-                    },
-                    requestCt, http, traffic);
-                detail.AvgMbps = result.avgMbps;
-                detail.PeakMbps = result.peakMbps;
-                detail.BytesDownloaded = result.totalBytes;
-                detail.DurationSeconds = result.duration;
-                detail.RateHistory = result.history;
-                lock (globalLock) { allRateSamples.AddRange(result.history.Select(p => p.RateMbps)); }
-                urlBalancer.ReportSuccess(url, result.avgMbps, result.duration);
-                Logger.Log($"[D-URL] nic={adapters[0].Name} url={url} ok={result.totalBytes}B {result.avgMbps:F2}Mbps");
-            }
-            catch (OperationCanceledException)
-            {
-                if (requestCt.IsCancellationRequested && !globalCt.IsCancellationRequested)
-                {
-                    detail.IsTrimmed = true;
-                    return;
-                }
-
-                detail.IsFailed = true;
-                detail.ErrorMessage = "URL 请求超时";
-                Logger.Log($"[D-URL] nic={adapters[0].Name} url={url} TIMEOUT");
-                urlBalancer.ReportTimeout(url);
-                await Task.Delay(200, globalCt);
-            }
-            catch (Exception ex)
-            {
-                detail.IsFailed = true;
-                detail.ErrorMessage = ex.Message;
-                Logger.Log($"[D-URL] nic={adapters[0].Name} url={url} FAIL {ex.Message}");
-                urlBalancer.ReportFailure(url);
-                await Task.Delay(500, globalCt);
-            }
-        }
+        var download = new DirectionRequests(TestMode.Download, urls, http, traffic, timeoutCts.Token, onUrlProgress);
 
         // 线程池：固定模式每线程循环下载；自适应模式由控制器动态放行
         var tasks = new List<Task>(); var rampBatch = Math.Max(1, threadCount / 256);
         if (adaptive != null)
         {
-            adaptive.StartWorkers(ctLinked, async (workerId, requestCt) =>
-            {
-                await RunOneDownloadAsync(workerId, requestCt, ctLinked);
-            });
+            adaptive.StartWorkers(ctLinked, download.RunAsync);
         }
         else
         {
@@ -197,7 +244,7 @@ public partial class SpeedTestService
                         onActiveThreadCount?.Invoke(current);
                         while (!ctLinked.IsCancellationRequested)
                         {
-                            try { await RunOneDownloadAsync(idx, ctLinked, ctLinked); }
+                            try { await download.RunAsync(idx, ctLinked); }
                             catch (OperationCanceledException) { break; }
                         }
                     }
@@ -231,56 +278,8 @@ public partial class SpeedTestService
         }
         ct.ThrowIfCancellationRequested();
 
-        // 汇总结果
-        var (peakAggMbps, minAggMbps) = allRateSamples.Count > 0 ? (allRateSamples.Max(), allRateSamples.Min()) : (0, 0);
-
-        // 去重：合并同URL多轮明细（线程循环可能多次访问同一URL）
-        var dedupedDetails = urlDetails
-            .GroupBy(d => d.Url)
-            .Select(g =>
-            {
-                var considered = g.Where(d => !d.IsTrimmed).ToList();
-                if (considered.Count == 0) return null;
-                var succeeded = considered.Where(d => !d.IsFailed && d.BytesDownloaded > 0).ToList();
-                var first = considered[0];
-                return new UrlTestDetail
-                {
-                    Url = first.Url,
-                    Host = first.Host,
-                    AvgMbps = succeeded.Count > 0 ? succeeded.Average(d => d.AvgMbps) : 0,
-                    PeakMbps = succeeded.Count > 0 ? succeeded.Max(d => d.PeakMbps) : 0,
-                    BytesDownloaded = succeeded.Sum(d => d.BytesDownloaded),
-                    DurationSeconds = succeeded.Count > 0 ? succeeded.Sum(d => d.DurationSeconds) : 0,
-                    IsFailed = considered.All(d => d.IsFailed),
-                    ErrorMessage = considered.FirstOrDefault(d => d.IsFailed)?.ErrorMessage
-                };
-            })
-            .Where(d => d != null)
-            .Select(d => d!)
-            .ToList();
-
-        // 网卡级平均速率
-        var totalSec = Math.Max(overall.Elapsed.TotalSeconds, 0.1);
-        var (nicDlAvg, nicUlAvg) = traffic.AverageRates(totalSec);
-
-        return new SpeedTestResult
-        {
-            Timestamp = DateTime.Now,
-            DownloadMbps = nicDlAvg,
-            PeakMbps = peakAggMbps,
-            UploadMbps = nicUlAvg,
-            LatencyMs = 0,
-            JitterMs = 0,
-            PacketLoss = 0,
-            NodeName = profileName,
-            NetworkAdapterName = string.Join(", ", adapters.Select(a => a.Name ?? "")),
-            BytesDownloaded = traffic.Downloaded,
-            BytesUploaded = traffic.Sent,
-            TotalBytes = traffic.TotalBytes,
-            DurationSeconds = overall.Elapsed.TotalSeconds,
-            ThreadCount = adaptive != null ? Math.Max(1, adaptive.Peak) : threadCount,
-            UrlDetails = dedupedDetails
-        };
+        return BuildResult(traffic, overall.Elapsed.TotalSeconds, profileName, adapters,
+            adaptive != null ? Math.Max(1, adaptive.Peak) : threadCount, download: download);
     }
 
     /// <summary>

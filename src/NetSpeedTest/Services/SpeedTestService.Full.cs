@@ -1,14 +1,7 @@
-using System.Buffers;
-using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.IO;
-using System.Net;
 using System.Net.Http;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using System.Threading;
 using NetSpeedTest.Models;
-using NetSpeedTest.Services.Net;
 
 namespace NetSpeedTest.Services;
 
@@ -27,6 +20,7 @@ public partial class SpeedTestService
     {
         bool hasDl = dlUrls.Count > 0, hasUl = ulUrls.Count > 0;
         if (!hasDl && !hasUl) throw new ArgumentException("无可用测速地址");
+        if (adapters == null || adapters.Count == 0) throw new ArgumentException("至少需要一个活跃网卡");
         if (!hasDl) return await RunUploadTestAsync(ulUrls, threadCount, adapters, profileName, gateway, onDownloadProgress, onUploadProgress, onAdapterRates, onActiveThreadCount, onLatency, onWanLatency, onJitter, onAverageDownload, onAverageUpload, onAverageTotal, onTotalBytes, onPacketLoss, adaptiveThreadCap, ct, client);
         if (!hasUl) return await RunMultiUrlTestAsync(dlUrls, threadCount, adapters, profileName, gateway, null, onDownloadProgress, onUploadProgress, onAdapterRates, onActiveThreadCount, onLatency, onWanLatency, onJitter, onPacketLoss: onPacketLoss, adaptiveThreadCap: adaptiveThreadCap, onAverageDownload: onAverageDownload, onAverageUpload: onAverageUpload, onAverageTotal: onAverageTotal, onTotalBytes: onTotalBytes, ct: ct, client: client);
 
@@ -34,7 +28,7 @@ public partial class SpeedTestService
         threadCount = Math.Clamp(threadCount, 2, 1024);
         var overall = Stopwatch.StartNew(); int activeThreads = 0;
         var traffic = new TrafficState();
-        var http = CreateEgressClient(adapters, client, out var isAdapterBound, out var ownsHttpClient);
+        var http = CreateEgressClient(adapters, client, out _, out var ownsHttpClient);
         using var ownedClient = ownsHttpClient ? http : null;
 
         using var internalCts = new CancellationTokenSource();
@@ -70,75 +64,18 @@ public partial class SpeedTestService
 
         var nicMonitorFull = StartNicMonitor(overall, internalCts.Token, adapters, traffic,
             onDownloadProgress, onUploadProgress, onAdapterRates, onAverageDownload, onAverageUpload,
-            onAverageTotal, null, onTotalBytes, downloadAdaptive, uploadAdaptive);
-        var sourceIp = isAdapterBound ? GetAdapterSourceIp(adapters) : null;
+            onAverageTotal, null, onTotalBytes, downloadAdaptive, uploadAdaptive, mode: TestMode.Full);
+        var sourceIp = adapters.Count == 1 ? GetAdapterSourceIp(adapters) : null;
         var gwFullTasks = StartGatewayAndWanLatency(gateway, ctLinked, onLatency, onWanLatency, onJitter, onPacketLoss, sourceIp, http);
 
-        var rng = new Random(Guid.NewGuid().GetHashCode()); var buf = new byte[64 * 1024]; rng.NextBytes(buf);
-        var dlBalancer = new UrlBalancer(dlUrls, useFastestAfterProbe: true);
-        var ulBalancer = new UrlBalancer(ulUrls, useFastestAfterProbe: false);
-        async Task RunOneFullAsync(bool isDl, string url, CancellationToken requestCt)
-        {
-            try
-            {
-                if (isDl)
-                {
-                    using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(requestCt);
-                    headerCts.CancelAfter(TimeSpan.FromSeconds(10));
-                    // F-05：手动跟随重定向，逐跳校验目标为公网地址。
-                    using var resp = await SendWithValidatedRedirectsAsync(
-                        http, url, TimeSpan.FromSeconds(10), headerCts.Token);
-                    resp.EnsureSuccessStatusCode();
-                    await using var s = await resp.Content.ReadAsStreamAsync(requestCt);
-                    var b = ArrayPool<byte>.Shared.Rent(64 * 1024);
-                    try
-                    {
-                        while (!requestCt.IsCancellationRequested)
-                        {
-                            using var readCts = CancellationTokenSource.CreateLinkedTokenSource(requestCt);
-                            readCts.CancelAfter(TimeSpan.FromSeconds(15));
-                            var r = await s.ReadAsync(b.AsMemory(0, 64 * 1024), readCts.Token);
-                            if (r == 0) break;
-                            traffic.RecordDownload(r);
-                        }
-                        dlBalancer.ReportSuccess(url, 0, 0);
-                    }
-                    finally { ArrayPool<byte>.Shared.Return(b); }
-                }
-                else
-                {
-                    using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(requestCt, timeoutCts.Token);
-                    // 非 2xx（4xx/5xx）不代表上传成功，必须显式校验，否则会把失败算作成功吞吐。
-                    await SendUploadAsync(http, url, buf, linked.Token);
-                    ulBalancer.ReportSuccess(url, 0, 0);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                if (!requestCt.IsCancellationRequested)
-                {
-                    if (isDl) dlBalancer.ReportTimeout(url); else ulBalancer.ReportTimeout(url);
-                }
-                throw;
-            }
-            catch
-            {
-                if (isDl) dlBalancer.ReportFailure(url); else ulBalancer.ReportFailure(url);
-                await Task.Delay(500, requestCt);
-            }
-        }
+        var download = new DirectionRequests(TestMode.Download, dlUrls, http, traffic, timeoutCts.Token);
+        var upload = new DirectionRequests(TestMode.Upload, ulUrls, http, traffic, timeoutCts.Token);
 
         var tasks = new List<Task>(); var rampBatch = Math.Max(1, threadCount / 256);
-        if (downloadAdaptive != null)
+        if (downloadAdaptive != null && uploadAdaptive != null)
         {
-            downloadAdaptive.StartWorkers(ctLinked, (workerId, requestCt) =>
-                RunOneFullAsync(true, dlBalancer.GetUrlForWorker(workerId), requestCt));
-        }
-        if (uploadAdaptive != null)
-        {
-            uploadAdaptive.StartWorkers(ctLinked, (workerId, requestCt) =>
-                RunOneFullAsync(false, ulBalancer.GetUrlForWorker(workerId), requestCt));
+            downloadAdaptive.StartWorkers(ctLinked, download.RunAsync);
+            uploadAdaptive.StartWorkers(ctLinked, upload.RunAsync);
         }
         else
         {
@@ -150,7 +87,7 @@ public partial class SpeedTestService
                 {
                     int idx = i + j;
                     if (idx >= threadCount) break;
-                    bool isDl = j == 0;
+                    var requests = j == 0 ? download : upload;
 
                     tasks.Add(Task.Run(async () =>
                     {
@@ -161,8 +98,7 @@ public partial class SpeedTestService
                             onActiveThreadCount?.Invoke(c);
                             while (!ctLinked.IsCancellationRequested)
                             {
-                                var currentUrl = isDl ? dlBalancer.GetUrlForWorker(idx) : ulBalancer.GetUrlForWorker(idx);
-                                try { await RunOneFullAsync(isDl, currentUrl, ctLinked); }
+                                try { await requests.RunAsync(idx, ctLinked); }
                                 catch (OperationCanceledException) { break; }
                             }
                         }
@@ -193,22 +129,7 @@ public partial class SpeedTestService
             await Task.WhenAll(gwFullTasks.gatewayTask ?? Task.CompletedTask, gwFullTasks.wanTask, gwFullTasks.jitterTask, gwFullTasks.lossTask, nicMonitorFull);
         }
         ct.ThrowIfCancellationRequested();
-        var duration = Math.Max(overall.Elapsed.TotalSeconds, 0.1);
-        var (dl, ul) = traffic.AverageRates(duration);
-        return new SpeedTestResult
-        {
-            Timestamp = DateTime.Now, DownloadMbps = dl, UploadMbps = ul, PeakMbps = traffic.PeakRate,
-            JitterMs = 0, NodeName = profileName, NetworkAdapterName = string.Join(", ", adapters.Select(a => a.Name)),
-            BytesDownloaded = traffic.Downloaded, BytesUploaded = traffic.Sent, TotalBytes = traffic.TotalBytes,
-            DurationSeconds = duration, ThreadCount = useAdaptive ? Math.Max(1, combinedActivePeak) : threadCount,
-            UrlDetails = MergeFullUrlDetails(dlBalancer.BuildDetails(), ulBalancer.BuildDetails())
-        };
+        return BuildResult(traffic, overall.Elapsed.TotalSeconds, profileName, adapters,
+            useAdaptive ? Math.Max(1, combinedActivePeak) : threadCount, download, upload);
     }
-
-
-    /// <summary>
-    /// 创建本次测速使用的 HttpClient。
-    /// 单张显式勾选网卡且系统存在其他活动网卡时，绑定该网卡源 IP，避免流量按默认路由从
-    /// 其他网卡出去；系统只有一张活动网卡时保持默认路由，兼容单网卡环境。
-    /// </summary>
 }

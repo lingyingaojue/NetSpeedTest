@@ -107,8 +107,9 @@ public partial class ThemeIntegrationTests
     {
         WithDialogResources(ThemeMode.Dark, "en-US", () =>
         {
-            var dialog = new TestResultWindow(mode, 10, 120, 30, 1024, 150, 4, 32, 6, 0,
-                nicResults: [new SpeedTestResult { NetworkAdapterName = "Ethernet", DownloadMbps = 120, UploadMbps = 30 },
+            var dialog = new TestResultWindow(mode, 10, 120, 30, 1024, 150, 4, 32, 6, null,
+                nicResults: [new SpeedTestResult { NetworkAdapterName = "Ethernet", DownloadMbps = 120, UploadMbps = 30,
+                                                  TotalBytes = 1536, PacketLoss = 0 },
                              new SpeedTestResult { NetworkAdapterName = "Wi-Fi", ErrorMessage = "Disconnected" }]);
             try
             {
@@ -123,6 +124,36 @@ public partial class ThemeIntegrationTests
                 Assert.Equal(mode == TestMode.Upload ? 0 : 1, labels.Count(t => t == LocalizationService.Get("Metric_Download")));
                 Assert.Equal(mode == TestMode.Download ? 0 : 1, labels.Count(t => t == LocalizationService.Get("Metric_Upload")));
                 Assert.Single(labels, t => t == LocalizationService.Get("Metric_Lan"));
+                Assert.Single(labels, t => t == LocalizationService.Get("Metric_Traffic"));
+                Assert.Single(labels, t => t == LocalizationService.Get("Recent_PacketLoss"));
+                Assert.Contains("1.5 KB", labels);
+                Assert.Contains("0.0%", labels);
+                Assert.Equal("--", dialog.PacketLossValue.Text);
+                Assert.Contains(LocalizationService.Get("Res_PacketLoss") + ": --", dialog.BuildClipboardText());
+            }
+            finally { dialog.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(null, false, "Failed")]
+    [InlineData(0d, false, "Partial")]
+    [InlineData(12d, true, "Cancelled")]
+    public void Non_success_results_identify_the_outcome_and_preserve_unmeasured_values(double? download, bool cancelled, string title)
+    {
+        WithDialogResources(ThemeMode.Light, "en-US", () =>
+        {
+            var dialog = new TestResultWindow(TestMode.Full, 1, download, null, 0, download,
+                null, null, 0, null, notice: "Test stopped", cancelled: cancelled);
+            try
+            {
+                Assert.Equal(title, dialog.Title);
+                Assert.Equal(Visibility.Collapsed, dialog.SuccessIcon.Visibility);
+                Assert.Contains("Test stopped", dialog.BuildClipboardText());
+                Assert.Equal("--", dialog.LanValue.Text);
+                Assert.Equal("0 ms", dialog.JitterValue.Text);
+                Assert.Equal("--", dialog.UlValue.Text);
+                Assert.Equal(download.HasValue, dialog.TotalAvgValue.Text != "--");
             }
             finally { dialog.Close(); }
         });

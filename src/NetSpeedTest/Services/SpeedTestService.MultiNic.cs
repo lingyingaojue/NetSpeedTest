@@ -95,6 +95,17 @@ public partial class SpeedTestService
         }
     }
 
+    internal static Action<PacketLossSample>? BindPacketLoss(NetworkAdapterInfo adapter,
+        Action<PacketLossSample>? aggregate, MultiNicMetricCallbacks? metrics)
+    {
+        if (metrics?.OnPacketLoss is not { } perAdapter) return aggregate;
+        return sample =>
+        {
+            aggregate?.Invoke(sample);
+            perAdapter(adapter, sample);
+        };
+    }
+
     public async Task<List<SpeedTestResult>> RunMultiNicTestsAsync(
         List<string> dlUrls, List<string> ulUrls, int threadCount,
         List<NetworkAdapterInfo> adapters, string profileName, string? gateway = null,
@@ -146,29 +157,31 @@ public partial class SpeedTestService
             };
 
             Action<double>? singleLatency = onLatency;
-        Action<double>? singleWanLatency = onWanLatency;
-        Action<double>? singleJitter = onJitter;
-        if (metricCallbacks?.OnLatency != null) singleLatency = v => metricCallbacks!.OnLatency!(single, v);
-        if (metricCallbacks?.OnWanLatency != null) singleWanLatency = v => metricCallbacks!.OnWanLatency!(single, v);
-        if (metricCallbacks?.OnJitterRtt != null) singleJitter = v => metricCallbacks!.OnJitterRtt!(single, v);
+            Action<double>? singleWanLatency = onWanLatency;
+            Action<double>? singleJitter = onJitter;
+            if (metricCallbacks?.OnLatency != null) singleLatency = v => metricCallbacks.OnLatency(single, v);
+            if (metricCallbacks?.OnWanLatency != null) singleWanLatency = v => metricCallbacks.OnWanLatency(single, v);
+            if (metricCallbacks?.OnJitterRtt != null) singleJitter = v => metricCallbacks.OnJitterRtt(single, v);
+            var singleLoss = BindPacketLoss(single, onPacketLoss, metricCallbacks);
 
-        SpeedTestResult singleResult;
+            SpeedTestResult singleResult;
             if (hasDl && hasUl)
                 singleResult = await RunFullTestAsync(dlUrls, ulUrls, threadCount, monitor, profileName, nicGw,
                     singleDl, singleUl, singleAr, onActiveThreadCount,
                     singleLatency, singleWanLatency, singleJitter,
-                    onAverageDownload, onAverageUpload, onAverageTotal, onTotalBytes, onPacketLoss, 0, ct);
+                    onAverageDownload, onAverageUpload, onAverageTotal, onTotalBytes, singleLoss, 0, ct);
             else if (hasDl)
                 singleResult = await RunMultiUrlTestAsync(dlUrls, threadCount, monitor, profileName, nicGw,
                     null, singleDl, singleUl, singleAr, onActiveThreadCount,
                     singleLatency, singleWanLatency, singleJitter,
-                    onAverageSpeed, onAverageDownload, onAverageUpload, onAverageTotal, onTotalBytes, onPacketLoss, 0, ct);
+                    onAverageSpeed, onAverageDownload, onAverageUpload, onAverageTotal, onTotalBytes, singleLoss, 0, ct);
             else
                 singleResult = await RunUploadTestAsync(ulUrls, threadCount, monitor, profileName, nicGw,
                     singleDl, singleUl, singleAr, onActiveThreadCount,
                     singleLatency, singleWanLatency, singleJitter,
-                    onAverageDownload, onAverageUpload, onAverageTotal, onTotalBytes, onPacketLoss, 0, ct);
+                    onAverageDownload, onAverageUpload, onAverageTotal, onTotalBytes, singleLoss, 0, ct);
 
+            singleResult.NetworkAdapterId ??= single.Id;
             return new List<SpeedTestResult> { singleResult };
         }
 
@@ -187,11 +200,6 @@ public partial class SpeedTestService
             else failedAdapters.Add(a);
         }
 
-        using var lossCts = new CancellationTokenSource();
-        var lossMonitor = onPacketLoss == null
-            ? Task.CompletedTask
-            : StartPacketLossMonitor(_options.PacketLossTargetHost, lossCts.Token, onPacketLoss);
-
         try
         {
             if (nicClients.Count == 0)
@@ -201,6 +209,7 @@ public partial class SpeedTestService
                     Timestamp = DateTime.Now,
                     NodeName = profileName,
                     NetworkAdapterName = a.Name,
+                    NetworkAdapterId = a.Id,
                     ErrorMessage = "无法创建绑定连接",
                     TestType = (hasDl && hasUl ? TestMode.Full : hasDl ? TestMode.Download : TestMode.Upload).ToTestType()
                 }).ToList();
@@ -242,20 +251,21 @@ public partial class SpeedTestService
                 Action<double>? nicLatency = metricCallbacks?.OnLatency == null ? onLatency : v => metricCallbacks!.OnLatency!(adapter, v);
                 Action<double>? nicWanLatency = metricCallbacks?.OnWanLatency == null ? onWanLatency : v => metricCallbacks!.OnWanLatency!(adapter, v);
                 Action<double>? nicJitter = metricCallbacks?.OnJitterRtt == null ? onJitter : v => metricCallbacks!.OnJitterRtt!(adapter, v);
+                var nicPacketLoss = BindPacketLoss(adapter, onPacketLoss, metricCallbacks);
 
                 try
                 {
                     if (hasDl && hasUl)
                         return await RunFullTestAsync(dlUrls, ulUrls, perNicThreads, nicOnly, profileName, nicGw,
                             WrapDl(idx, adapter), WrapUl(idx, adapter), WrapAdapterRates(adapter), WrapAct(idx),
-                            nicLatency, nicWanLatency, nicJitter, WrapAvgDl(idx), WrapAvgUl(idx), WrapAvgTot(idx), WrapBytes(idx), null, perNicAdaptiveCap, ct, client);
+                            nicLatency, nicWanLatency, nicJitter, WrapAvgDl(idx), WrapAvgUl(idx), WrapAvgTot(idx), WrapBytes(idx), nicPacketLoss, perNicAdaptiveCap, ct, client);
                     if (hasDl)
                         return await RunMultiUrlTestAsync(dlUrls, perNicThreads, nicOnly, profileName, nicGw,
                             null, WrapDl(idx, adapter), WrapUl(idx, adapter), WrapAdapterRates(adapter), WrapAct(idx),
-                            nicLatency, nicWanLatency, nicJitter, WrapAvgSpd(idx), WrapAvgDl(idx), WrapAvgUl(idx), WrapAvgTot(idx), WrapBytes(idx), null, perNicAdaptiveCap, ct, client);
+                            nicLatency, nicWanLatency, nicJitter, WrapAvgSpd(idx), WrapAvgDl(idx), WrapAvgUl(idx), WrapAvgTot(idx), WrapBytes(idx), nicPacketLoss, perNicAdaptiveCap, ct, client);
                     return await RunUploadTestAsync(ulUrls, perNicThreads, nicOnly, profileName, nicGw,
                         WrapDl(idx, adapter), WrapUl(idx, adapter), WrapAdapterRates(adapter), WrapAct(idx),
-                        nicLatency, nicWanLatency, nicJitter, WrapAvgDl(idx), WrapAvgUl(idx), WrapAvgTot(idx), WrapBytes(idx), null, perNicAdaptiveCap, ct, client);
+                        nicLatency, nicWanLatency, nicJitter, WrapAvgDl(idx), WrapAvgUl(idx), WrapAvgTot(idx), WrapBytes(idx), nicPacketLoss, perNicAdaptiveCap, ct, client);
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
@@ -284,6 +294,7 @@ public partial class SpeedTestService
                     Timestamp = DateTime.Now,
                     NodeName = profileName,
                     NetworkAdapterName = a.Name,
+                    NetworkAdapterId = a.Id,
                     ErrorMessage = "无法创建绑定连接",
                     TestType = (hasDl && hasUl ? TestMode.Full : hasDl ? TestMode.Download : TestMode.Upload).ToTestType()
                 });
@@ -292,9 +303,6 @@ public partial class SpeedTestService
         }
         finally
         {
-            lossCts.Cancel();
-            try { await lossMonitor; } catch { }
-
             foreach (var x in nicClients)
                 if (x.client != null && !ReferenceEquals(x.client, _httpClient))
                     x.client.Dispose();

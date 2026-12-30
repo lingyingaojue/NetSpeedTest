@@ -9,15 +9,23 @@ public partial class TestResultWindow : Window
 {
     private readonly Action? _exportAction;
 
-    public TestResultWindow(TestMode testMode, double elapsed, double dlRate,
+    public TestResultWindow(TestMode testMode, double elapsed, double? dlRate,
         double? ulRate, long totalBytes,
-        double totalAvg, double lanLat, double wanLat, double jitter,
-        double packetLoss,
+        double? totalAvg, double? lanLat, double? wanLat, double? jitter,
+        double? packetLoss,
         Action? exportAction = null,
-        IEnumerable<SpeedTestResult>? nicResults = null)
+        IEnumerable<SpeedTestResult>? nicResults = null, string? notice = null, bool cancelled = false)
     {
         _exportAction = exportAction;
         InitializeComponent();
+        if (cancelled || !string.IsNullOrEmpty(notice))
+        {
+            Title = LocalizationService.Get(cancelled ? "Launch_Cancelled" :
+                dlRate.HasValue || ulRate.HasValue ? "Launch_AdapterPartial" : "Launch_AdapterFailed");
+            SuccessIcon.Visibility = Visibility.Collapsed;
+            ResultNotice.Text = notice ?? Title;
+            if (ResultNotice.Text != Title) ResultNotice.Visibility = Visibility.Visible;
+        }
         MaxHeight = Math.Min(MaxHeight, SystemParameters.WorkArea.Height * 0.94);
         MaxWidth = SystemParameters.WorkArea.Width * 0.94;
         SourceInitialized += (_, _) => WindowHelper.ApplyWindowChrome(this);
@@ -44,7 +52,7 @@ public partial class TestResultWindow : Window
         LanValue.Text = FormatHelper.FormatLatency(lanLat);
         JitterValue.Text = FormatHelper.FormatLatency(jitter);
         WanValue.Text = FormatHelper.FormatLatency(wanLat);
-        PacketLossValue.Text = $"{packetLoss:F1}%";
+        PacketLossValue.Text = FormatHelper.FormatPacketLoss(packetLoss);
     }
 
     internal string BuildClipboardText()
@@ -53,6 +61,7 @@ public partial class TestResultWindow : Window
         void Add(string key, string value) => sb.AppendLine($"{LocalizationService.Get(key)}: {value}");
 
         sb.AppendLine(LocalizationService.Get("Dlg_ResultSummary"));
+        if (!string.IsNullOrEmpty(ResultNotice.Text)) sb.AppendLine(ResultNotice.Text);
         if (DownloadRow.Visibility == Visibility.Visible) Add("Res_Download", DlValue.Text);
         if (UploadRow.Visibility == Visibility.Visible) Add("Res_Upload", UlValue.Text);
         if (TotalAvgRow.Visibility == Visibility.Visible) Add("Res_TotalAvg", TotalAvgValue.Text);

@@ -40,6 +40,10 @@ public static class FormatHelper
         return mins + " min " + secs + " s";
     }
 
+    public static string FormatPacketLoss(double? percent) => percent is >= 0 and <= 100
+        ? percent.Value.ToString("F1", CultureInfo.InvariantCulture) + "%"
+        : "--";
+
     public static string FormatLatency(double? ms)
     {
         if (!ms.HasValue) return "--";

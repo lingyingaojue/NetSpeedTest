@@ -36,16 +36,16 @@ public class SpeedTestResult
 
     public double? WanLatencyMs { get; set; }
 
-    public double AverageTotalMbps { get; set; }
+    public double? AverageTotalMbps { get; set; }
 
     public long TotalBytes { get; set; }
 
     public string TestType { get; set; } = "";
 
     /// <summary>
-    /// 平均延迟（ms）
+    /// 内网平均延迟（ms）；未收到有效响应时为空。
     /// </summary>
-    public double LatencyMs { get; set; }
+    public double? LatencyMs { get; set; }
 
     /// <summary>
     /// 抖动（标准差，ms）
@@ -53,9 +53,9 @@ public class SpeedTestResult
     public double? JitterMs { get; set; }
 
     /// <summary>
-    /// 丢包率（百分比）
+    /// 丢包率（百分比）；null 表示未测，0 表示实测无丢包
     /// </summary>
-    public double PacketLoss { get; set; }
+    public double? PacketLoss { get; set; }
 
     /// <summary>
     /// 使用的节点名称

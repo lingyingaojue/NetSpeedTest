@@ -14,7 +14,7 @@ namespace NetSpeedTest.Services;
 
 public partial class SpeedTestService
 {
-    private sealed class TrafficState
+    internal sealed class TrafficState
     {
         // HTTP 有效载荷由 worker 逐块累加；网卡收发包含协议开销，只由监测任务更新。
         private long _downloaded;
@@ -22,20 +22,83 @@ public partial class SpeedTestService
         public void RecordDownload(int count) => Interlocked.Add(ref _downloaded, count);
         public long Received, Sent;
         public long TotalBytes => Received + Sent;
-        public double? AverageStart;
-        public long WarmupReceived, WarmupSent, WarmupDownloaded;
-        public bool IsCompensating;
-        public double PeakRate, BelowThresholdSec, DropStartTime;
-        public double TotalDropDuration;
+        public bool HasCounterSample { get; set; }
+        public double? AverageStart { get; private set; }
+        private long _warmupReceived, _warmupSent;
+        public bool IsCompensating { get; private set; }
+        public double PeakRate { get; private set; }
+        public double PeakDownload { get; private set; }
+        public double PeakUpload { get; private set; }
+        private double _referenceRate, _belowThresholdSec;
+
+        public void StartAverage(double elapsed)
+        {
+            AverageStart = elapsed;
+            _warmupReceived = Received;
+            _warmupSent = Sent;
+        }
 
         public (double Download, double Upload) AverageRates(double elapsed)
         {
-            var duration = Math.Max(0.1, elapsed - (AverageStart ?? 0) - TotalDropDuration);
-            return (Mbps(Received - WarmupReceived, duration), Mbps(Sent - WarmupSent, duration));
+            // 掉速补偿只影响并发控制。不能保留掉速期间的流量，却从分母中扣除这段时间。
+            if (AverageStart is not double start || elapsed <= start)
+                return (Mbps(Received, elapsed), Mbps(Sent, elapsed));
+            return (Mbps(Received - _warmupReceived, elapsed - start), Mbps(Sent - _warmupSent, elapsed - start));
+        }
+
+        public void ObserveRate(TestMode mode, double download, double upload, double interval, SpeedTestOptions options)
+        {
+            var rate = ModeRate(mode, download, upload);
+            PeakDownload = Math.Max(PeakDownload, download);
+            PeakUpload = Math.Max(PeakUpload, upload);
+            PeakRate = Math.Max(PeakRate, rate);
+            _referenceRate = Math.Max(_referenceRate, rate);
+            if (!options.CompensationEnabled || !AverageStart.HasValue) return;
+            if (rate >= _referenceRate * options.CompensationThreshold)
+            {
+                // 恢复后重设控制器的参照值，不得覆盖整场测速已观测到的峰值。
+                if (IsCompensating) _referenceRate = rate;
+                IsCompensating = false;
+                _belowThresholdSec = 0;
+            }
+            else if (!IsCompensating)
+            {
+                _belowThresholdSec += interval;
+                IsCompensating = _belowThresholdSec >= options.CompensationConfirmSec;
+            }
         }
     }
 
-    private static double Mbps(long bytes, double seconds) => seconds > 0 ? bytes * 8.0 / (seconds * 1_000_000.0) : 0;
+    internal static double ModeRate(TestMode mode, double download, double upload) => mode switch
+    {
+        TestMode.Download => download,
+        TestMode.Upload => upload,
+        _ => download + upload
+    };
+
+    private static double Mbps(double bytes, double seconds) => seconds > 0 ? bytes * 8.0 / (seconds * 1_000_000.0) : 0;
+
+    internal sealed class RateWindow(double windowSeconds)
+    {
+        private readonly Queue<(double End, double Duration, long Received, long Sent)> _samples = new();
+
+        public (double Download, double Upload) Add(double end, double interval, long received, long sent)
+        {
+            if (interval > 0) _samples.Enqueue((end, interval, received, sent));
+            var cutoff = end - windowSeconds;
+            while (_samples.TryPeek(out var oldest) && oldest.End <= cutoff) _samples.Dequeue();
+            double seconds = 0, rx = 0, tx = 0;
+            foreach (var sample in _samples)
+            {
+                // 轮询周期未必整除窗口；按相交时长折算边界样本，不能多算一整个周期。
+                var overlap = Math.Min(sample.Duration, sample.End - cutoff);
+                seconds += overlap;
+                rx += sample.Received * (overlap / sample.Duration);
+                tx += sample.Sent * (overlap / sample.Duration);
+            }
+            return (Mbps(rx, seconds), Mbps(tx, seconds));
+        }
+    }
 
     /// <summary>
     /// URL 负载均衡器：探索阶段 worker 轮转覆盖全部 URL；全部探测后切换到最优 URL；不健康 URL 自动避让。
@@ -221,14 +284,14 @@ public partial class SpeedTestService
         var previous = new Dictionary<string, (long Received, long Sent)>();
         foreach (var adapter in adapters)
             if (_networkInfo.GetCurrentBytes(adapter.Id) is { } initial) previous[adapter.Id] = initial;
-        if (_options.AverageDelaySec <= 0) st.AverageStart = 0;
+        if (_options.AverageDelaySec <= 0) st.StartAverage(0);
 
         return Task.Run(async () =>
         {
             try
             {
                 double lastTime = 0;
-                var window = new List<(double Time, double Duration, long Received, long Sent)>();
+                var window = new RateWindow(_options.RateWindowSec);
                 // 方向级启动预热：某方向尚未产生流量前不让对应控制器观察，
                 // 避免首个 0 样本把 _bestRate 锁死或把后续起量误判为掉速。
                 var downloadAdaptiveSeen = false;
@@ -236,7 +299,10 @@ public partial class SpeedTestService
                 while (true)
                 {
                     // 只在所有 worker 退出后停止；取消和超时也必须交付最后一个不完整的周期。
-                    try { await Task.Delay(_options.NicPollIntervalMs, stop); }
+                    var wait = _options.NicPollIntervalMs;
+                    if (!st.AverageStart.HasValue)
+                        wait = Math.Min(wait, Math.Max(1, (int)Math.Ceiling((_options.AverageDelaySec - overall.Elapsed.TotalSeconds) * 1000)));
+                    try { await Task.Delay(wait, stop); }
                     catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
                     var final = stop.IsCancellationRequested;
                     var e = overall.Elapsed.TotalSeconds;
@@ -247,6 +313,7 @@ public partial class SpeedTestService
                         if (_networkInfo.GetCurrentBytes(adapter.Id) is not { } current) continue;
                         if (previous.TryGetValue(adapter.Id, out var prior))
                         {
+                            st.HasCounterSample = true;
                             // 网卡重置后从新基线继续，不能回退累计量或把历史计数当作本次流量。
                             var rx = Math.Max(0, current.Received - prior.Received);
                             var tx = Math.Max(0, current.Sent - prior.Sent);
@@ -259,53 +326,23 @@ public partial class SpeedTestService
                     st.Received += received;
                     st.Sent += sent;
                     var downloaded = st.Downloaded;
-                    if (!final && !st.AverageStart.HasValue && e >= _options.AverageDelaySec)
-                    {
-                        st.AverageStart = e;
-                        st.WarmupReceived = st.Received;
-                        st.WarmupSent = st.Sent;
-                        st.WarmupDownloaded = downloaded;
-                    }
+                    if (!final && !st.AverageStart.HasValue && e >= _options.AverageDelaySec) st.StartAverage(e);
 
-                    window.Add((e, interval, received, sent));
-                    window.RemoveAll(sample => e - sample.Time > _options.RateWindowSec);
-                    var seconds = window.Sum(sample => sample.Duration);
-                    var downloadRate = Mbps(window.Sum(sample => sample.Received), seconds);
-                    var uploadRate = Mbps(window.Sum(sample => sample.Sent), seconds);
+                    var (downloadRate, uploadRate) = window.Add(e, interval, received, sent);
                     totalBytes?.Invoke(st.TotalBytes);
                     download?.Invoke(e, downloadRate, downloaded);
                     upload?.Invoke(e, uploadRate, st.Sent);
-                    if (st.AverageStart is double start)
+                    if (st.HasCounterSample && (final || st.AverageStart is double start && e > start))
                     {
                         var (dl, ul) = st.AverageRates(e);
-                        averageDownload?.Invoke(dl);
-                        averageUpload?.Invoke(ul);
-                        averageTotal?.Invoke(dl + ul);
-                        averageSpeed?.Invoke(Mbps(downloaded - st.WarmupDownloaded, e - start));
+                        if (mode != TestMode.Upload) averageDownload?.Invoke(dl);
+                        if (mode != TestMode.Download) averageUpload?.Invoke(ul);
+                        var average = ModeRate(mode, dl, ul);
+                        averageTotal?.Invoke(average);
+                        averageSpeed?.Invoke(average);
                     }
-                    var combined = Math.Max(downloadRate, uploadRate);
-                    if (combined > st.PeakRate) st.PeakRate = combined;
+                    st.ObserveRate(mode, downloadRate, uploadRate, interval, _options);
                     if (final) break;
-                    if (_options.CompensationEnabled && st.AverageStart.HasValue)
-                    {
-                        if (!st.IsCompensating && st.PeakRate > 0 && combined < st.PeakRate * _options.CompensationThreshold)
-                        {
-                            st.BelowThresholdSec += interval;
-                            if (st.BelowThresholdSec >= _options.CompensationConfirmSec)
-                            {
-                                st.IsCompensating = true;
-                                st.BelowThresholdSec = 0;
-                                st.DropStartTime = e;
-                            }
-                        }
-                        else if (st.IsCompensating && combined > st.PeakRate * 0.5)
-                        {
-                            st.IsCompensating = false;
-                            st.PeakRate = combined;
-                            st.TotalDropDuration += e - st.DropStartTime;
-                        }
-                        else if (!st.IsCompensating) { st.BelowThresholdSec = 0; }
-                    }
                     downloadAdaptiveSeen |= downloadRate > 0;
                     uploadAdaptiveSeen |= uploadRate > 0;
                     if (downloadAdaptiveSeen) downloadAdaptive?.Observe(downloadRate, st.IsCompensating, e);

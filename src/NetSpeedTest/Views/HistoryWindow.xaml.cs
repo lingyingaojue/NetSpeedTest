@@ -53,7 +53,7 @@ public partial class HistoryPage : UserControl
             Field("Hist_UlAvg", FormatHelper.FormatRate(r.UploadMbps)),
             Field("Hist_WanAvg", FormatHelper.FormatLatency(r.WanLatencyMs)),
             Field("Hist_LanAvg", FormatHelper.FormatLatency(r.LatencyMs)),
-            Field("Hist_Loss", $"{r.PacketLoss:F1}%"),
+            Field("Hist_Loss", FormatHelper.FormatPacketLoss(r.PacketLoss)),
             Field("Hist_TotalAvg", FormatHelper.FormatRate(r.AverageTotalMbps)),
             Field("Hist_Traffic", FormatHelper.FormatBytes(r.TotalBytes)),
             Field("Hist_Duration", FormatHelper.FormatDuration(r.DurationSeconds)),
@@ -61,7 +61,9 @@ public partial class HistoryPage : UserControl
             Field("Hist_Profile", r.NodeName),
             Field("Hist_Threads", r.ThreadCount.ToString())
         };
-        MessageBox.Show(Window.GetWindow(this), string.Join(Environment.NewLine, details),
+        var text = string.Join(Environment.NewLine, details);
+        if (!string.IsNullOrEmpty(r.ErrorMessage)) text = r.ErrorMessage + Environment.NewLine + text;
+        MessageBox.Show(Window.GetWindow(this), text,
             LocalizationService.Get("Mg_RecordDetails"), MessageBoxButton.OK, MessageBoxImage.Information);
 
         static string Field(string key, string value) => $"{LocalizationService.Get(key)}: {value}";

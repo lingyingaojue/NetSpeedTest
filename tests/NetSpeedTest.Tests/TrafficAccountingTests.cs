@@ -23,7 +23,7 @@ public sealed class TrafficAccountingTests
     }
 
     // 每个方向只成功一次，之后等待测速预算耗尽。所有请求都在内存里完成。
-    private sealed class OneResponse : HttpMessageHandler
+    private sealed class OneResponse(bool validDownload = true, bool validUpload = true) : HttpMessageHandler
     {
         private int _gets, _posts;
 
@@ -32,9 +32,9 @@ public sealed class TrafficAccountingTests
             var download = request.Method == HttpMethod.Get;
             var count = download ? Interlocked.Increment(ref _gets) : Interlocked.Increment(ref _posts);
             if (count > 1) await Task.Delay(Timeout.Infinite, ct);
-            return new HttpResponseMessage(HttpStatusCode.OK)
+            return new HttpResponseMessage(!download && !validUpload ? HttpStatusCode.Forbidden : HttpStatusCode.OK)
             {
-                Content = new ByteArrayContent(new byte[download ? Payload : 0])
+                Content = new ByteArrayContent(new byte[download && validDownload ? Payload : 0])
             };
         }
     }
@@ -53,10 +53,12 @@ public sealed class TrafficAccountingTests
             NicPollIntervalMs = 60000, AverageDelaySec = 0
         });
         long downloaded = -1, uploaded = -1, total = -1;
+        double? average = null;
         var result = await service.RunFullTestAsync(mode == TestMode.Upload ? [] : [Url],
             mode == TestMode.Download ? [] : [Url], 2, [new() { Id = "offline" }], "test",
             onActiveThreadCount: n => { if (n == 0) counters.Drained = true; },
             onDownloadProgress: (_, _, b) => downloaded = b, onUploadProgress: (_, _, b) => uploaded = b,
+            onAverageTotal: value => average = value,
             onTotalBytes: b => total = b, client: client).WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Equal(2, counters.Reads);
@@ -67,8 +69,66 @@ public sealed class TrafficAccountingTests
         Assert.Equal(uploaded, result.BytesUploaded);
         Assert.Equal(total, result.TotalBytes);
         var duration = Assert.IsType<double>(result.DurationSeconds);
-        Assert.Equal(80000 * 8 / 1e6 / duration, Assert.IsType<double>(result.DownloadMbps), 6);
-        Assert.Equal(70000 * 8 / 1e6 / duration, Assert.IsType<double>(result.UploadMbps), 6);
+        if (mode == TestMode.Upload) Assert.Null(result.DownloadMbps);
+        else Assert.Equal(80000 * 8 / 1e6 / duration, Assert.IsType<double>(result.DownloadMbps), 6);
+        if (mode == TestMode.Download) Assert.Null(result.UploadMbps);
+        else Assert.Equal(70000 * 8 / 1e6 / duration, Assert.IsType<double>(result.UploadMbps), 6);
+        var expected = (result.DownloadMbps ?? 0) + (result.UploadMbps ?? 0);
+        Assert.Equal(expected, Assert.IsType<double>(average), 6);
+        Assert.Equal(expected, result.PeakMbps, 6);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public async Task Empty_download_and_rejected_upload_do_not_turn_background_traffic_into_results(bool dl, bool ul)
+    {
+        using var client = new HttpClient(new OneResponse(dl, ul));
+        var counters = new Counters();
+        var service = new SpeedTestService(client, counters, new SpeedTestOptions
+        {
+            AdaptiveThreadsEnabled = false, ThreadRampUpMs = 0, TestTimeoutSec = 1,
+            NicPollIntervalMs = 60000, AverageDelaySec = 0
+        });
+        var result = await service.RunFullTestAsync([Url], [Url], 2, [new() { Id = "test-card" }], "test",
+            onActiveThreadCount: n => { if (n == 0) counters.Drained = true; }, client: client)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("test-card", result.NetworkAdapterId);
+        Assert.Equal(dl, result.DownloadMbps.HasValue);
+        Assert.Equal(ul, result.UploadMbps.HasValue);
+        Assert.Equal(dl || ul, result.ErrorMessage == null);
+        Assert.Collection(result.UrlDetails, d => Assert.Equal(!dl, d.IsFailed), u => Assert.Equal(!ul, u.IsFailed));
+        Assert.Equal(150000, result.TotalBytes);
+        Assert.Equal((result.DownloadMbps ?? 0) + (result.UploadMbps ?? 0), result.PeakMbps, 6);
+    }
+
+    [Fact]
+    public void Compensation_preserves_measured_time_and_the_actual_peak()
+    {
+        var state = new SpeedTestService.TrafficState { Received = 1000000, Sent = 100000 };
+        state.StartAverage(2);
+        var options = new SpeedTestOptions { CompensationConfirmSec = 2, CompensationThreshold = 0.6 };
+        state.ObserveRate(TestMode.Download, 8, 100, 1, options);
+        state.ObserveRate(TestMode.Download, 1, 100, 2, options);
+        Assert.True(state.IsCompensating);
+        state.ObserveRate(TestMode.Download, 4.5, 100, 1, options);
+        Assert.True(state.IsCompensating);
+        state.ObserveRate(TestMode.Download, 6, 100, 1, options);
+        Assert.False(state.IsCompensating);
+        Assert.Equal(8, state.PeakRate);
+        state.Received += 2500000;
+        state.Sent += 625000;
+        Assert.Equal((4d, 1d), state.AverageRates(7));
+    }
+
+    [Fact]
+    public void Rolling_rate_observes_the_exact_window_and_fractional_intervals()
+    {
+        var window = new SpeedTestService.RateWindow(2);
+        Assert.Equal((8d, 4d), window.Add(2, 2, 2000000, 1000000));
+        Assert.Equal((2d, 1d), window.Add(3.5, 1.5, 0, 0));
+        Assert.Equal((0d, 0d), window.Add(4, .5, 0, 0));
     }
 
     [Fact]

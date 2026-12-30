@@ -24,7 +24,7 @@ public partial class SpeedTestService
 
     private static async Task<(double avgMbps, double peakMbps, long totalBytes, double duration, List<RateDataPoint> history)>
         TestDownloadCoreAsync(string url, Action<double, double, long>? onProgress, CancellationToken ct,
-            HttpClient client, TrafficState? traffic)
+            HttpClient client, TrafficState? traffic, CancellationToken testDeadline = default)
     {
         const int bufferSize = 64 * 1024;
 
@@ -51,6 +51,7 @@ public partial class SpeedTestService
         // F-05：手动跟随重定向，逐跳校验目标为公网地址。
         using var response = await SendWithValidatedRedirectsAsync(
             client, url, TimeSpan.FromSeconds(10), headerCts.Token);
+        headerCts.Token.ThrowIfCancellationRequested();
         response.EnsureSuccessStatusCode();
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -65,6 +66,7 @@ public partial class SpeedTestService
                 using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 readCts.CancelAfter(TimeSpan.FromSeconds(15));
                 var bytesRead = await stream.ReadAsync(buffer.AsMemory(0, bufferSize), readCts.Token);
+                readCts.Token.ThrowIfCancellationRequested();
                 if (bytesRead == 0)
                     break;
 
@@ -75,6 +77,11 @@ public partial class SpeedTestService
                 if (elapsed - lastReportTime >= 0.2) Report(elapsed);
             }
         }
+        catch (OperationCanceledException) when (totalBytes > 0 && ct.IsCancellationRequested && testDeadline.IsCancellationRequested)
+        {
+            // 持续下载可能在测速结束前始终没有 EOF。仅正常到时可结算已收到的有效载荷，
+            // 缩容、外部取消及单次读取超时仍由调用方处理。
+        }
         finally
         {
             stopwatch.Stop();
@@ -83,6 +90,7 @@ public partial class SpeedTestService
             Report(stopwatch.Elapsed.TotalSeconds);
         }
 
+        if (totalBytes == 0) throw new InvalidDataException("下载响应没有有效载荷");
         var duration = stopwatch.Elapsed.TotalSeconds;
         var avgMbps = duration > 0 ? totalBytes * 8.0 / (duration * 1_000_000.0) : 0;
         return (avgMbps, peakMbps, totalBytes, duration, history);

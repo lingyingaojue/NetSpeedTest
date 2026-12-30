@@ -1,25 +1,26 @@
-using System.Buffers;
-using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.IO;
-using System.Net;
 using System.Net.Http;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using System.Threading;
 using NetSpeedTest.Models;
-using NetSpeedTest.Services.Net;
 
 namespace NetSpeedTest.Services;
 
 public partial class SpeedTestService
 {
+    private static byte[] CreateUploadPayload()
+    {
+        var payload = new byte[64 * 1024];
+        Random.Shared.NextBytes(payload);
+        return payload;
+    }
+
     internal static async Task SendUploadAsync(HttpClient http, string url, byte[] payload, CancellationToken ct)
     {
         using var content = new ByteArrayContent(payload);
         content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
         using var resp = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        ct.ThrowIfCancellationRequested();
         resp.EnsureSuccessStatusCode();
     }
 
@@ -40,7 +41,7 @@ public partial class SpeedTestService
         ct.ThrowIfCancellationRequested();
         var overall = Stopwatch.StartNew(); int activeThreads = 0;
         var traffic = new TrafficState();
-        var http = CreateEgressClient(adapters, client, out var isAdapterBound, out var ownsHttpClient);
+        var http = CreateEgressClient(adapters, client, out _, out var ownsHttpClient);
         using var ownedClient = ownsHttpClient ? http : null;
 
         using var internalCts = new CancellationTokenSource();
@@ -60,50 +61,16 @@ public partial class SpeedTestService
 
         var nicMonitorUpload = StartNicMonitor(overall, internalCts.Token, adapters, traffic,
             onDownloadProgress, onUploadProgress, onAdapterRates, onAverageDownload, onAverageUpload,
-            onAverageTotal, null, onTotalBytes, uploadAdaptive: adaptive);
-        var sourceIp = isAdapterBound ? GetAdapterSourceIp(adapters) : null;
+            onAverageTotal, null, onTotalBytes, uploadAdaptive: adaptive, mode: TestMode.Upload);
+        var sourceIp = adapters.Count == 1 ? GetAdapterSourceIp(adapters) : null;
         var gwUploadTasks = StartGatewayAndWanLatency(gateway, ctLinked, onLatency, onWanLatency, onJitter, onPacketLoss, sourceIp, http);
 
-        var rng = new Random(Guid.NewGuid().GetHashCode()); var buf = new byte[64 * 1024]; rng.NextBytes(buf);
-        var urlBalancer = new UrlBalancer(urls, useFastestAfterProbe: false);
-
-
-        async Task RunOneUploadAsync(int workerId, CancellationToken requestCt, CancellationToken globalCt)
-        {
-            var url = urlBalancer.GetUrlForWorker(workerId);
-            try
-            {
-                using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                using var linked = CancellationTokenSource.CreateLinkedTokenSource(requestCt, timeoutCts.Token);
-                // 非 2xx（4xx/5xx）不代表上传成功，必须显式校验，否则会把失败算作成功吞吐。
-                await SendUploadAsync(http, url, buf, linked.Token);
-                urlBalancer.ReportSuccess(url, 0, 0);
-            }
-            catch (OperationCanceledException)
-            {
-                if (requestCt.IsCancellationRequested && !globalCt.IsCancellationRequested)
-                {
-                    urlBalancer.ReportTimeout(url);
-                    await Task.Delay(200, globalCt);
-                    return;
-                }
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Logger.Log($"[D-URL] nic={adapters[0].Name} url={url} FAIL {ex.Message}");
-                urlBalancer.ReportFailure(url);
-                await Task.Delay(500, globalCt);
-            }
-        }
+        var upload = new DirectionRequests(TestMode.Upload, urls, http, traffic, timeoutCts.Token);
 
         var tasks = new List<Task>(); var rampBatch = Math.Max(1, threadCount / 256);
         if (adaptive != null)
         {
-            adaptive.StartWorkers(ctLinked, async (workerId, requestCt) =>
-            {
-                await RunOneUploadAsync(workerId, requestCt, ctLinked);
-            });
+            adaptive.StartWorkers(ctLinked, upload.RunAsync);
         }
         else
         {
@@ -121,7 +88,7 @@ public partial class SpeedTestService
                         onActiveThreadCount?.Invoke(c);
                         while (!ctLinked.IsCancellationRequested)
                         {
-                            try { await RunOneUploadAsync(idx, ctLinked, ctLinked); }
+                            try { await upload.RunAsync(idx, ctLinked); }
                             catch (OperationCanceledException) { break; }
                         }
                     }
@@ -150,16 +117,7 @@ public partial class SpeedTestService
             await Task.WhenAll(gwUploadTasks.gatewayTask ?? Task.CompletedTask, gwUploadTasks.wanTask, gwUploadTasks.jitterTask, gwUploadTasks.lossTask, nicMonitorUpload);
         }
         ct.ThrowIfCancellationRequested();
-        var duration = Math.Max(overall.Elapsed.TotalSeconds, 0.1);
-        var (dl, ul) = traffic.AverageRates(duration);
-        return new SpeedTestResult
-        {
-            Timestamp = DateTime.Now, DownloadMbps = dl, UploadMbps = ul, PeakMbps = traffic.PeakRate,
-            JitterMs = 0, NodeName = profileName, NetworkAdapterName = string.Join(", ", adapters.Select(a => a.Name)),
-            BytesUploaded = traffic.Sent, TotalBytes = traffic.TotalBytes, DurationSeconds = duration,
-            ThreadCount = adaptive != null ? Math.Max(1, adaptive.Peak) : threadCount, UrlDetails = urlBalancer.BuildDetails()
-        };
+        return BuildResult(traffic, overall.Elapsed.TotalSeconds, profileName, adapters,
+            adaptive != null ? Math.Max(1, adaptive.Peak) : threadCount, upload: upload);
     }
-
-    // ====== 双向测速（下载+上传同时跑） ======
 }

@@ -318,10 +318,10 @@ public partial class HistoryViewModel : ObservableObject
     internal static string FormatCsvRow(SpeedTestResult r) => string.Create(CultureInfo.InvariantCulture,
         $"{r.Timestamp:yyyy-MM-dd HH:mm:ss},{EscapeCsv(r.TestType)},{EscapeCsv(r.NodeName)},{r.ThreadCount}," +
         $"{FormatCsv(r.DownloadMbps)},{FormatCsv(r.UploadMbps)},{FormatCsvLatency(r.LatencyMs)}," +
-        $"{FormatCsv(r.WanLatencyMs)},{r.PacketLoss:F1},{FormatCsv(r.AverageTotalMbps)},{r.TotalBytes},{r.DurationSeconds:F1}," +
+        $"{FormatCsv(r.WanLatencyMs)},{FormatCsv(r.PacketLoss)},{FormatCsv(r.AverageTotalMbps)},{r.TotalBytes},{r.DurationSeconds:F1}," +
         $"{EscapeCsv(r.NetworkAdapterName)},{EscapeCsv(r.BatchId)}");
 
     private static string EscapeCsv(string? s) => $"\"{(s ?? "").Replace("\"", "\"\"")}\"";
     private static string FormatCsv(double? v) => v.HasValue && !double.IsNaN(v.Value) ? v.Value.ToString("F1", CultureInfo.InvariantCulture) : "";
-    private static string FormatCsvLatency(double v) => double.IsNaN(v) ? "" : v.ToString("F0", CultureInfo.InvariantCulture);
+    private static string FormatCsvLatency(double? v) => v is > 0 ? v.Value.ToString("F0", CultureInfo.InvariantCulture) : "";
 }

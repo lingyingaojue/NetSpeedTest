@@ -10,6 +10,8 @@
     <Window.Resources>
         <converters:RateDisplayConverter x:Key="Rate" />
         <converters:LatencyDisplayConverter x:Key="Latency" />
+        <converters:BytesDisplayConverter x:Key="Bytes" />
+        <converters:PacketLossDisplayConverter x:Key="PacketLoss" />
         <converters:NotNullConverter x:Key="HasError" />
         <Style x:Key="RateValue" TargetType="TextBlock" BasedOn="{StaticResource NstPageTitle}">
             <Setter Property="FontSize" Value="28" />
@@ -40,7 +42,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,20">
-            <ui:SymbolIcon Symbol="CheckmarkCircle24" Filled="True" FontSize="28" Margin="0,0,10,0"
+            <ui:SymbolIcon x:Name="SuccessIcon" Symbol="CheckmarkCircle24" Filled="True" FontSize="28" Margin="0,0,10,0"
                            VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <ui:SymbolIcon Symbol="Timer20" FontSize="16" Foreground="{DynamicResource TextMutedBrush}" />
@@ -50,10 +52,11 @@
                 <TextBlock Text="{DynamicResource Res_TotalTraffic}" Style="{StaticResource NstCaption}" Margin="6,0" VerticalAlignment="Center" />
                 <TextBlock x:Name="TotalBytesValue" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
             </StackPanel>
-            <TextBlock Text="{DynamicResource Res_Title}" Style="{StaticResource NstPageTitle}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource NstPageTitle}" VerticalAlignment="Center" TextWrapping="Wrap" />
         </DockPanel>
         <ScrollViewer x:Name="ResultScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
+                <TextBlock x:Name="ResultNotice" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" />
                 <!-- UniformGrid 依据可见行数分配空间，单向测速不为另一方向保留空位。 -->
                 <Border Style="{StaticResource CardStyle}" Padding="12,20">
                     <UniformGrid Rows="1" x:Name="RateSummary">
@@ -141,6 +144,14 @@
                                             <StackPanel>
                                                 <TextBlock Style="{StaticResource NstCaption}" Text="{DynamicResource Metric_Jitter}" TextWrapping="Wrap" />
                                                 <TextBlock Text="{Binding JitterMs, Converter={StaticResource Latency}}" Style="{StaticResource AdapterValue}" />
+                                            </StackPanel>
+                                            <StackPanel Margin="8,0,0,0">
+                                                <TextBlock Style="{StaticResource NstCaption}" Text="{DynamicResource Metric_Traffic}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding TotalBytes, Converter={StaticResource Bytes}}" Style="{StaticResource AdapterValue}" />
+                                            </StackPanel>
+                                            <StackPanel Margin="8,0,0,0">
+                                                <TextBlock Style="{StaticResource NstCaption}" Text="{DynamicResource Recent_PacketLoss}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding PacketLoss, Converter={StaticResource PacketLoss}}" Style="{StaticResource AdapterValue}" />
                                             </StackPanel>
                                         </UniformGrid>
                                     </StackPanel>

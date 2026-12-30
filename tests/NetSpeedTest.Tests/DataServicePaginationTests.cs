@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using Microsoft.Data.Sqlite;
 using NetSpeedTest.Models;
 using NetSpeedTest.Services;
 using NetSpeedTest.Tests.Support;
@@ -136,6 +137,7 @@ public sealed class DataServicePaginationTests : IDisposable
             row.NodeName = "节点,\"A\"";
             row.TestType = "旧,模式";
             row.DurationSeconds = 1.5;
+            row.AverageTotalMbps = 0;
             Assert.Equal("2026-09-01 12:00:01,\"旧,模式\",\"节点,\"\"A\"\"\",128,101.0,21.0,6,,0.0,0.0,0,1.5,\"QA-ETH\",\"\"",
                 HistoryViewModel.FormatCsvRow(row));
         }
@@ -181,6 +183,124 @@ public sealed class DataServicePaginationTests : IDisposable
         Assert.Equal(101, loaded.DownloadMbps);
         Assert.Equal(121, loaded.PeakMbps);
         Assert.Equal(2000, loaded.BytesDownloaded);
+    }
+
+    [Fact]
+    public void Missing_measurements_do_not_create_zero_latency_or_speed_in_history_statistics_or_csv()
+    {
+        _data.SaveResult(MakeResult(1));
+        Assert.Equal(6d, _data.GetStatistics().MinLatencyMs);
+        _data.SaveResult(new SpeedTestResult { LatencyMs = 0, ErrorMessage = "offline" });
+        Assert.Equal(6d, _data.GetStatistics().MinLatencyMs);
+        var reopened = new DataService(Path.Combine(_tempDir.Path, "history.db"));
+        Assert.Equal(6d, reopened.GetStatistics().MinLatencyMs);
+        var failed = reopened.GetRecords().Single(r => r.ErrorMessage == "offline");
+        Assert.Null(failed.LatencyMs);
+        Assert.Null(failed.AverageTotalMbps);
+        Assert.All(HistoryViewModel.FormatCsvRow(failed).Split(',')[4..10], value => Assert.Empty(value));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Initialize_migrates_legacy_quality_columns_without_reusing_deleted_ids(bool clearRows)
+    {
+        var path = Path.Combine(_tempDir.Path, "legacy.db");
+        using (var connection = new SqliteConnection($"Data Source={path}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE SpeedTestRecords (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Timestamp TEXT NOT NULL,
+                    DownloadMbps REAL,
+                    UploadMbps REAL,
+                    LatencyMs REAL NOT NULL,
+                    JitterMs REAL NOT NULL,
+                    PacketLoss REAL NOT NULL,
+                    NodeName TEXT NOT NULL,
+                    NetworkAdapterName TEXT NOT NULL,
+                    BytesDownloaded INTEGER NOT NULL,
+                    BytesUploaded INTEGER NOT NULL,
+                    DurationSeconds REAL NOT NULL,
+                    ThreadCount INTEGER NOT NULL DEFAULT 1
+                );
+                INSERT INTO SpeedTestRecords
+                    (Timestamp, DownloadMbps, UploadMbps, LatencyMs, JitterMs, PacketLoss,
+                     NodeName, NetworkAdapterName, BytesDownloaded, BytesUploaded, DurationSeconds, ThreadCount)
+                VALUES ('2026-09-01T12:00:00.0000000+08:00', 100, NULL, 5, 0, 0,
+                        'legacy', 'old-nic', 10, 20, 30, 4);
+                INSERT INTO SpeedTestRecords (Id, Timestamp, LatencyMs, JitterMs, PacketLoss, NodeName,
+                    NetworkAdapterName, BytesDownloaded, BytesUploaded, DurationSeconds)
+                VALUES (83, '2026-09-01', 0, 0, 0, 'removed', 'old-nic', 0, 0, 1);
+                DELETE FROM SpeedTestRecords WHERE Id = 83 OR @clear;
+                CREATE INDEX IX_Legacy_Node ON SpeedTestRecords(NodeName);
+                CREATE TABLE InsertLog (RowId INTEGER);
+                CREATE TRIGGER TR_Legacy_Insert AFTER INSERT ON SpeedTestRecords
+                BEGIN INSERT INTO InsertLog VALUES (NEW.Id); END;
+                """;
+            command.Parameters.AddWithValue("@clear", clearRows);
+            command.ExecuteNonQuery();
+        }
+
+        var migrated = new DataService(path);
+        migrated.Initialize();
+        migrated.Initialize();
+
+        using (var connection = new SqliteConnection($"Data Source={path}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA table_info(SpeedTestRecords)";
+            using var reader = command.ExecuteReader();
+            var nullability = new Dictionary<string, int>();
+            while (reader.Read())
+            {
+                var name = reader.GetString(1);
+                if (name is "JitterMs" or "PacketLoss") nullability[name] = reader.GetInt32(3);
+            }
+            Assert.Equal(0, nullability["JitterMs"]);
+            Assert.Equal(0, nullability["PacketLoss"]);
+
+            using var indexCommand = connection.CreateCommand();
+            indexCommand.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'IX_Legacy_Node'";
+            Assert.Equal(1L, (long)indexCommand.ExecuteScalar()!);
+            indexCommand.CommandText = "SELECT COUNT(*) FROM sqlite_sequence WHERE name = 'SpeedTestRecords'";
+            Assert.Equal(1L, (long)indexCommand.ExecuteScalar()!);
+        }
+
+        if (clearRows) Assert.Empty(migrated.GetRecords());
+        else
+        {
+            var old = Assert.Single(migrated.GetRecords());
+            Assert.Equal(1, old.Id);
+            Assert.Equal("legacy", old.NodeName);
+            Assert.Equal(0d, old.JitterMs);
+            Assert.Equal(0d, old.PacketLoss);
+        }
+
+        migrated.SaveResult(new SpeedTestResult
+        {
+            Timestamp = DateTime.Now,
+            NodeName = "new",
+            NetworkAdapterName = "new-nic",
+            LatencyMs = 0,
+            JitterMs = null,
+            PacketLoss = null,
+            DurationSeconds = 1
+        });
+        var current = migrated.GetAllRecords().Single(r => r.NodeName == "new");
+        Assert.Equal(84, current.Id);
+        Assert.Null(current.LatencyMs);
+        Assert.Null(current.AverageTotalMbps);
+        Assert.Null(current.JitterMs);
+        Assert.Null(current.PacketLoss);
+        using var check = new SqliteConnection($"Data Source={path}");
+        check.Open();
+        using var log = check.CreateCommand();
+        log.CommandText = "SELECT RowId FROM InsertLog";
+        Assert.Equal(84L, (long)log.ExecuteScalar()!);
     }
 
     public void Dispose()
