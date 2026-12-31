@@ -289,7 +289,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-folder
 
 第一条命令生成 `dist\NetSpeedTest.exe` 和使用说明。第二条生成完整文件夹及 `程序\NetSpeedTest-win-x64-folder.zip`，压缩包由干净的暂存目录生成，不含本机用户数据。两个版本都无需预装 .NET。
 
-**双击后没有窗口？** 先检查管理员授权提示和系统托盘。若没有本次启动日志，单文件宿主可能在运行应用代码前就因 `%TEMP%` 不可写或空间不足而退出。请将文件夹版 ZIP 全部解压到新目录，再运行其中的 `NetSpeedTest.exe`，不要只复制 exe。默认数据由两版共用；若原程序旁存在 `.portable-data`，先从托盘退出并备份，再将该标记与 `data` 一起迁移，不要覆盖已有数据。
+单文件版在启动时校验内嵌运行库，自动恢复缺失或损坏的文件，无需设置临时解包目录。缓存优先放在 `%LOCALAPPDATA%\NetSpeedTest.Runtime`，无法使用时会尝试程序旁的 `.NetSpeedTest.Runtime`。
+
+**双击后没有窗口？** 先检查管理员授权提示和系统托盘，再查看 `startup.log`。若提示“无法准备运行库”，请检查缓存目录的写入权限和磁盘空间。两个版本共用默认数据目录。若原程序旁有 `.portable-data`，请先从托盘退出并备份，再将标记与 `data` 一起迁移，避免覆盖已有数据。
 
 ### 端到端脚本
 
@@ -299,6 +301,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-folder
 |:--|:--|
 | `tools\qa\smoke-test.ps1` | 驱动 Web API：令牌校验、安全响应头、输入校验、测速生命周期、并发设置写入与日志 FATAL 扫描 |
 | `tools\verify\verify-version.ps1` | 校验版本号贯穿 csproj → exe 文件属性 → Web 控制台 → 静态资源 |
+| `tools\verify\verify-publish.ps1` | 检查单文件版无需宿主解包、内嵌运行库校验值、文件夹版压缩包与便携数据保护 |
 | `tools\verify\verify-token.ps1` | 校验会话令牌在真实局域网 HTTP 请求下的强制生效 |
 | `tools\verify\verify-extra.ps1` | 补充场景验证 |
 | `tools\docs\verify-docs.ps1` | 校验 README 中英、官网页面与社区文件的模板一致性 |

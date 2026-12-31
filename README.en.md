@@ -289,7 +289,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-folder
 
 The first command produces `dist\NetSpeedTest.exe` and instructions. The second produces a complete folder and `程序\NetSpeedTest-win-x64-folder.zip` from a clean stage without local user data. Neither version requires a separate .NET installation.
 
-**No window after launch?** Check the administrator prompt and system tray first. If there is no new startup log, the single-file host may have exited before running application code because `%TEMP%` is unwritable or out of space. Extract the entire folder ZIP to a new directory and run `NetSpeedTest.exe` there; do not copy just the executable. Both editions share the default data location. If `.portable-data` exists beside the old executable, exit from the tray and back up first. Move the marker and `data` together without overwriting existing data.
+The single-file build verifies its native libraries at startup and restores missing or damaged files automatically. No temporary extraction directory needs to be configured. It tries `%LOCALAPPDATA%\NetSpeedTest.Runtime` first, then `.NetSpeedTest.Runtime` beside the executable.
+
+**No window after launch?** Check the administrator prompt, system tray and `startup.log`. If the app cannot prepare its native libraries, check write permissions and free space for the cache. Both editions share the default data location. If `.portable-data` exists beside the old executable, exit from the tray and back up first. Move the marker and `data` together without overwriting existing data.
 
 ### End-to-End Scripts
 
@@ -299,6 +301,7 @@ The first command produces `dist\NetSpeedTest.exe` and instructions. The second 
 |:--|:--|
 | `tools\qa\smoke-test.ps1` | Drives the Web API: token validation, security headers, input validation, test lifecycle, concurrent settings writes and FATAL log scan |
 | `tools\verify\verify-version.ps1` | Checks the version string across csproj → executable file properties → Web console → static assets |
+| `tools\verify\verify-publish.ps1` | Checks that the single-file host skips extraction, verifies native library hashes and tests the folder ZIP and portable data preservation |
 | `tools\verify\verify-token.ps1` | Checks that the session token is enforced for real LAN HTTP requests |
 | `tools\verify\verify-extra.ps1` | Additional scenario verification |
 | `tools\docs\verify-docs.ps1` | Verifies the README, website and community files stay on the shared template |

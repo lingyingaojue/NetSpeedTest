@@ -17,13 +17,20 @@ try {
     }
 
     & (Join-Path $repo 'tools\publish\publish-singlefile.ps1') -Output $single
+    $check = Join-Path $root 'check'
+    & dotnet build (Join-Path $PSScriptRoot 'SingleFileCheck') -c Release --artifacts-path (Join-Path $root 'build') -o $check
+    if ($LASTEXITCODE -ne 0) { throw 'Could not build the bundle verifier.' }
+    & dotnet (Join-Path $check 'SingleFileCheck.dll') (Join-Path $single 'NetSpeedTest.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Single-file startup requirements not met.' }
+
     & (Join-Path $repo 'tools\publish\publish-folder.ps1') -Output $folder -Archive
     foreach ($outputDir in @($single, $folder)) {
         foreach ($name in $sentinels) {
             if ([IO.File]::ReadAllText((Join-Path $outputDir $name)) -cne "keep:$name") { throw "Changed: $name" }
         }
         $guide = [IO.File]::ReadAllText((Join-Path $outputDir $guideName))
-        foreach ($term in @('startup.log', '%TEMP%', 'UAC', 'NetSpeedTest-win-x64-folder.zip', '.portable-data')) {
+        foreach ($term in @('startup.log', '%TEMP%', 'UAC', 'NetSpeedTest-win-x64-folder.zip', '.portable-data',
+                            '%LOCALAPPDATA%\NetSpeedTest.Runtime', '.NetSpeedTest.Runtime')) {
             if (-not $guide.Contains($term)) { throw "Guide missing: $term" }
         }
     }
