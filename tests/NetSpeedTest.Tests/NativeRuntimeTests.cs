@@ -181,6 +181,51 @@ public sealed class NativeRuntimeTests
     }
 
     [Fact]
+    public async Task A_second_instance_waits_for_the_first_to_publish_instead_of_replacing_its_file()
+    {
+        using var temp = TestPaths.CreateTempDirectory();
+        var root = Path.Combine(temp.Path, "cache");
+        using var firstReading = new ManualResetEventSlim();
+        using var secondStarted = new ManualResetEventSlim();
+        using var duplicateRead = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var reads = 0;
+        var source = Asset("test.dll", [1, 2, 3]);
+        var asset = source with
+        {
+            Open = () =>
+            {
+                if (Interlocked.Increment(ref reads) == 1)
+                {
+                    firstReading.Set();
+                    if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+                }
+                else duplicateRead.Set();
+                return source.Open();
+            }
+        };
+
+        var first = Task.Run(() => Prepare(root, asset));
+        Assert.True(firstReading.Wait(TimeSpan.FromSeconds(5)));
+        var second = Task.Run(() =>
+        {
+            secondStarted.Set();
+            return Prepare(root, asset);
+        });
+        try
+        {
+            Assert.True(secondStarted.Wait(TimeSpan.FromSeconds(5)));
+            duplicateRead.Wait(TimeSpan.FromMilliseconds(500));
+        }
+        finally { release.Set(); }
+
+        var paths = await Task.WhenAll(first, second);
+        Assert.Equal(paths[0], paths[1]);
+        Assert.Equal(1, reads);
+        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(Assert.Single(Directory.GetFiles(paths[0]))));
+    }
+
+    [Fact]
     public async Task Simultaneous_cold_starts_publish_only_verified_files()
     {
         using var temp = TestPaths.CreateTempDirectory();

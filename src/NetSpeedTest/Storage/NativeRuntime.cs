@@ -65,17 +65,9 @@ internal static class NativeRuntime
         {
             if (!Path.IsPathFullyQualified(root)) continue;
             var directory = Path.Combine(root, version);
-            var verified = new List<FileStream>();
             try
             {
-                EnsurePrivateDirectory(root);
-                EnsurePrivateDirectory(directory);
-                foreach (var asset in ordered)
-                    verified.Add(PrepareFile(Path.Combine(directory, asset.Name), asset));
-
-                // 所有文件都校验成功后才开始加载；持有只读句柄，禁止在校验与加载之间改写或删除。
-                if (load)
-                    foreach (var file in verified) Load(file.Name);
+                PrepareCache(root, directory, ordered, load);
                 return directory;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or Win32Exception or NotSupportedException)
@@ -83,15 +75,46 @@ internal static class NativeRuntime
                 lastError = ex;
                 log.Write($"Native runtime failed in {directory}: {ex}");
             }
-            finally
-            {
-                foreach (var file in verified) file.Dispose();
-            }
         }
         var message = lastError is Win32Exception
             ? "运行库加载失败，请检查程序完整性和系统兼容性。"
             : "无法准备运行库，请检查本地应用数据目录或程序目录的写入权限及磁盘空间。";
         throw new IOException(message, lastError);
+    }
+
+    private static void PrepareCache(string root, string directory, NativeAsset[] ordered, bool load)
+    {
+        // 同一缓存可能被多个桌面会话使用。原子重命名期间 Windows 也可能拒绝其他实例的只读打开。
+        var key = Path.GetFullPath(directory).ToUpperInvariant();
+        var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+        using var gate = new Mutex(false, @"Global\NetSpeedTest.Runtime." + id);
+        try
+        {
+            if (!gate.WaitOne(TimeSpan.FromSeconds(15)))
+                throw new IOException("等待其他实例准备运行库超时。");
+        }
+        catch (AbandonedMutexException)
+        {
+            // 已取得所有权。上个实例可能在写入中途退出，仍须逐个验证文件。
+        }
+
+        var verified = new List<FileStream>();
+        try
+        {
+            EnsurePrivateDirectory(root);
+            EnsurePrivateDirectory(directory);
+            foreach (var asset in ordered)
+                verified.Add(PrepareFile(Path.Combine(directory, asset.Name), asset));
+
+            // 所有文件校验成功后才加载；持有只读句柄，禁止在校验与加载之间改写或删除。
+            if (load)
+                foreach (var file in verified) Load(file.Name);
+        }
+        finally
+        {
+            foreach (var file in verified) file.Dispose();
+            gate.ReleaseMutex();
+        }
     }
 
     private static void EnsurePrivateDirectory(string path)
@@ -139,13 +162,7 @@ internal static class NativeRuntime
                 if (!Matches(output, asset)) throw new IOException($"内嵌运行库校验失败：{asset.Name}");
             }
 
-            try { File.Move(staging, path, overwrite: true); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // 另一个实例可能刚刚完成了同一份文件的发布，并已锁定或加载了它。
-                if (OpenVerified(path, asset) is { } published) return published;
-                throw;
-            }
+            File.Move(staging, path, overwrite: true);
             return OpenVerified(path, asset) ?? throw new IOException($"运行库校验失败：{asset.Name}");
         }
         finally { File.Delete(staging); }
