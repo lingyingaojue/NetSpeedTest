@@ -51,6 +51,59 @@ public class UtilitiesUiTests
 
 public partial class ThemeIntegrationTests
 {
+    [Theory]
+    [InlineData(0, "PingCount")]
+    [InlineData(16, "UuidCount")]
+    public void Invalid_quantity_does_not_reuse_previous_value_and_corrected_input_works(int index, string property)
+    {
+        _wpf.Run(() =>
+        {
+            using var client = new HttpClient();
+            var probes = 0;
+            var vm = new MoreViewModel(client)
+            {
+                SelectedTab = index, PingCount = 1, UuidCount = 1,
+                PingProbe = _ =>
+                {
+                    probes++;
+                    return Task.FromResult((System.Net.NetworkInformation.IPStatus.Success,
+                        (System.Net.IPAddress?)System.Net.IPAddress.Loopback, 1L, (int?)64));
+                }
+            };
+            var page = new MorePage { DataContext = vm };
+            void Render()
+            {
+                page.Measure(new Size(744, 452));
+                page.Arrange(new Rect(0, 0, 744, 452));
+                page.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                page.UpdateLayout();
+            }
+            Render();
+            var input = Assert.Single(FindVisualChildren<TextBox>(page),
+                box => box.GetBindingExpression(TextBox.TextProperty)?.ParentBinding.Path.Path == property);
+            var action = Assert.Single(FindVisualChildren<Button>(page), b => b.Command != null);
+            var output = Assert.Single(FindVisualChildren<TextBox>(page), box => box.IsReadOnly);
+            void Run(string value)
+            {
+                input.SetCurrentValue(TextBox.TextProperty, value);
+                Render();
+                Assert.True(action.IsEnabled);
+                action.Command.Execute(action.CommandParameter);
+                Render();
+                Assert.True(action.IsEnabled);
+            }
+            foreach (var value in new[] { "", "abc", "1.5", "9999999999999" })
+            {
+                Run(value);
+                Assert.Equal(0, probes);
+                Assert.Contains("整数", output.Text);
+            }
+            Run("1");
+            Assert.Equal(index == 0 ? 1 : 0, probes);
+            Assert.Contains(index == 0 ? "已接收=1" : "×1", output.Text);
+        });
+    }
+
     // 仅在内存中布局和切换，不调用任何工具命令或实际网络服务。
     [Theory]
     [InlineData("zh-CN", ThemeMode.Dark)]

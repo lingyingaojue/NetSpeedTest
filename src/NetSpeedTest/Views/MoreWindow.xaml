@@ -143,10 +143,11 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="12,0,0,0">
                         <TextBlock Style="{StaticResource ToolFieldLabel}" Text="{DynamicResource Util_Count}" />
-                        <TextBox AutomationProperties.Name="{DynamicResource Util_Count}" Text="{Binding PingCount, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox x:Name="PingQuantity" AutomationProperties.Name="{DynamicResource Util_Count}" Text="{Binding PingCount, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
                     <Button Grid.Column="2" Style="{StaticResource ToolAction}" Content="{DynamicResource Util_Ping}"
-                            Command="{Binding StartPingCommand}" IsEnabled="{Binding IsPinging, Converter={StaticResource BoolInverter}}" />
+                            Command="{Binding StartPingCommand}" CommandParameter="{Binding Text, ElementName=PingQuantity}"
+                            IsEnabled="{Binding IsPinging, Converter={StaticResource BoolInverter}}" />
                 </Grid>
             </TabItem>
             <TabItem Header="{DynamicResource Tool_Dns}" ToolTip="{DynamicResource Util_DnsHint}" Tag="{Binding DnsResult}">
@@ -318,9 +319,10 @@
                     <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Style="{StaticResource ToolFieldLabel}" Text="{DynamicResource Util_Quantity}" />
-                        <TextBox AutomationProperties.Name="{DynamicResource Util_Quantity}" Text="{Binding UuidCount, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox x:Name="UuidQuantity" AutomationProperties.Name="{DynamicResource Util_Quantity}" Text="{Binding UuidCount, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
-                    <Button Grid.Column="1" Style="{StaticResource ToolAction}" Content="{DynamicResource Generate}" Command="{Binding GenUuidCommand}" />
+                    <Button Grid.Column="1" Style="{StaticResource ToolAction}" Content="{DynamicResource Generate}"
+                            Command="{Binding GenUuidCommand}" CommandParameter="{Binding Text, ElementName=UuidQuantity}" />
                 </Grid>
             </TabItem>
             <TabItem Header="{DynamicResource Tool_Nat}" ToolTip="{DynamicResource Util_NatHint}" Tag="{Binding NatResult}">

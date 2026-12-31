@@ -65,7 +65,7 @@ public partial class MoreViewModel : ObservableObject
         };
 
     [RelayCommand]
-    private async Task StartPing()
+    private async Task StartPing(string? quantity)
     {
         if (IsPinging) return; IsPinging = true; PingResult = "";
         try
@@ -76,7 +76,14 @@ public partial class MoreViewModel : ObservableObject
                 PingResult = "发送失败: 请输入目标主机" + Environment.NewLine + FormatPingSummary(0, []);
                 return;
             }
-            var count = Math.Clamp(PingCount, 1, 100);
+            // WPF 无法把输入转换成整数时会保留上一次的源值，命令应校验当前文本。
+            var count = PingCount;
+            if (quantity != null && !int.TryParse(quantity, out count))
+            {
+                PingResult = "请输入有效的整数次数";
+                return;
+            }
+            count = Math.Clamp(count, 1, 100);
             var sb = new StringBuilder();
             sb.AppendLine($"Ping {host} ({count} 次)");
             sb.AppendLine(new string('-', 40));
@@ -767,11 +774,17 @@ public partial class MoreViewModel : ObservableObject
     [ObservableProperty] private string _uuidResult = "";
 
     [RelayCommand]
-    private void GenUuid()
+    private void GenUuid(string? quantity)
     {
         try
         {
-            var n = Math.Clamp(UuidCount, 1, 50);
+            var n = UuidCount;
+            if (quantity != null && !int.TryParse(quantity, out n))
+            {
+                UuidResult = "请输入有效的整数数量";
+                return;
+            }
+            n = Math.Clamp(n, 1, 50);
             var sb = new StringBuilder(); sb.AppendLine($"UUID 生成 (×{n})");
             for (int i = 0; i < n; i++) sb.AppendLine(Guid.NewGuid().ToString("D"));
             UuidResult = sb.ToString();
