@@ -9,7 +9,7 @@
 **Windows 桌面端网络测速工具 · 专业级 · 开源免费**
 
 [![CI](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.4.6-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
+[![Release](https://img.shields.io/badge/release-v1.4.7-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square&logo=windows)](https://github.com/lingyingaojue/NetSpeedTest)
 [![.NET](https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com)
@@ -21,9 +21,9 @@
 
 </div>
 
-![主界面](docs/assets/screenshot.png)
+![主界面](docs/assets/screenshots/running-zh-dark.png)
 
-> 界面预览（v1.4.6 正式版截图）：左侧内嵌页导航、旧版自绘标题栏与实时速率曲线。WPF UI 主界面焕新仍是试点，尚未替换此图。
+> 中英文、深浅主题均可切换。截图使用示例数据。
 
 ## 📖 目录
 
@@ -79,7 +79,7 @@
 
 ### 专业交互体验
 
-- **WPF UI Fluent 标题栏 + 侧边栏内嵌页**，测速中禁用页面切换（主界面为试点）
+- **WPF UI Fluent 标题栏 + 侧边栏内嵌页**，测速中禁用页面切换
 - **深 / 浅主题与中英双语即时切换并持久化**
 - **系统托盘驻留**、状态联动与气泡通知
 - **GitHub OTA 在线升级**，启动自动检查
@@ -95,7 +95,7 @@
 
 ## 🖼️ 界面预览
 
-![设置页](docs/assets/screenshots/settings.png)
+![设置页](docs/assets/screenshots/settings-zh-light.png)
 
 > 设置页：并发线程、测速时长与补偿参数逐项可调；浅色主题、内嵌页与 Web 控制台沿用同一套设计语言。
 
@@ -224,7 +224,7 @@
 | 层级 | 技术 |
 |:--|:--|
 | 运行时 | .NET 8.0-windows |
-| UI 框架 | WPF + WPF UI 4.3.0（Fluent 标题栏与控件、深/浅主题；主窗口为试点） |
+| UI 框架 | WPF + WPF UI 4.3.0（Fluent 标题栏与控件、深/浅主题） |
 | 架构模式 | MVVM（CommunityToolkit.Mvvm 源生成器 + Microsoft.Extensions.DependencyInjection） |
 | 实时图表 | LiveChartsCore.SkiaSharpView.WPF |
 | 数据持久化 | Microsoft.Data.Sqlite |
@@ -278,7 +278,7 @@ dotnet test tests\NetSpeedTest.Tests\NetSpeedTest.Tests.csproj
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\build-installer.ps1
 ```
 
-脚本会先发布一份全新的自包含运行目录，核对其中没有个人数据或日志，再按构建时的运行文件清单生成 `dist\NetSpeedTest-1.4.6-Setup.exe` 与 SHA-256 清单。安装版申请管理员权限，安装到受保护的 `%ProgramFiles%\NetSpeedTest`，提供中文向导、公共开始菜单和桌面快捷方式、卸载登记。安装包本身没有购买代码签名证书，Windows 可能显示“未知发布者”，请先核对 SHA-256。详细使用、备份与卸载说明见 [安装与使用说明](docs/安装与使用说明.md)。
+脚本会先发布一份全新的自包含运行目录，核对其中没有个人数据或日志，再按构建时的运行文件清单生成 `dist\NetSpeedTest-1.4.7-Setup.exe` 与 SHA-256 清单。安装版申请管理员权限，安装到受保护的 `%ProgramFiles%\NetSpeedTest`，提供中文向导、公共开始菜单和桌面快捷方式、卸载登记。安装包本身没有购买代码签名证书，Windows 可能显示“未知发布者”，请先核对 SHA-256。详细使用、备份与卸载说明见 [安装与使用说明](docs/安装与使用说明.md)。
 
 ### 发布单文件版
 
@@ -315,7 +315,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-folder
 
 ## 📝 更新日志
 
-当前版本 **v1.4.6** 的变更记录见 [CHANGELOG.md](CHANGELOG.md)：本版完成测速引擎与 Web 服务的架构重构、补齐 446 个自动化测试，并新增单文件发布脚本与免解压文件夹版。
+当前版本 **v1.4.7** 修复单文件启动、测速历史和导出问题，详情见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## ❓ 常见问题
 

@@ -100,7 +100,7 @@
           <strong>NetSpeedTest</strong>
           <span data-i18n="brand.sub">Windows 网络测速</span>
         </span>
-        <span class="version-chip" id="siteVersion">v1.4.6</span>
+        <span class="version-chip" id="siteVersion">v1.4.7</span>
       </a>
 
       <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="siteNav"
@@ -141,7 +141,7 @@
           <div class="hero-copy">
             <span class="hero-badge">
               <span class="pulse-dot" aria-hidden="true"></span>
-              <span data-i18n="hero.badge">v1.4.6 已发布 · 架构重构与 446 项测试</span>
+              <span data-i18n="hero.badge">v1.4.7 · Windows x64 单文件版</span>
             </span>
             <h1 data-i18n-html="hero.title">把网络测速<br />做到<span class="grad">专业级</span></h1>
             <p class="hero-subtitle" data-i18n="hero.sub">CDN 智能调度 · 自适应线程引擎 · 多网卡并行测速 · 延迟与丢包监测 · 18 合 1 工具箱，一款工具全部搞定。</p>
@@ -280,7 +280,7 @@
             <span class="feature-icon"><svg aria-hidden="true"><use href="#i-layers"></use></svg></span>
             <h3 data-i18n="feature.ux.title">专业交互体验</h3>
             <ul>
-              <li data-i18n="feature.ux.b1">WPF UI Fluent 标题栏 + 侧边栏内嵌页，测速中禁用页面切换（主界面为试点）</li>
+              <li data-i18n="feature.ux.b1">WPF UI Fluent 标题栏 + 侧边栏内嵌页，测速中禁用页面切换</li>
               <li data-i18n="feature.ux.b2">深 / 浅主题与中英双语即时切换并持久化</li>
               <li data-i18n="feature.ux.b3">系统托盘驻留、状态联动与气泡通知</li>
               <li data-i18n="feature.ux.b4">GitHub OTA 在线升级，启动自动检查</li>
@@ -309,11 +309,11 @@
         <div class="section-head">
           <span class="kicker" data-i18n="screenshot.kicker">真实界面</span>
           <h2 class="section-title" data-i18n="section.screenshot.title">界面预览</h2>
-          <p class="section-lede" data-i18n="screenshot.lede">界面预览（v1.4.6 正式版截图）· 暗色主题 · 侧边栏内嵌页 · 旧版自绘标题栏；WPF UI 主界面焕新试点尚未替换此图。</p>
+          <p class="section-lede" data-i18n="screenshot.lede">实时测速 · 示例数据</p>
         </div>
         <div class="shot-grid">
           <figure class="shot reveal">
-            <img src="assets/screenshot.png" alt="NetSpeedTest 主界面" width="1280" height="720" loading="lazy" />
+            <img src="assets/screenshots/running-zh-dark.png" alt="NetSpeedTest 主界面" width="1280" height="720" loading="lazy" />
             <figcaption><strong data-i18n="screenshot.main.title">主界面</strong><span data-i18n="screenshot.main.caption">选择测速模式，勾选多张网卡后一键开始。</span></figcaption>
           </figure>
           <figure class="shot reveal">
@@ -490,17 +490,17 @@
         <div class="changelog">
           <details class="changelog-item" open>
             <summary>
-              <span class="version-tag">v1.4.6</span>
-              <span class="version-date">2026-12-05</span>
-              <span class="version-title" data-i18n="changelog.v146.title">架构重构与发布流程</span>
+              <span class="version-tag">v1.4.7</span>
+              <span class="version-date">2026-12-31</span>
+              <span class="version-title" data-i18n="changelog.v147.title">桌面界面与单文件启动更新</span>
               <span class="chevron" aria-hidden="true"></span>
             </summary>
             <div class="changelog-body">
               <ul>
-                <li data-i18n="changelog.v146.b1">测速引擎按下载 / 上传 / 双向 / 多网卡 / 监控拆分，Web 服务改为 WebApiDispatcher + IAppHost</li>
-                <li data-i18n="changelog.v146.b2">移除服务定位器，测速模式改为枚举，设置统一由 SettingsStore 写入</li>
-                <li data-i18n="changelog.v146.b3">新增 DI、Web API、静态资源与安全校验回归测试，自动化用例达 446 个</li>
-                <li data-i18n="changelog.v146.b4">新增单文件发布脚本与免解压文件夹版，发版自动校验版本、大小与 SHA256</li>
+                <li data-i18n="changelog.v147.b1">单文件版启动时校验并修复运行库，解决临时解包目录不可用时的闪退。</li>
+                <li data-i18n="changelog.v147.b2">重做测速首页与实时图表，可折叠侧栏，支持中英文和深浅主题。</li>
+                <li data-i18n="changelog.v147.b3">改进多网卡调度与延迟、抖动和丢包统计，区分未测与实测零值。</li>
+                <li data-i18n="changelog.v147.b4">整批保存多网卡历史，导出 JSON 或 CSV 时保留所选批次，写入失败时保护原文件。</li>
               </ul>
             </div>
           </details>
@@ -520,7 +520,7 @@
           <img class="download-icon" src="assets/app-icon.png" alt="" width="76" height="76" loading="lazy" />
           <span class="kicker" data-i18n="download.kicker">立即体验</span>
           <h2 data-i18n="section.download.title">下载</h2>
-          <p data-i18n="download.lede">Windows 10 / 11 · .NET 8 单文件发布 · 约 170 MB · MIT 开源免费</p>
+          <p data-i18n="download.lede">Windows 10 / 11 x64 · 自带 .NET 8 · MIT 开源</p>
           <div class="download-actions">
             <a class="btn btn-primary btn-lg" href="https://github.com/lingyingaojue/NetSpeedTest/releases/latest">
               <svg aria-hidden="true"><use href="#i-download"></use></svg>
@@ -650,7 +650,7 @@
       "nav.architecture": "Architecture",
       "nav.changelog": "Changelog",
       "nav.download": "Download",
-      "hero.badge": "v1.4.6 released · architecture rebuild and 446 tests",
+      "hero.badge": "v1.4.7 \u00b7 Windows x64 single file",
       "hero.title": "Network speed tests,<br /><span class=\"grad\">done right</span>",
       "hero.sub": "Smart CDN routing · adaptive threading · multi-NIC parallel testing · latency and packet loss monitoring · 18-in-1 toolbox. One app covers it all.",
       "hero.cta.download": "Download for Windows",
@@ -703,7 +703,7 @@
       "feature.metering.b4": "Nine-detail info card per adapter plus active thread counts",
       "feature.metering.b5": "Draggable chart splitter and animated mode transitions",
       "feature.ux.title": "Professional Interaction",
-      "feature.ux.b1": "WPF UI Fluent title bar with embedded sidebar pages; switching is locked while testing (main-window pilot)",
+      "feature.ux.b1": "WPF UI Fluent title bar with embedded sidebar pages; switching is locked while testing",
       "feature.ux.b2": "Dark/light themes and Chinese/English switch instantly and persist",
       "feature.ux.b3": "System-tray residency with state sync and balloon notifications",
       "feature.ux.b4": "GitHub OTA updates checked automatically at startup",
@@ -716,7 +716,7 @@
       "feature.history.b5": "Multi-NIC export carries the aggregate result, per-adapter details and BatchId",
       "screenshot.kicker": "Real interface",
       "section.screenshot.title": "Screenshots",
-      "screenshot.lede": "Preview (v1.4.6 official release screenshot): dark theme, embedded sidebar pages and the legacy custom title bar. The WPF UI main-window pilot has not replaced this image yet.",
+      "screenshot.lede": "Live speed test with sample data",
       "screenshot.main.title": "Main window",
       "screenshot.main.caption": "Pick a mode, select adapters and start with one click.",
       "screenshot.settings.title": "Settings",
@@ -826,15 +826,15 @@
       "changelog.kicker": "Releases",
       "section.changelog.title": "Changelog",
       "changelog.lede": "Every release is verified on real hardware — no placeholder features.",
-      "changelog.v146.title": "Architecture rebuild and release pipeline",
-      "changelog.v146.b1": "Speed-test engine split by download, upload, bidirectional, multi-NIC and monitoring concerns; web service moved to WebApiDispatcher + IAppHost",
-      "changelog.v146.b2": "Removed the service locator, switched test modes to an enum, and centralized settings writes in SettingsStore",
-      "changelog.v146.b3": "Added regression coverage for DI, web API, static assets and request security; the automated suite now has 446 tests",
-      "changelog.v146.b4": "Added the single-file publish script and an extraction-free folder build, with automatic version, size and SHA256 checks",
+      "changelog.v147.title": "New desktop interface and single-file startup fixes",
+      "changelog.v147.b1": "The single-file app verifies and repairs its native libraries and starts even when the temporary extraction folder is unavailable.",
+      "changelog.v147.b2": "The new test screen and live charts support a collapsible sidebar, English and Chinese, and light and dark themes.",
+      "changelog.v147.b3": "Improved multi-adapter scheduling and latency, jitter and packet loss measurements. Missing readings stay distinct from measured zeroes.",
+      "changelog.v147.b4": "History saves each multi-adapter batch together. JSON and CSV exports keep the selected results and protect existing files if a write fails.",
       "changelog.more": "See the full changelog in",
       "download.kicker": "Get started",
       "section.download.title": "Download",
-      "download.lede": "Windows 10 / 11 · .NET 8 single-file build · about 170 MB · MIT open source",
+      "download.lede": "Windows 10 / 11 x64 \u00b7 Includes .NET 8 \u00b7 MIT license",
       "download.cta1": "Download from Releases",
       "download.cta2": "Browse the source",
       "download.build": "Or build from source:",

@@ -147,7 +147,7 @@
    - 每网卡 9 项详情信息卡 + 活跃线程计数
    - 下载 / 上传图表可拖拽分割线，模式切换带过渡动画
 5. **专业交互体验**
-   - WPF UI Fluent 标题栏 + 侧边栏内嵌页，测速中禁用页面切换（主界面为试点）
+   - WPF UI Fluent 标题栏 + 侧边栏内嵌页，测速中禁用页面切换
    - 深 / 浅主题与中英双语即时切换并持久化
    - 系统托盘驻留、状态联动与气泡通知
    - GitHub OTA 在线升级，启动自动检查
@@ -181,7 +181,7 @@
    · Dual LiveCharts2 line charts, 200 ms sampling, 500-point window
    · Nine-detail info card per adapter plus active thread counts
    · Draggable chart splitter and animated mode transitions
-5. WPF UI Fluent title bar with embedded sidebar pages; switching is locked while testing (main-window pilot)
+5. WPF UI Fluent title bar with embedded sidebar pages; switching is locked while testing
    · Dark/light themes and Chinese/English switch instantly and persist
    · System-tray residency with state sync and balloon notifications
    · GitHub OTA updates checked automatically at startup
@@ -246,8 +246,8 @@ Base64 · UUID · NAT Detection
 ## 8. 官网 DOM 契约（测试按此校验，实现不得改名）
 
 - `<html lang="zh-CN" data-theme="dark" data-lang="zh">`
-- 版本：`<span class="version-chip" id="siteVersion">v1.4.6</span>`；
-  hero 徽标文本包含 `v1.4.6`；更新日志 1 个 `<span class="version-tag">v1.4.6</span>`（当前版本）。
+- 版本：`<span class="version-chip" id="siteVersion">v1.4.7</span>`；
+  hero 徽标文本包含 `v1.4.7`；更新日志 1 个 `<span class="version-tag">v1.4.7</span>`（当前版本）。
 - 章节：`<section id="features" data-section="features">`，
   标题 `<h2 class="section-title" data-i18n="section.features.title">核心特性</h2>`。
 - 参数表：`<table id="paramTable">`，每行
@@ -291,7 +291,7 @@ Base64 · UUID · NAT Detection
 ## 10. 文案规范
 
 - 中文为主、英文镜像；术语与程序本地化一致（「下载测速 / 上传测速 / 双向测速」「网卡」「节点」）。
-- 数字与单位统一：`128 线程`、`60 s`、`1000 ms`、`Mbps`、`约 170 MB`。
+- 数字与单位统一：`128 线程`、`60 s`、`1000 ms`、`Mbps`。
 - 承诺可验证的事实，不写无法证伪的形容词；同一事实只在一处定义，其余引用。
 - 安全相关表述使用「会话令牌」「同网段访问控制」「SSRF 防护」等固定术语。
 

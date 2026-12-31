@@ -68,7 +68,7 @@ SOFTWARE.
 | NuGet 包 | `WPF-UI` 4.3.0（本应用使用 `lib/net8.0-windows7.0`） |
 | 固定 commit | `153baadeaf475875a81a4605881ca5c2dbe53972`（NuGet nuspec 的 repository commit） |
 | 本仓库引用 | `src/NetSpeedTest/NetSpeedTest.csproj` 的 `<PackageReference Include="WPF-UI" Version="[4.3.0]" />` |
-| 用途 | WPF 主界面 Fluent 试点：官方主题字典与控件资源字典（`ThemesDictionary` / `ControlsDictionary`），深/浅色由 `ThemeService` 驱动 |
+| 用途 | WPF 主界面 Fluent 控件：官方主题字典与控件资源字典（`ThemesDictionary` / `ControlsDictionary`），深/浅色由 `ThemeService` 驱动 |
 | 许可 | MIT © 2021-2025 Leszek Pomianowski and WPF UI Contributors. <https://lepo.co/> |
 
 ## WPF-UI.Abstractions
@@ -110,4 +110,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-

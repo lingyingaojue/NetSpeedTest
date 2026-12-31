@@ -9,7 +9,7 @@
 **A professional Windows desktop network speed test tool · Open source & free**
 
 [![CI](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.4.6-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
+[![Release](https://img.shields.io/badge/release-v1.4.7-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square&logo=windows)](https://github.com/lingyingaojue/NetSpeedTest)
 [![.NET](https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com)
@@ -21,9 +21,9 @@
 
 </div>
 
-![Main window](docs/assets/screenshot.png)
+![Main window](docs/assets/screenshots/running-en-dark.png)
 
-> Preview (v1.4.6 official release screenshot): embedded sidebar pages, the legacy custom title bar and live rate curves. The WPF UI main-window refresh is still a pilot and has not replaced this image yet.
+> The app supports English and Chinese in both themes. Screenshots use sample data.
 
 ## 📖 Table of Contents
 
@@ -79,7 +79,7 @@
 
 ### Professional Interaction
 
-- **WPF UI Fluent title bar with embedded sidebar pages**; switching is locked while testing (main-window pilot)
+- **WPF UI Fluent title bar with embedded sidebar pages**; switching is locked while testing
 - **Dark/light themes and Chinese/English switch instantly and persist**
 - **System-tray residency with state sync and balloon notifications**
 - **GitHub OTA updates checked automatically at startup**
@@ -95,7 +95,7 @@
 
 ## 🖼️ Screenshots
 
-![Settings page](docs/assets/screenshots/settings.png)
+![Settings page](docs/assets/screenshots/settings-en-light.png)
 
 > Settings: threads, test duration and compensation parameters are all tunable; the light theme, embedded pages and web console share the same design language.
 
@@ -224,7 +224,7 @@ All user data lives under `%LOCALAPPDATA%\NetSpeedTest\`:
 | Layer | Technology |
 |:--|:--|
 | Runtime | .NET 8.0-windows |
-| UI framework | WPF + WPF UI 4.3.0 (Fluent title bar and controls, dark/light themes; main-window pilot) |
+| UI framework | WPF + WPF UI 4.3.0 (Fluent title bar and controls, dark/light themes) |
 | Architecture | MVVM (CommunityToolkit.Mvvm source generators + Microsoft.Extensions.DependencyInjection) |
 | Real-time charts | LiveChartsCore.SkiaSharpView.WPF |
 | Data persistence | Microsoft.Data.Sqlite |
@@ -278,7 +278,7 @@ On Windows 10/11 x64 with the .NET 8 SDK and [NSIS 3](https://nsis.sourceforge.i
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\build-installer.ps1
 ```
 
-The script first publishes a completely fresh self-contained folder, verifies it contains no personal data or logs, then builds `dist\NetSpeedTest-1.4.6-Setup.exe` and its SHA-256 file from the build-time runtime whitelist. The installer requests administrator rights and installs under the protected `%ProgramFiles%\NetSpeedTest`, with a Chinese wizard, Start Menu and desktop shortcuts and an uninstall entry. The installer is not code-signed, so Windows may show an unknown publisher; verify the SHA-256 first. See the [installation, backup and uninstall guide](docs/安装与使用说明.md) (Simplified Chinese).
+The script first publishes a completely fresh self-contained folder, verifies it contains no personal data or logs, then builds `dist\NetSpeedTest-1.4.7-Setup.exe` and its SHA-256 file from the build-time runtime whitelist. The installer requests administrator rights and installs under the protected `%ProgramFiles%\NetSpeedTest`, with a Chinese wizard, Start Menu and desktop shortcuts and an uninstall entry. The installer is not code-signed, so Windows may show an unknown publisher; verify the SHA-256 first. See the [installation, backup and uninstall guide](docs/安装与使用说明.md) (Simplified Chinese).
 
 ### Publish a Single-File Build
 
@@ -315,7 +315,7 @@ Website and live tour: <https://lingyingaojue.github.io/NetSpeedTest/>
 
 ## 📝 Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the latest release. Current version: **v1.4.6** rebuilds the speed-test engine and web service architecture, expands the automated suite to 446 tests, and adds the single-file publish script plus an extraction-free folder build.
+**v1.4.7** fixes single-file startup, history and exports. See the [changelog](CHANGELOG.md).
 
 ## ❓ FAQ
 

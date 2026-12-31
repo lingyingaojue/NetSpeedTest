@@ -22,13 +22,13 @@ public partial class AboutPage : UserControl
         SponsorNameText.Text = ad?["SponsorName"] ?? LocalizationService.Get("Dlg_NoSponsor");
         SponsorDetailText.Text = ad?["SponsorDetail"] ?? "";
 
-        Changelog.Add(new ChangelogEntry("V1.4.6", "2026-12-05", new()
+        Changelog.Add(new ChangelogEntry("V1.4.7", "2026-12-31", new()
         {
             LocalizationService.Get("Dlg_ReleaseSingleFile"),
-            LocalizationService.Get("Dlg_ReleaseFolder"),
-            LocalizationService.Get("Dlg_ReleaseService"),
-            LocalizationService.Get("Dlg_ReleaseSettings"),
-            LocalizationService.Get("Dlg_ReleaseTests"),
+            LocalizationService.Get("Dlg_ReleaseDesktop"),
+            LocalizationService.Get("Dlg_ReleaseNetwork"),
+            LocalizationService.Get("Dlg_ReleaseHistory"),
+            LocalizationService.Get("Dlg_ReleaseTools"),
         }));
         DataContext = this;
     }

@@ -281,7 +281,7 @@ public class ReadmeBilingualTests
         var readme = EnglishReadme();
 
         Assert.Contains($"release-v{AppVersion.Short}", readme, StringComparison.Ordinal);
-        Assert.Contains($"Current version: **v{AppVersion.Short}**", readme, StringComparison.Ordinal);
+        Assert.Matches(@"(?ms)^## 📝 Changelog\s+\*\*" + Regex.Escape(AppVersion.Display) + @"\*\*", readme);
     }
 
     // ========== 参数表：默认值与区间 ==========

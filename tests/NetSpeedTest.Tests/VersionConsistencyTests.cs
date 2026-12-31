@@ -172,6 +172,35 @@ public class VersionConsistencyTests
         Assert.Equal(aboutVersions, landingVersions);
     }
 
+    [Fact]
+    public void Current_version_guide_and_bilingual_notes_match_the_desktop_release()
+    {
+        var guide = ReadmeAssertions.ReadSourceFile("安装与使用说明.md");
+        Assert.Contains($"/releases/tag/{AppVersion.Display}", guide);
+        Assert.Contains($"`{AppVersion.Short}.0`", guide);
+        Assert.Contains("NetSpeedTest.exe.sha256", guide);
+        Assert.Contains(".portable-data", guide);
+        var about = ReadmeAssertions.ReadSourceFile("Views/AboutWindow.xaml.cs");
+        var notes = ReadmeAssertions.ReadSourceFile("CHANGELOG.md");
+        var date = Assert.Single(Regex.Matches(about, @"new ChangelogEntry\(""V[\d.]+"", ""([\d-]+)""")).Groups[1].Value;
+        Assert.Contains($"## V{AppVersion.Short} ({date})", notes);
+        Assert.Contains("### 中文", notes);
+        Assert.Contains("### English", notes);
+        var keys = Regex.Matches(about, @"""(Dlg_Release\w+)""").Select(m => m.Groups[1].Value).ToArray();
+        Assert.Equal(5, keys.Distinct().Count());
+        foreach (var language in new[] { "zh-CN", "en-US" })
+        {
+            var dictionary = System.Xml.Linq.XDocument.Load(FindSourceFile($"Languages/Dialogs/{language}.xaml"));
+            var xKey = System.Xml.Linq.XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml");
+            foreach (var key in keys)
+            {
+                var text = Assert.Single(dictionary.Root!.Elements(), e => (string?)e.Attribute(xKey) == key).Value;
+                Assert.False(string.IsNullOrWhiteSpace(text));
+                Assert.Contains("- " + text, notes);
+            }
+        }
+    }
+
     private static string FindWwwRootIndex()
         => ReadmeAssertions.SourceFile(Path.Combine("wwwroot", "index.html"));
 

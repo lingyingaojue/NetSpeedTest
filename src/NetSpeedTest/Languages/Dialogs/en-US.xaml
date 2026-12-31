@@ -18,11 +18,11 @@
     <sys:String x:Key="Dlg_Advertisement">Sponsor advertisement</sys:String>
     <sys:String x:Key="Dlg_NoSponsor">None</sys:String>
     <sys:String x:Key="Dlg_CopyContact">Click to copy contact details</sys:String>
-    <sys:String x:Key="Dlg_ReleaseSingleFile">The single-file release script checks file size, version and SHA256, then generates a Chinese user guide.</sys:String>
-    <sys:String x:Key="Dlg_ReleaseFolder">A self-contained folder build runs on devices that restrict single-file extraction.</sys:String>
-    <sys:String x:Key="Dlg_ReleaseService">SpeedTestService now separates download, upload, bidirectional, multi-adapter and monitoring tasks. The web service uses WebApiDispatcher and IAppHost.</sys:String>
-    <sys:String x:Key="Dlg_ReleaseSettings">Removed the service locator, switched test modes to an enum and centralized settings writes in SettingsStore.</sys:String>
-    <sys:String x:Key="Dlg_ReleaseTests">Added regression tests for dependency injection, the web API, static assets and security checks, bringing the automated suite to 446 tests.</sys:String>
+    <sys:String x:Key="Dlg_ReleaseSingleFile">The single-file app verifies and repairs its native libraries and starts even when the temporary extraction folder is unavailable.</sys:String>
+    <sys:String x:Key="Dlg_ReleaseDesktop">The new test screen and live charts support a collapsible sidebar, English and Chinese, and light and dark themes.</sys:String>
+    <sys:String x:Key="Dlg_ReleaseNetwork">Improved multi-adapter scheduling and latency, jitter and packet loss measurements. Missing readings stay distinct from measured zeroes.</sys:String>
+    <sys:String x:Key="Dlg_ReleaseHistory">History saves each multi-adapter batch together. JSON and CSV exports keep the selected results and protect existing files if a write fails.</sys:String>
+    <sys:String x:Key="Dlg_ReleaseTools">Fixed out-of-order web updates, recovery from invalid settings, and issues with traceroute, MTU, timestamp and Base64 tools.</sys:String>
     <sys:String x:Key="Dlg_UpdateAvailable">Update available</sys:String>
     <sys:String x:Key="Dlg_NoReleaseNotes">No release notes are available for this version.</sys:String>
     <sys:String x:Key="Dlg_Checking">Checking for updates…</sys:String>

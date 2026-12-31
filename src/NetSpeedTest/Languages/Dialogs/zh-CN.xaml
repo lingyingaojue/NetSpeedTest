@@ -18,11 +18,11 @@
     <sys:String x:Key="Dlg_Advertisement">赞助商广告</sys:String>
     <sys:String x:Key="Dlg_NoSponsor">暂无</sys:String>
     <sys:String x:Key="Dlg_CopyContact">点击复制联系方式</sys:String>
-    <sys:String x:Key="Dlg_ReleaseSingleFile">单文件发布脚本自动校验文件大小、版本和 SHA256，并生成中文使用说明。</sys:String>
-    <sys:String x:Key="Dlg_ReleaseFolder">新增免解压的自包含文件夹版，适用于限制单文件解压的设备。</sys:String>
-    <sys:String x:Key="Dlg_ReleaseService">按下载、上传、双向、多网卡与监控拆分 SpeedTestService，Web 服务改用 WebApiDispatcher 和 IAppHost。</sys:String>
-    <sys:String x:Key="Dlg_ReleaseSettings">移除服务定位器，测速模式改用枚举，设置统一由 SettingsStore 写入。</sys:String>
-    <sys:String x:Key="Dlg_ReleaseTests">新增依赖注入、Web API、静态资源与安全校验回归测试，自动化用例达 446 个。</sys:String>
+    <sys:String x:Key="Dlg_ReleaseSingleFile">单文件版启动时校验并修复运行库，解决临时解包目录不可用时的闪退。</sys:String>
+    <sys:String x:Key="Dlg_ReleaseDesktop">重做测速首页与实时图表，可折叠侧栏，支持中英文和深浅主题。</sys:String>
+    <sys:String x:Key="Dlg_ReleaseNetwork">改进多网卡调度与延迟、抖动和丢包统计，区分未测与实测零值。</sys:String>
+    <sys:String x:Key="Dlg_ReleaseHistory">整批保存多网卡历史，导出 JSON 或 CSV 时保留所选批次，写入失败时保护原文件。</sys:String>
+    <sys:String x:Key="Dlg_ReleaseTools">修复 Web 状态更新顺序、无效配置恢复，以及路由追踪、MTU、时间戳和 Base64 输入处理。</sys:String>
     <sys:String x:Key="Dlg_UpdateAvailable">有可用更新</sys:String>
     <sys:String x:Key="Dlg_NoReleaseNotes">此版本未提供更新说明。</sys:String>
     <sys:String x:Key="Dlg_Checking">正在检查更新…</sys:String>
