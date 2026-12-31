@@ -32,9 +32,39 @@
     <Resource Include="Resources\ad.jpg" />
   </ItemGroup>
 
-    <ItemGroup>
-      <EmbeddedResource Include="wwwroot\**\*" />
-    </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="wwwroot\**\*" />
+  </ItemGroup>
 
+  <!-- 让 apphost 直接从内存运行托管程序集，避免它在 Main 之前强制解包到 %TEMP%\.net。 -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true' and '$(SelfContained)' == 'true' and '$(RuntimeIdentifier)' == 'win-x64'">
+    <EmbedNativeRuntime>true</EmbedNativeRuntime>
+    <DefineConstants>$(DefineConstants);EMBED_NATIVE_RUNTIME</DefineConstants>
+  </PropertyGroup>
+
+  <Target Name="EmbedNativeRuntimeFiles" BeforeTargets="PrepareResources"
+          DependsOnTargets="ResolveReferences" Condition="'$(EmbedNativeRuntime)' == 'true'">
+    <ItemGroup>
+      <!-- 排除已静态链接到单文件宿主中的 CLR 组件。保留桌面运行库和 NuGet 的原生 DLL。 -->
+      <_NativeRuntimeFile Include="@(ReferenceCopyLocalPaths)"
+                          Condition="'%(ReferenceCopyLocalPaths.AssetType)' == 'native' and '%(ReferenceCopyLocalPaths.DropFromSingleFile)' != 'true' and '%(ReferenceCopyLocalPaths.Extension)' == '.dll'" />
+    </ItemGroup>
+    <Error Condition="'@(_NativeRuntimeFile)' == ''" Text="未找到单文件版所需的原生运行库。" />
+    <Error Condition="'$(IncludeAllContentForSelfExtract)' == 'true'" Text="单文件版不支持强制解包全部内容。" />
+    <GetFileHash Files="@(_NativeRuntimeFile)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_HashedNativeRuntimeFile" />
+    </GetFileHash>
+    <ItemGroup>
+      <EmbeddedResource Include="@(_HashedNativeRuntimeFile)" Type="Non-Resx" WithCulture="false"
+                        LogicalName="NetSpeedTest.Native.%(_HashedNativeRuntimeFile.FileHash).%(_HashedNativeRuntimeFile.Filename)%(_HashedNativeRuntimeFile.Extension)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="RemoveEmbeddedRuntimeFiles" AfterTargets="ComputeResolvedFilesToPublishList"
+          DependsOnTargets="EmbedNativeRuntimeFiles" Condition="'$(EmbedNativeRuntime)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(_NativeRuntimeFile)" />
+    </ItemGroup>
+  </Target>
 
 </Project>
