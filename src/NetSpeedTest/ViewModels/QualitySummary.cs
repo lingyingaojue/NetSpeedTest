@@ -109,7 +109,7 @@ internal sealed class QualitySummary(double startedAt, double warmupSeconds)
     {
         if (rows == null)
         {
-            // 单卡完成或任意模式取消时引擎没有返回分卡列表，仍结算所有已开测网卡。
+            // 未返回分卡列表时，仍结算所有已开测网卡。
             QualitySnapshot.Combine(cards.Values.Select(card => card.Final)).ApplyTo(result);
         }
         else

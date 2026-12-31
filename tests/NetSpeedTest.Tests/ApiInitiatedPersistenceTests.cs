@@ -186,6 +186,47 @@ public class ApiInitiatedPersistenceTests
     }
 
     [Fact]
+    public async Task Cancelled_batch_exports_partial_measurements_and_preserves_separate_failure()
+    {
+        using var ctx = new WebApiTestContext();
+        var vm = NewBareViewModel();
+        vm.PersistHook = ctx.Data.SaveResult;
+        var rows = new List<SpeedTestResult>
+        {
+            new() { NetworkAdapterName = "A", ErrorMessage = "offline", DownloadMbps = 123, TotalBytes = 10 },
+            new() { NetworkAdapterName = "B", WasCancelled = true, ErrorMessage = "已取消",
+                DownloadMbps = 5, PeakMbps = 9, TotalBytes = 200 },
+            new() { NetworkAdapterName = "C", WasCancelled = true, ErrorMessage = "已取消" }
+        };
+        var result = MeasurementSummary.CreateBatch(rows, TestMode.Download);
+        Assert.Equal(5, result.AverageTotalMbps);
+        Assert.Equal(9, result.PeakMbps);
+        Assert.Equal(210, result.TotalBytes);
+        Assert.True(await vm.PersistResultAndUpdateRecentAsync(result, rows));
+        var path = Path.Combine(ctx.Temp.Path, "cancel.json");
+        Assert.Equal(path, vm.ExportReport(() => path));
+        using var report = JsonDocument.Parse(File.ReadAllBytes(path));
+        var details = report.RootElement.GetProperty("NicResults");
+        var records = ctx.Data.GetRecords();
+        Assert.Equal(3, records.Count);
+        Assert.Equal(3, details.GetArrayLength());
+        Assert.NotNull(result.BatchId);
+        foreach (var row in details.EnumerateArray())
+        {
+            Assert.False(row.TryGetProperty("WasCancelled", out _));
+            var saved = Assert.Single(records, r => r.NetworkAdapterName == row.GetProperty("NetworkAdapterName").GetString());
+            Assert.Equal(result.BatchId, saved.BatchId);
+            Assert.Equal(saved.TotalBytes, row.GetProperty("TotalBytes").GetInt64());
+            Assert.Equal(saved.ErrorMessage, row.GetProperty("ErrorMessage").GetString());
+            Assert.Equal(saved.NetworkAdapterName == "B" ? 5d : (double?)null, saved.DownloadMbps);
+            Assert.Equal(saved.DownloadMbps, row.GetProperty("DownloadMbps").Deserialize<double?>());
+        }
+        var csv = Path.Combine(ctx.Temp.Path, "cancel.csv");
+        Assert.Equal(3, HistoryViewModel.WriteCsv(ctx.Data, csv));
+        Assert.Equal(records.Select(HistoryViewModel.FormatCsvRow), File.ReadAllLines(csv).Skip(1));
+    }
+
+    [Fact]
     public async Task Locked_report_keeps_original_and_leaves_no_temporary_file()
     {
         using var ctx = new WebApiTestContext();

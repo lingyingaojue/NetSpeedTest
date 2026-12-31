@@ -737,7 +737,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
                 await FinishMultiNicTestAsync(results);
             }
         }
-        catch (OperationCanceledException) { await FinishTestCancelledAsync(); }
+        catch (OperationCanceledException ex) { await FinishTestCancelledAsync(ex); }
         catch (Exception ex) { Logger.Log($"测速失败: {ex}"); SetStatus("Launch_Failed", ex.Message); }
         finally { CleanupTest(); }
     }
@@ -793,7 +793,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
                 await FinishMultiNicTestAsync(results);
             }
         }
-        catch (OperationCanceledException) { await FinishTestCancelledAsync(); }
+        catch (OperationCanceledException ex) { await FinishTestCancelledAsync(ex); }
         catch (Exception ex) { Logger.Log($"测速失败: {ex}"); SetStatus("Launch_Failed", ex.Message); }
         finally { CleanupTest(); }
     }
@@ -913,7 +913,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
                 await FinishMultiNicTestAsync(results);
             }
         }
-        catch (OperationCanceledException) { await FinishTestCancelledAsync(); }
+        catch (OperationCanceledException ex) { await FinishTestCancelledAsync(ex); }
         catch (Exception ex) { Logger.Log($"测速失败: {ex}"); SetStatus("Launch_Failed", ex.Message); }
         finally { CleanupTest(); }
     }
@@ -1083,8 +1083,13 @@ public partial class MainViewModel : ObservableObject, IAppHost
         SelectedChartAdapter = AllAdaptersLabel;
     }
 
-    private async Task FinishTestCancelledAsync()
+    private async Task FinishTestCancelledAsync(OperationCanceledException cancellation)
     {
+        if (cancellation is SpeedTestService.MeasurementCancelledException { Results.Count: > 1 } batch)
+        {
+            await FinishMultiNicTestAsync(batch.Results, cancelled: true);
+            return;
+        }
         var result = new SpeedTestResult
         {
             TestType = (_currentTestMode ?? TestMode.Download).ToTestType(),
@@ -1195,27 +1200,31 @@ public partial class MainViewModel : ObservableObject, IAppHost
         });
     }
 
-    private async Task FinishMultiNicTestAsync(List<SpeedTestResult> results)
+    private async Task FinishMultiNicTestAsync(List<SpeedTestResult> results, bool cancelled = false)
     {
         if (results == null || results.Count == 0) { SetStatus("Launch_NoResults"); return; }
         var apiInitiated = ConsumeApiInitiatedTest();
 
         var mode = _currentTestMode ?? TestMode.Download;
+        foreach (var row in results.Where(r => r.WasCancelled))
+            row.ErrorMessage = LocalizationService.Get("Launch_Cancelled");
         var aggregate = MeasurementSummary.CreateBatch(results, mode, _peakCombinedMbps);
+        if (cancelled) aggregate.ErrorMessage = LocalizationService.Get("Launch_Cancelled");
         aggregate.DurationSeconds = _stopwatch?.Elapsed.TotalSeconds ?? results.Max(r => r.DurationSeconds);
         aggregate.ThreadCount = _maxActiveThreadCount;
         QualitySummary.ApplyFinal(_nicQuality, _packetLoss, aggregate, results);
-        PublishFinalMetrics(aggregate, results);
+        PublishFinalMetrics(aggregate, results, cancelled);
         var saved = await PersistResultAndUpdateRecentAsync(aggregate, results);
         var successCount = results.Count(r => string.IsNullOrEmpty(r.ErrorMessage));
         var failCount = results.Count - successCount;
-        if (successCount == 0) SetStatus("Launch_AdaptersFailed", failCount);
+        if (cancelled) SetStatus("Launch_Cancelled");
+        else if (successCount == 0) SetStatus("Launch_AdaptersFailed", failCount);
         else if (failCount > 0) SetStatus("Launch_AdaptersPartial", successCount, failCount);
         else if (results.Any(r => MeasurementSummary.MissingDirection(r, mode))) SetStatus("Launch_Incomplete");
         else SetStatus("Launch_AdaptersDone", successCount);
 
         if (!saved) SetStatus("Launch_HistorySaveFailed");
-        if (!apiInitiated) ShowResultDialog(mode, aggregate, results);
+        if (!apiInitiated) ShowResultDialog(mode, aggregate, results, cancelled);
     }
 
     private void ShowResultDialog(TestMode mode, SpeedTestResult result, List<SpeedTestResult>? rows = null, bool cancelled = false)
@@ -1269,11 +1278,11 @@ public partial class MainViewModel : ObservableObject, IAppHost
             }
             else if (cancelled && _nicQuality.TryGetValue(item.AdapterId, out var card))
             {
-                // 多卡取消只有合计记录，分卡显示仍须读取已采集数据，而不是等待 UI 队列。
+                // 引擎在生成结果之前被取消时仍保留质量样本。
                 card.Final.ApplyTo(item);
                 item.PacketLossPercent = card.Loss.Snapshot.Percent;
             }
-            item.SetStatus(cancelled ? "Launch_Cancelled" :
+            item.SetStatus(cancelled && (adapters.Count == 1 || row == null || row.WasCancelled) ? "Launch_Cancelled" :
                 row?.ErrorMessage != null ? "Launch_AdapterFailed" :
                 row != null && MeasurementSummary.MissingDirection(row, _currentTestMode ?? TestMode.Download)
                     ? "Launch_AdapterPartial" : "Launch_AdapterDone");

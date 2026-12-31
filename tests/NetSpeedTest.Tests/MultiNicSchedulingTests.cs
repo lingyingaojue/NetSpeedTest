@@ -168,6 +168,46 @@ public class MultiNicSchedulingTests
     }
 
     [Fact]
+    public async Task Cancel_keeps_finished_partial_and_queued_rows_in_order()
+    {
+        using var cts = new CancellationTokenSource();
+        var completed = new SpeedTestResult { DownloadMbps = 8 };
+        var partial = new SpeedTestResult { WasCancelled = true, DownloadMbps = 4, TotalBytes = 100 };
+        var run = SpeedTestService.ScheduleNicTestsAsync(3, 2, 0, (index, _, _) =>
+        {
+            if (index == 0) return Task.FromResult(completed);
+            Assert.Equal(1, index);
+            cts.Cancel();
+            throw new SpeedTestService.MeasurementCancelledException([partial], cts.Token);
+        }, cts.Token);
+
+        var ex = await Assert.ThrowsAsync<SpeedTestService.MeasurementCancelledException>(() => run);
+        Assert.Equal(cts.Token, ex.CancellationToken);
+        Assert.Collection(ex.Results, row => Assert.Same(completed, row), row => Assert.Same(partial, row),
+            row =>
+            {
+                Assert.True(row.WasCancelled);
+                Assert.Equal(0, row.ThreadCount);
+                Assert.Null(row.DownloadMbps);
+                Assert.Null(row.UploadMbps);
+            });
+    }
+
+    [Fact]
+    public async Task Precancelled_batch_preserves_adapter_identity_without_binding()
+    {
+        using var client = new System.Net.Http.HttpClient();
+        var service = new SpeedTestService(client, new NetworkInfoService(), new SpeedTestOptions());
+        var ex = await Assert.ThrowsAsync<SpeedTestService.MeasurementCancelledException>(() =>
+            service.RunMultiNicTestsAsync(["https://speed.example/test"], [], 2,
+                [new() { Id = "a", Name = "A" }, new() { Id = "b", Name = "B" }], "test",
+                ct: new CancellationToken(true)));
+        Assert.Equal(new[] { "a", "b" }, ex.Results.Select(r => r.NetworkAdapterId));
+        Assert.Equal(new[] { "A", "B" }, ex.Results.Select(r => r.NetworkAdapterName));
+        Assert.All(ex.Results, r => Assert.True(r.WasCancelled));
+    }
+
+    [Fact]
     public async Task PreCanceled_DoesNotStartAnyWork()
     {
         var run = SpeedTestService.ScheduleNicTestsAsync(5, 4, 0,

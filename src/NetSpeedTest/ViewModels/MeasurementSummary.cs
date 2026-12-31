@@ -30,7 +30,7 @@ internal static class MeasurementSummary
         {
             row.BatchId = batchId;
             row.Timestamp = timestamp;
-            Normalize(row, mode);
+            Normalize(row, mode, row.WasCancelled);
         }
 
         // Sum(double?) 会把全部缺测折成零；仅在至少有一张卡取得该方向的成绩时才求和。
@@ -47,7 +47,7 @@ internal static class MeasurementSummary
             TotalBytes = rows.Sum(r => r.TotalBytes),
             UrlDetails = rows.SelectMany(r => r.UrlDetails).ToList()
         };
-        Normalize(result, mode);
+        Normalize(result, mode, rows.Any(r => r.WasCancelled));
         // 失败网卡的握手或错误响应也会产生流量，但不是测速峰值。
         var measured = rows.Where(r => r.AverageTotalMbps.HasValue).ToList();
         result.PeakMbps = measured.Count switch

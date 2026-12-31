@@ -62,17 +62,53 @@ public sealed class TrafficAccountingTests
     private sealed class OneResponse(bool validDownload = true, bool validUpload = true) : HttpMessageHandler
     {
         private int _gets, _posts;
+        public int Waiting;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var download = request.Method == HttpMethod.Get;
             var count = download ? Interlocked.Increment(ref _gets) : Interlocked.Increment(ref _posts);
-            if (count > 1) await Task.Delay(Timeout.Infinite, ct);
+            if (count > 1)
+            {
+                Interlocked.Increment(ref Waiting);
+                await Task.Delay(Timeout.Infinite, ct);
+            }
             return new HttpResponseMessage(!download && !validUpload ? HttpStatusCode.Forbidden : HttpStatusCode.OK)
             {
                 Content = new ByteArrayContent(new byte[download && validDownload ? Payload : 0])
             };
         }
+    }
+
+    [Theory]
+    [InlineData(TestMode.Download)]
+    [InlineData(TestMode.Upload)]
+    [InlineData(TestMode.Full)]
+    public async Task Cancel_captures_final_counters_after_workers_exit(TestMode mode)
+    {
+        using var cts = new CancellationTokenSource();
+        var handler = new OneResponse();
+        using var client = new HttpClient(handler);
+        var counters = new Counters();
+        var service = new SpeedTestService(client, counters, new SpeedTestOptions
+        {
+            AdaptiveThreadsEnabled = false, ThreadRampUpMs = 0, TestTimeoutSec = 5,
+            NicPollIntervalMs = 100, AverageDelaySec = 0
+        });
+        var run = service.RunFullTestAsync(mode == TestMode.Upload ? [] : [Url],
+            mode == TestMode.Download ? [] : [Url], 2, [new() { Id = "offline" }], "test",
+            onActiveThreadCount: n => { if (n == 0) counters.Drained = true; },
+            onTotalBytes: _ => { if (Volatile.Read(ref handler.Waiting) == 2) cts.Cancel(); },
+            client: client, ct: cts.Token);
+        var ex = await Assert.ThrowsAsync<SpeedTestService.MeasurementCancelledException>(
+            () => run.WaitAsync(TimeSpan.FromSeconds(10)));
+        var result = Assert.Single(ex.Results);
+        Assert.True(result.WasCancelled);
+        Assert.Equal(mode == TestMode.Upload ? 0 : Payload, result.BytesDownloaded);
+        Assert.Equal(70000, result.BytesUploaded);
+        Assert.Equal(150000, result.TotalBytes);
+        Assert.Equal(mode != TestMode.Upload, result.DownloadMbps > 0);
+        Assert.Equal(mode != TestMode.Download, result.UploadMbps > 0);
     }
 
     [Theory]

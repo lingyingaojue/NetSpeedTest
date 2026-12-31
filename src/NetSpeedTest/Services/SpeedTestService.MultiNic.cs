@@ -21,13 +21,12 @@ public partial class SpeedTestService
     {
         // 底层固定模式每卡至少 2 线程；自适应使用独立的每方向预算，每卡至少 8。
         const int adaptiveMin = 8;
-        ct.ThrowIfCancellationRequested();
         if (count == 0) return [];
         var threads = Math.Clamp(threadCount, SpeedOptionLimits.ThreadCountMin, SpeedOptionLimits.ThreadCountMax);
         var slots = Math.Min(count, adaptiveMax > 0
             ? Math.Max(1, adaptiveMax / adaptiveMin)
             : threads / SpeedOptionLimits.ThreadCountMin);
-        var results = new SpeedTestResult[count];
+        var results = new SpeedTestResult?[count];
         var next = slots - 1;
         delay ??= Task.Delay;
 
@@ -44,14 +43,22 @@ public partial class SpeedTestService
             for (var index = slot; index < count; index = Interlocked.Increment(ref next))
             {
                 ct.ThrowIfCancellationRequested();
-                results[index] = await runNic(index, perNicThreads, adaptiveCap).ConfigureAwait(false);
+                try { results[index] = await runNic(index, perNicThreads, adaptiveCap).ConfigureAwait(false); }
+                catch (MeasurementCancelledException ex) when (ct.IsCancellationRequested)
+                {
+                    results[index] = ex.Results.Single();
+                    return;
+                }
             }
         }
 
         // 取消排队/错峰中的网卡也要等已启动的测速收尾，再由调用者释放绑定客户端。
-        await Task.WhenAll(Enumerable.Range(0, slots).Select(RunSlotAsync)).ConfigureAwait(false);
-        ct.ThrowIfCancellationRequested();
-        return results.ToList();
+        try { await Task.WhenAll(Enumerable.Range(0, slots).Select(RunSlotAsync)).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        // 未开测的槽位只记录取消，不填入零速率或虚构已用线程。
+        if (ct.IsCancellationRequested)
+            throw new MeasurementCancelledException(results.Select(r => r ?? new() { WasCancelled = true }).ToList(), ct);
+        return results.Select(r => r!).ToList();
     }
 
     internal sealed class MultiNicProgress(int count, Action<double, double, long>? download,
@@ -131,6 +138,11 @@ public partial class SpeedTestService
         bool hasDl = dlUrls.Count > 0, hasUl = ulUrls.Count > 0;
         if (!hasDl && !hasUl) throw new ArgumentException("无可用测速地址");
         if (adapters == null || adapters.Count == 0) throw new ArgumentException("至少需要一个活跃网卡");
+        if (ct.IsCancellationRequested && adapters.Count > 1)
+            throw new MeasurementCancelledException(adapters.Select(a => new SpeedTestResult
+            {
+                WasCancelled = true, NetworkAdapterId = a.Id, NetworkAdapterName = a.Name, NodeName = profileName
+            }).ToList(), ct);
         ct.ThrowIfCancellationRequested();
 
         _dnsCache.Clear();
@@ -272,7 +284,7 @@ public partial class SpeedTestService
                         WrapDl(idx, adapter), WrapUl(idx, adapter), WrapAdapterRates(adapter), WrapAct(idx),
                         nicLatency, nicWanLatency, nicJitter, WrapAvgDl(idx), WrapAvgUl(idx), WrapAvgTot(idx), WrapBytes(idx), nicPacketLoss, perNicAdaptiveCap, ct, client);
                 }
-                catch (OperationCanceledException) { throw; }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch (Exception ex)
                 {
                     Logger.Log($"网卡 {adapter.Name} 测速失败: {ex.Message}");
@@ -288,10 +300,20 @@ public partial class SpeedTestService
                 finally { progress.Finish(idx); }
             }
 
-            var results = await ScheduleNicTestsAsync(n, threadCount,
-                _options.AdaptiveThreadsEnabled ? GetAutomaticAdaptiveMax() : 0, RunNicAsync, ct);
-            for (var i = 0; i < results.Count && i < nicClients.Count; i++)
-                results[i].NetworkAdapterId = nicClients[i].adapter.Id;
+            List<SpeedTestResult> results;
+            try
+            {
+                results = await ScheduleNicTestsAsync(n, threadCount,
+                    _options.AdaptiveThreadsEnabled ? GetAutomaticAdaptiveMax() : 0, RunNicAsync, ct);
+            }
+            catch (MeasurementCancelledException ex) { results = ex.Results; }
+            for (var i = 0; i < n; i++)
+            {
+                var row = results[i];
+                row.NetworkAdapterId = nicClients[i].adapter.Id;
+                row.NetworkAdapterName = nicClients[i].adapter.Name;
+                row.NodeName = profileName;
+            }
             foreach (var a in failedAdapters)
             {
                 results.Add(new SpeedTestResult
@@ -304,6 +326,7 @@ public partial class SpeedTestService
                     TestType = (hasDl && hasUl ? TestMode.Full : hasDl ? TestMode.Download : TestMode.Upload).ToTestType()
                 });
             }
+            if (ct.IsCancellationRequested) throw new MeasurementCancelledException(results, ct);
             return results;
         }
         finally

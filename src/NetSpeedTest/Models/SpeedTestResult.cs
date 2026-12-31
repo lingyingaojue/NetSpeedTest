@@ -5,6 +5,9 @@ namespace NetSpeedTest.Models;
 /// </summary>
 public class SpeedTestResult
 {
+    // 仅供结算时区分提前停止与测量失败，导出和历史仍使用原有的 ErrorMessage。
+    internal bool WasCancelled { get; set; }
+
     internal SpeedTestResult Snapshot()
     {
         var copy = (SpeedTestResult)MemberwiseClone();

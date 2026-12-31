@@ -86,8 +86,7 @@ public partial class SpeedTestService
             internalCts.Cancel();
             await Task.WhenAll(quality, nicMonitorFull);
         }
-        ct.ThrowIfCancellationRequested();
-        return BuildResult(traffic, overall.Elapsed.TotalSeconds, profileName, adapters,
+        return BuildResult(ct, traffic, overall.Elapsed.TotalSeconds, profileName, adapters,
             useAdaptive ? Math.Max(1, combinedActivePeak) : threadCount, download, upload);
     }
 }

@@ -150,17 +150,25 @@ public partial class SpeedTestService
         await Task.WhenAll(tasks).ConfigureAwait(false);
     }
 
-    private static SpeedTestResult BuildResult(TrafficState traffic, double elapsed, string profileName,
+    internal sealed class MeasurementCancelledException(List<SpeedTestResult> results, CancellationToken token)
+        : OperationCanceledException(token)
+    {
+        internal List<SpeedTestResult> Results { get; } = results;
+    }
+
+    private static SpeedTestResult BuildResult(CancellationToken ct, TrafficState traffic, double elapsed, string profileName,
         List<NetworkAdapterInfo> adapters, int threadCount, DirectionRequests? download = null, DirectionRequests? upload = null)
     {
         var downloads = download?.BuildDetails() ?? [];
         var uploads = upload?.BuildDetails() ?? [];
-        var downloadOk = downloads.Any(d => !d.IsFailed);
+        var cancelled = ct.IsCancellationRequested;
+        var downloadOk = downloads.Any(d => !d.IsFailed) || (cancelled && traffic.Downloaded > 0);
         var uploadOk = uploads.Any(d => !d.IsFailed);
         var (dl, ul) = traffic.AverageRates(elapsed);
         // 网卡同时记录双向流量，即使 HTTP 失败也可能有握手、错误页或其他应用的流量。
-        return new SpeedTestResult
+        var result = new SpeedTestResult
         {
+            WasCancelled = cancelled,
             Timestamp = DateTime.Now,
             DownloadMbps = downloadOk && traffic.HasCounterSample ? dl : null,
             UploadMbps = uploadOk && traffic.HasCounterSample ? ul : null,
@@ -184,6 +192,9 @@ public partial class SpeedTestService
             ThreadCount = threadCount,
             UrlDetails = MergeFullUrlDetails(downloads, uploads)
         };
+        // 工作线程与网卡监测都已退出，此时才能保留包括尾段流量在内的最终样本。
+        if (cancelled) throw new MeasurementCancelledException([result], ct);
+        return result;
     }
 
     /// <summary>
@@ -284,9 +295,7 @@ public partial class SpeedTestService
             internalCts.Cancel();
             await Task.WhenAll(quality, nicMonitorTask);
         }
-        ct.ThrowIfCancellationRequested();
-
-        return BuildResult(traffic, overall.Elapsed.TotalSeconds, profileName, adapters,
+        return BuildResult(ct, traffic, overall.Elapsed.TotalSeconds, profileName, adapters,
             adaptive != null ? Math.Max(1, adaptive.Peak) : threadCount, download: download);
     }
 
