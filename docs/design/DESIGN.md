@@ -182,7 +182,9 @@ node tools/docs/verify-site.cjs --update-cover
 
 浏览器脚本在本机拦截请求并读取 `docs/`，无需启动服务器。覆盖 320–1440px、24 张图库图片、键盘交互、偏好、禁用存储、嵌套 404 和无脚本访问。常规验证不改写图片。
 
-5. 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify/verify-publish.ps1`，验证单文件和文件夹版、SHA-256、升级保护与 ZIP 内容。发布后再核对 GitHub Pages 与实际下载项。
+5. 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify/verify-publish.ps1`，验证单文件和文件夹版、SHA-256、升级保护、ZIP 内容与候选附件隔离。测试包随验证结束清理。
+6. 用 `tools/publish/publish-singlefile.ps1` 生成单文件版并验收。运行 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish/stage-release.ps1 -Source dist`，将已验收的构建整理到 `dist/release/v<版本>/`。如果验收目录不是 `dist`，请传入实际目录。脚本不覆盖已有候选；复验另一构建时用 `-ReleaseRoot` 指定仓库内的新目录。
+7. 仅在获准发布后，将该版本目录内的 `NetSpeedTest.exe`、`NetSpeedTest.exe.sha256`、`USAGE.txt` 加入同一份 Release 草稿。不要上传整个运行目录或备用 ZIP。核对版本与摘要后再发布并设为 Latest，验证 `releases/latest/download/` 的三个附件，最后上线指向新版的下载页并复查链接。
 
 ## 12. 仓库结构
 

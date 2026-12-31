@@ -44,6 +44,37 @@ try {
         throw 'Wrong SHA-256 sidecar content, filename or encoding'
     }
 
+    # Staging must exclude the ZIP, user data and any local edits to the generated guide.
+    $stageRelease = Join-Path $repo 'tools\publish\stage-release.ps1'
+    $releaseRoot = Join-Path $root 'release'
+    $version = ([version](Get-Item -LiteralPath (Join-Path $single 'NetSpeedTest.exe')).VersionInfo.FileVersion).ToString(3)
+    $release = Join-Path $releaseRoot "v$version"
+    [IO.File]::AppendAllText((Join-Path $single $guideName), 'private-note')
+    [IO.File]::WriteAllText((Join-Path $single 'NetSpeedTest-win-x64-folder.zip'), 'not a release asset')
+    [IO.File]::WriteAllText($summary, 'stale checksum')
+    try {
+        & $stageRelease -Source $single -ReleaseRoot $releaseRoot
+        throw 'Accepted a stale checksum.'
+    } catch { if ($_.Exception.Message -notlike 'SHA-256 sidecar*') { throw } }
+    if (@(Get-ChildItem -LiteralPath $releaseRoot -Force).Count) { throw 'Partial release after failure.' }
+
+    [IO.File]::WriteAllBytes($summary, $expected)
+    & $stageRelease -Source $single -ReleaseRoot $releaseRoot
+    try {
+        & $stageRelease -Source $single -ReleaseRoot $releaseRoot
+        throw 'Overwrote an existing release.'
+    } catch { if ($_.Exception.Message -notlike 'Release directory already exists:*') { throw } }
+    $assets = @(Get-ChildItem -LiteralPath $release -Force | ForEach-Object { $_.Name } | Sort-Object)
+    if (($assets -join ',') -cne 'NetSpeedTest.exe,NetSpeedTest.exe.sha256,USAGE.txt') { throw "Unexpected assets: $assets" }
+    if ((Get-FileHash -LiteralPath (Join-Path $release 'NetSpeedTest.exe')).Hash -cne $exeHash -or
+        (Get-FileHash -LiteralPath (Join-Path $release 'NetSpeedTest.exe.sha256')).Hash -cne (Get-FileHash -LiteralPath $summary).Hash) {
+        throw 'Release files differ from the verified build.'
+    }
+    $usage = [IO.File]::ReadAllText((Join-Path $release 'USAGE.txt'))
+    if ($usage.Contains('private-note') -or -not $usage.Contains("v$version") -or -not $usage.Contains($exeHash) -or
+        -not $usage.Contains('NetSpeedTest.exe.sha256') -or -not $usage.Contains('.portable-data')) { throw 'Wrong release guide.' }
+    Write-Host 'PASS: exactly three verified release assets; rejected stale checksum and existing target.'
+
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $root 'NetSpeedTest-win-x64-folder.zip'))
     try {
