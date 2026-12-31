@@ -4,8 +4,8 @@
     发布 NetSpeedTest 单文件自包含版本。
 .DESCRIPTION
     发布到仓库根目录的 dist\，产物必须是单个 NetSpeedTest.exe（无 dll/pdb/json），
-    并校验大小、文件版本与 SHA256；同时生成中文使用说明。
-    仅从独立暂存目录更新 exe 和使用说明，不清空 dist 中的便携数据或其他发布文件。
+    校验大小与文件版本，生成 NetSpeedTest.exe.sha256 和中文使用说明。
+    仅从独立暂存目录更新 exe、校验文件和使用说明，不清空 dist 中的便携数据或其他发布文件。
 .EXAMPLE
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-singlefile.ps1
 #>
@@ -93,7 +93,10 @@ if ($version.ProductVersion -notlike "$declared*") {
     throw ("产品版本异常：{0}（预期以 {1} 开头）" -f $version.ProductVersion, $declared)
 }
 
-$hash = (Get-FileHash $exe -Algorithm SHA256).Hash
+$hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+$checksumPath = "$exe.sha256"
+# sha256sum 格式，使用 ASCII 与 LF，兼容 Windows 和其他平台的校验工具。
+[IO.File]::WriteAllText($checksumPath, "$hash  $exeName`n", [Text.Encoding]::ASCII)
 
 # 两种免安装包共用同一份故障排查说明。
 $guide = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'startup-guide.txt'))
@@ -111,7 +114,7 @@ $notePath = Join-Path $stage '使用说明.txt'
 [System.IO.File]::WriteAllText($notePath, $note.Replace("`r`n", "`n").Replace("`n", "`r`n"), (New-Object System.Text.UTF8Encoding($true)))
 
 New-Item -ItemType Directory -Path $Output -Force | Out-Null
-foreach ($file in @($exe, $notePath)) {
+foreach ($file in @($exe, $checksumPath, $notePath)) {
     $target = Join-Path $Output ([IO.Path]::GetFileName($file))
     if ([IO.File]::Exists($target)) { [IO.File]::Replace($file, $target, [NullString]::Value) }
     else { [IO.File]::Move($file, $target) }
@@ -128,4 +131,5 @@ Write-Host ("  产物：{0}" -f $exe)
 Write-Host ("  大小：{0:N1} MB" -f ($size / 1MB))
 Write-Host ("  版本：{0} / {1}" -f $version.FileVersion, $version.ProductVersion)
 Write-Host ("  SHA256：{0}" -f $hash)
+Write-Host ("  校验文件：{0}.sha256" -f $exe)
 Write-Host ("  说明：{0}" -f $notePath)

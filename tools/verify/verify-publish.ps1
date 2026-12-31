@@ -16,6 +16,8 @@ try {
         }
     }
 
+    $summary = Join-Path $single 'NetSpeedTest.exe.sha256'
+    [IO.File]::WriteAllText($summary, 'stale checksum')
     & (Join-Path $repo 'tools\publish\publish-singlefile.ps1') -Output $single
     $check = Join-Path $root 'check'
     & dotnet build (Join-Path $PSScriptRoot 'SingleFileCheck') -c Release --artifacts-path (Join-Path $root 'build') -o $check
@@ -36,6 +38,11 @@ try {
     }
     $exeHash = (Get-FileHash -LiteralPath (Join-Path $single 'NetSpeedTest.exe') -Algorithm SHA256).Hash
     if (-not [IO.File]::ReadAllText((Join-Path $single $guideName)).Contains($exeHash)) { throw 'Wrong single-file checksum' }
+
+    $expected = [Text.Encoding]::ASCII.GetBytes("$exeHash  NetSpeedTest.exe`n")
+    if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($summary)) -cne [Convert]::ToBase64String($expected)) {
+        throw 'Wrong SHA-256 sidecar content, filename or encoding'
+    }
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $root 'NetSpeedTest-win-x64-folder.zip'))
