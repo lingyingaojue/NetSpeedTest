@@ -80,7 +80,7 @@ public partial class ThemeIntegrationTests
     private static readonly MetricsPreviewProfile[] MetricsPreviewProfiles =
     {
         // 普通 Mbps 值：与 QA F2 的合成桩一致（下载 286.40 / 上传 42.70 / 总计 329.10）。
-        new("normal", 286.40, 42.70, 12.3, 23.0, 31.5, 2, "0.0%", 0, 0.0, 18_874_368, "20", "20"),
+        new("normal", 286.40, 42.70, 12.3, 23.0, 31.5, 2, "0.0%", 0, 0.0, 403_701_760, "20", "20"),
         // 999.95 恰好转入 Gbps（1.00 Gbps）；999.94 仍为 Mbps，用于锁住阈值两侧。
         new("threshold", 999.95, 999.94, 12.3, 23.0, 31.5, 2, "0.0%", 0, 0.0, 18_874_368, "21", "21"),
         // 三位整数 100.00 Gbps、四位整数 1000.00 Gbps，以及四位整数总速率 1100.00 Gbps。
@@ -113,8 +113,6 @@ public partial class ThemeIntegrationTests
         {
             using var host = new MetricsPreviewHost(_wpf.Application, width, height, theme, languageName, profile, modeName);
             var root = host.Root;
-            if (profileName == "normal" && modeName == "full")
-                SavePreview(host, "running", sizeName, themeName, languageName);
             var rootRect = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
             Assert.True(Math.Abs(root.ActualWidth - width) < 0.05, $"{caseName}: 客户区宽度应为 {width}，实际 {root.ActualWidth:F3}");
             Assert.True(Math.Abs(root.ActualHeight - height) < 0.05, $"{caseName}: 客户区高度应为 {height}，实际 {root.ActualHeight:F3}");
@@ -343,6 +341,8 @@ public partial class ThemeIntegrationTests
                 IsEffectivelyVisible(label, root) && ActualText(label).Contains(prefix, StringComparison.OrdinalIgnoreCase));
             Assert.Contains("8", ActualText(badgeLabel));
             Assert.True(Contains(rootRect, BoundsInRoot(badgeLabel, root)), $"{caseName}: 线程徽标文字应在客户区内");
+            if (profileName == "normal" && modeName == "full")
+                SavePreview(host, "running", sizeName, themeName, languageName);
         });
     }
 
@@ -438,7 +438,7 @@ public partial class ThemeIntegrationTests
         var labels = isEn ? EnMetricLabels : ZhMetricLabels;
         var (down, up, total, duration, lan, jitter, wan, loss, traffic) = profile switch
         {
-            "normal" => ("286.40 Mbps", "42.70 Mbps", "329.10 Mbps", "12.3 s", "23 ms", "2 ms", "32 ms", "0.0%", "18.0 MB"),
+            "normal" => ("286.40 Mbps", "42.70 Mbps", "329.10 Mbps", "12.3 s", "23 ms", "2 ms", "32 ms", "0.0%", "385.0 MB"),
             "threshold" => ("1.00 Gbps", "999.94 Mbps", "2.00 Gbps", "12.3 s", "23 ms", "2 ms", "32 ms", "0.0%", "18.0 MB"),
             "gbps" => ("100.00 Gbps", "1000.00 Gbps", "1100.00 Gbps", "12.3 s", "23 ms", "2 ms", "32 ms", "0.0%", "18.0 MB"),
             "long" => ("286.40 Mbps", "42.70 Mbps", "329.10 Mbps", "5999 min 59 s", "1234567 ms", "7654321 ms", "9876543 ms", "12.3%", "8982.66 TB"),

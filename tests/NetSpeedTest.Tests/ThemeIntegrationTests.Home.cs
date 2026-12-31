@@ -322,7 +322,7 @@ public partial class ThemeIntegrationTests
                 NodeName = SelectedProfile.Name, TestType = LocalizationService.Get("Mode_Full"),
                 DownloadMbps = 286.4 - index, UploadMbps = 42.7, AverageTotalMbps = 329.1 - index,
                 NetworkAdapterName = stub.AdapterSelectionItems[0].Name, ThreadCount = 8, DurationSeconds = 12,
-                LatencyMs = 23, WanLatencyMs = 32, TotalBytes = 18_874_368
+                LatencyMs = 23, WanLatencyMs = 32, PacketLoss = 0, TotalBytes = 493_650_000 - index * 1_500_000
             }).ToArray();
         }
 
@@ -336,6 +336,7 @@ public partial class ThemeIntegrationTests
         public SpeedTestStats Stats { get; } = new() { TotalCount = 5, MaxDownloadMbps = 286.4, MaxUploadMbps = 42.7, AvgDownloadMbps = 284.4, MinLatencyMs = 23 };
         public int PageNumber => 1;
         public int TotalPages => 1;
+        public bool HasHistory => Records.Length > 0;
         public bool IsLoading => false;
         public bool CanGoPrevious => false;
         public bool CanGoNext => false;
@@ -361,8 +362,7 @@ public partial class ThemeIntegrationTests
         if (string.IsNullOrWhiteSpace(directory)) return;
         Assert.True(Path.IsPathFullyQualified(directory), "NST_UI_PREVIEW_DIR 需要绝对路径");
         Directory.CreateDirectory(directory);
-        var bitmap = new RenderTargetBitmap((int)host.Host.Width, (int)host.Host.Height, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(host.Host);
+        var bitmap = name == "running" ? RenderLivePreview(host) : RenderPreview(host);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = File.Create(Path.Combine(directory, $"{name}-{size}-{theme}-{language}.png"));
