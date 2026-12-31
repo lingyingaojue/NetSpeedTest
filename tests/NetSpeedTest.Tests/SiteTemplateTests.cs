@@ -14,17 +14,17 @@ namespace NetSpeedTest.Tests;
 /// <summary>
 /// 官网（GitHub Pages 落地页）与 README、社区文件的模板一致性回归测试。
 ///
-/// 契约来源是 <c>docs/DESIGN.md</c>：§4 canonical 章节、§5 六张特性卡、§6 统计数字、
+/// 契约来源是 <c>docs/design/DESIGN.md</c>：§4 canonical 章节、§5 六项特性、§6 截图与分享图、
 /// §7 事实表（参数 / 工具箱）、§8 官网 DOM 契约、§9 README 契约。
 /// 这组测试只做「读仓库文件 → 断言」，不依赖网络与端口，因此在工作区可直接运行；
-/// 与 <c>tools/verify-docs.ps1</c> 互补：xUnit 逐项守住模板契约，脚本负责提交前 / CI 的快速自检。
+/// 与 <c>tools/docs/verify-docs.ps1</c> 互补：xUnit 逐项守住模板契约，脚本负责提交前 / CI 的快速自检。
 ///
 /// 复用 <see cref="ReadmeAssertions"/>（同程序集 internal）读取仓库源文件、appsettings 与滑块区间，
 /// 参数事实的唯一来源仍是 <c>appsettings.json</c> 与 <c>Views/SettingsWindow.xaml</c>。
 /// </summary>
 public class SiteTemplateTests
 {
-    // 官网 canonical 章节：data-section → 中文 H2 / 英文 H2（docs/DESIGN.md §4，官网按此顺序渲染）。
+    // 官网 canonical 章节：data-section → 中文 H2 / 英文 H2（docs/design/DESIGN.md §4，官网按此顺序渲染）。
     private static readonly (string Key, string Chinese, string English)[] CanonicalSections =
     {
         ("features", "核心特性", "Core Features"),
@@ -38,27 +38,27 @@ public class SiteTemplateTests
         ("contact", "反馈与联系", "Feedback & Contact"),
     };
 
-    // 六张特性卡：i18n 键的中间段 → 中文 / 英文标题（docs/DESIGN.md §5）。
+    // 三段图文介绍，每段以一对标题覆盖一项用户场景。
     private static readonly (string Key, string Chinese, string English)[] FeatureCards =
     {
-        ("engine", "智能测速引擎", "Smart Speed Engine"),
-        ("multinic", "多网卡并行测速", "Multi-NIC Parallel Testing"),
-        ("latency", "全链路延迟探测", "Full-Chain Latency Probing"),
-        ("metering", "NIC 级精准计量", "NIC-Level Precision Metering"),
-        ("ux", "专业交互体验", "Professional Interaction"),
-        ("history", "历史与配置管理", "History & Profile Management"),
+        ("multinic", "多网卡并行测速", "Test adapters together"),
+        ("engine", "自适应线程", "Adaptive threads"),
+        ("metering", "实时速率曲线", "Live transfer rates"),
+        ("latency", "网络质量监测", "Network quality"),
+        ("history", "历史记录与导出", "Review and export results"),
+        ("web", "Web 控制台", "Web console"),
     };
 
     /// <summary>
-    /// JS 专用字典键：只由 <c>assets/site.js</c> 的 <c>translate()</c> 按字面量读取，
+    /// JS 专用字典键由 <c>assets/site.js</c> 读取，
     /// 不会出现在任何 <c>data-i18n*</c> 属性里，因此允许「未被 HTML 使用」。
     /// </summary>
     private static readonly string[] JsOnlyI18nKeys =
     {
-        "meta.title", "meta.description", "toast.copied", "toast.copyFailed",
+        "meta.title", "meta.description",
     };
 
-    /// <summary>官网导航必须覆盖的 8 个章节锚点（docs/DESIGN.md §4 末段）。</summary>
+    /// <summary>官网导航必须覆盖的 8 个章节锚点（docs/design/DESIGN.md §4 末段）。</summary>
     private static readonly string[] NavigationAnchors =
     {
         "features", "screenshot", "toolbox", "reference", "api", "architecture", "changelog", "download",
@@ -67,7 +67,7 @@ public class SiteTemplateTests
     // ========== 1. 版本面 ==========
 
     /// <summary>
-    /// 版本号在官网上有三处：顶栏 <c>#siteVersion</c> 胶囊、hero 徽标文案、更新日志的
+    /// 版本号在官网上有三处：下载区 <c>#siteVersion</c> 胶囊、hero 徽标文案、更新日志的
     /// <c>version-tag</c>。三者都必须以 <see cref="AppVersion"/> 为准，且更新日志只保留
     /// 当前版本（与 CHANGELOG.md 的唯一版本标题一致）。
     /// </summary>
@@ -78,7 +78,7 @@ public class SiteTemplateTests
         var changelogVersions = ChangelogVersions();
         Assert.Equal(AppVersion.Short, Assert.Single(changelogVersions));
 
-        // 顶栏版本胶囊：<span class="version-chip" id="siteVersion">v1.4.6</span>
+        // 下载区与发布说明引用同一版本。
         var chip = Assert.Single(Regex.Matches(landing, @"<span class=""version-chip"" id=""siteVersion"">([^<]+)</span>"));
         Assert.Equal(AppVersion.Display, chip.Groups[1].Value.Trim());
 
@@ -228,7 +228,7 @@ public class SiteTemplateTests
         var landing = LandingPage();
         var toolCount = ReadmeAssertions.ToolboxEntryCount();
         Assert.True(toolCount > 0, "Strings.zh-CN.xaml 中没有 Tool_ 条目");
-        Assert.Equal(18, toolCount); // docs/DESIGN.md §6 / §7.2 把 18 种工具定为事实
+        Assert.Equal(18, toolCount); // docs/design/DESIGN.md §7.2
 
         var declaredCount = Regex.Match(landing, @"<div class=""tool-grid""[^>]*data-count=""(\d+)""");
         Assert.True(declaredCount.Success, "index.html 缺少 data-toolbox / data-count 的工具栏容器");
@@ -283,7 +283,7 @@ public class SiteTemplateTests
 
         var nav = Regex.Match(landing, @"(?s)<nav class=""site-nav""[^>]*>(.*?)</nav>");
         Assert.True(nav.Success, "index.html 缺少 class=\"site-nav\" 的导航");
-        var navAnchors = Regex.Matches(nav.Groups[1].Value, @"href=""#([^""]+)""")
+        var navAnchors = Regex.Matches(nav.Groups[1].Value, @"<a\b[^>]*\bhref=""#([^""]+)""")
             .Select(m => m.Groups[1].Value)
             .ToList();
         Assert.Equal(NavigationAnchors.Length, navAnchors.Count);
@@ -304,6 +304,7 @@ public class SiteTemplateTests
                 .Where(reference => !string.IsNullOrWhiteSpace(reference))
                 .Where(reference => !reference.StartsWith('#'))
                 .Where(reference => !IsRemoteReference(reference))
+                .Where(reference => fileName != "404.html" || reference != "/NetSpeedTest/")
                 .Select(StripQueryAndFragment)
                 .Where(reference => reference.Length > 0)
                 .Distinct(StringComparer.Ordinal)
@@ -319,7 +320,7 @@ public class SiteTemplateTests
     // ========== 5. i18n ==========
 
     /// <summary>
-    /// 内嵌英文字典必须完整：HTML 上每个 <c>data-i18n</c> / <c>-html</c> / <c>-aria</c> /
+    /// 内嵌英文字典必须完整：HTML 上每个 <c>data-i18n</c> / <c>-alt</c> / <c>-aria</c> /
     /// <c>-title</c> 的键都能在 <c>"en"</c> 字典里找到非空译文；反过来字典里也不允许出现
     /// 除 JS 专用键之外的无用条目（防止翻译残留 / 键名改名后失联）。
     /// </summary>
@@ -334,7 +335,7 @@ public class SiteTemplateTests
         var dictionary = ParseEnglishDictionary(script.Groups[1].Value);
         Assert.NotEmpty(dictionary);
 
-        var usedKeys = Regex.Matches(landing, @"data-i18n(?:-html|-aria|-title)?=""([^""]+)""")
+        var usedKeys = Regex.Matches(landing, @"data-i18n(?:-aria|-title|-alt)?=""([^""]+)""")
             .Select(m => m.Groups[1].Value)
             .ToHashSet(StringComparer.Ordinal);
         Assert.NotEmpty(usedKeys);
@@ -505,7 +506,8 @@ public class SiteTemplateTests
     [Fact]
     public void Site_and_readme_files_are_utf8_without_bom_and_end_with_newline()
     {
-        foreach (var path in new[] { "index.html", "404.html", Path.Combine("assets", "site.css"), Path.Combine("assets", "site.js") })
+        foreach (var path in new[] { "index.html", "404.html", Path.Combine("assets", "site.css"),
+                     Path.Combine("assets", "preferences.js"), Path.Combine("assets", "site.js") })
         {
             var bytes = ReadmeAssertions.SourceFileBytes(path);
             AssertUtf8WithoutBom(bytes, path);
@@ -530,25 +532,93 @@ public class SiteTemplateTests
 
     // ========== 10. 附加契约 ==========
 
-    /// <summary>
-    /// DESIGN §6 / §8：Hero 数据条的 <c>.counter</c> 在 HTML 里直接写最终值（JS 再从这里读取
-    /// <c>data-target</c> 从 0 播放动画）；四个数字固定为 128 / 1024 / 18 / 8。
-    /// </summary>
     [Fact]
-    public void LandingPage_counters_render_the_canonical_stat_facts()
+    public void Site_features_six_real_views_with_clickable_fallbacks_and_accessible_zoom()
     {
-        var landing = LandingPage();
-        var counters = Regex.Matches(landing, @"<span class=""counter"" data-target=""(\d+)"">([^<]*)</span>")
-            .Select(m => (Target: m.Groups[1].Value, Text: m.Groups[2].Value.Trim()))
-            .ToList();
-
-        Assert.Equal(4, counters.Count);
-        Assert.Equal("128,1024,18,8", string.Join(",", counters.Select(counter => counter.Target)));
-        foreach (var (target, text) in counters)
+        var html = LandingPage();
+        Assert.Contains("<h1>NetSpeedTest</h1>", html);
+        Assert.DoesNotContain("<canvas", html);
+        Assert.DoesNotContain("data-target=", html);
+        Assert.DoesNotContain("assets/screenshot.png", html);
+        Assert.Contains("href=\"#main\"", html);
+        Assert.Contains("id=\"viewer\"", html);
+        Assert.Contains("<dialog ", html);
+        Assert.Contains("aria-labelledby=\"viewerTitle\"", html);
+        Assert.Contains("id=\"closeViewer\"", html);
+        var hero = html.Split("id=\"features\"")[0];
+        Assert.Contains("src=\"assets/screenshots/running-zh-light.png\"", hero);
+        Assert.Contains("fetchpriority=\"high\"", hero);
+        const string exe = "https://github.com/lingyingaojue/NetSpeedTest/releases/latest/download/NetSpeedTest.exe";
+        Assert.Contains($"href=\"{exe}\"", hero);
+        Assert.Contains($"href=\"{exe}.sha256\"", html);
+        Assert.Contains("Get-FileHash", html);
+        Assert.Contains("Windows 10 / 11 x64", html);
+        var views = Regex.Matches(html, @"<a [^>]*data-view=""([a-z]+)""[^>]*>")
+            .Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(new[] { "home", "running", "history", "settings", "tools", "server" }, views);
+        foreach (var page in views)
         {
-            // 无 JS 时也必须显示最终值：HTML 内直接写最终值，JS 再从 0 播放动画。
-            Assert.Equal(target, text);
+            Assert.Contains($"href=\"assets/screenshots/{page}-zh-light.png\"", html);
+            foreach (var language in new[] { "zh", "en" })
+            foreach (var theme in new[] { "light", "dark" })
+                Assert.True(SourceFileExists($"assets/screenshots/{page}-{language}-{theme}.png"));
         }
+        Assert.All(Regex.Matches(html, @"<img\b[^>]+>").Cast<Match>(), image => Assert.Contains("alt=\"", image.Value));
+    }
+
+    [Fact]
+    public void Technical_disclosures_document_every_method_and_all_shortcuts()
+    {
+        var page = LandingPage();
+        foreach (var section in new[] { "toolbox", "reference", "api", "architecture", "changelog" })
+        {
+            var body = page.Split($"data-section=\"{section}\"")[1].Split("</section>")[0];
+            Assert.Matches(@"(?s)<details\b.*?<summary>.*?</summary>.*?</details>", body);
+        }
+        var operations = Regex.Matches(page, @"<tr data-method=""([A-Z]+)""><td>[^<]+</td><td><code>(/api/[a-z/]+)</code>")
+            .Select(m => $"{m.Groups[1].Value} {m.Groups[2].Value}").Order().ToArray();
+        Assert.Equal(ReadmeAssertions.ServedOperations(), operations);
+        foreach (var key in new[] { "Enter", "Esc", "Ctrl + D", "Ctrl + U", "Ctrl + B" })
+            Assert.Contains($"<kbd>{key}</kbd>", page);
+        Assert.Contains("X-NST-Token", page);
+        Assert.Equal(18, Regex.Matches(page, @"data-tool=""[^""]+""").Count);
+    }
+
+    [Theory]
+    [InlineData("DELETE", "history", "?id=", "?all=true", "400")]
+    [InlineData("POST", "profiles", "id", "\"delete\": true")]
+    public void Deletion_requirements_match_in_both_languages(string method, string resource, params string[] required)
+    {
+        var page = LandingPage();
+        var english = ParseEnglishDictionary(
+            Regex.Match(page, @"(?s)<script type=""application/json"" id=""i18n-data"">(.*?)</script>").Groups[1].Value);
+        var key = $"api.{method}.{resource}";
+        var prefix = $"| `{method}` | `/api/{resource}` |";
+        var descriptions = new[]
+        {
+            Regex.Match(page, $@"data-i18n=""{Regex.Escape(key)}"">([^<]+)").Groups[1].Value,
+            english[key],
+            ReadmeAssertions.Readme().Split('\n').Single(line => line.StartsWith(prefix, StringComparison.Ordinal)),
+            ReadmeAssertions.ReadSourceFile("README.en.md").Split('\n').Single(line => line.StartsWith(prefix, StringComparison.Ordinal))
+        };
+        Assert.All(descriptions, text => Assert.All(required, term => Assert.Contains(term, text)));
+    }
+
+    [Fact]
+    public void Site_changelog_matches_bilingual_release_notes_and_cover_metadata()
+    {
+        var page = LandingPage();
+        var notes = ReadmeAssertions.ReadSourceFile("CHANGELOG.md");
+        var release = notes.Split("\n").Where(line => line.StartsWith("- ")).ToList();
+        Assert.Equal(12, release.Count);
+        foreach (var line in release) Assert.Contains(line.Substring(2), page);
+        Assert.Contains($"https://lingyingaojue.github.io/NetSpeedTest/assets/og-cover.png?v={AppVersion.Short}", page);
+        var cover = ReadmeAssertions.SourceFileBytes("assets/og-cover.png");
+        Assert.Equal(1200, System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(cover.AsSpan(16, 4)));
+        Assert.Equal(630, System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(cover.AsSpan(20, 4)));
+        Assert.Contains("<base href=\"/NetSpeedTest/\"", NotFoundPage());
+        Assert.Contains("name=\"robots\" content=\"noindex\"", NotFoundPage());
+        Assert.Contains("href=\"index.html\"", NotFoundPage());
     }
 
     /// <summary>

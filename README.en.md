@@ -194,9 +194,9 @@ Write requests from outside loopback need the current session’s `X-NST-Token`.
 | `GET` | `/api/adapters` | Adapter list and selection state |
 | `POST` | `/api/adapters/select` | Choose which adapters take part in the test |
 | `GET` | `/api/profiles` | Read the list of speed test profiles |
-| `POST` | `/api/profiles` | Create or save a speed test profile |
+| `POST` | `/api/profiles` | Create or save a profile, or supply `id` and `"delete": true` to delete it |
 | `GET` | `/api/history` | Page through history records (`?page=&pageSize=`) |
-| `DELETE` | `/api/history` | Clear the history |
+| `DELETE` | `/api/history` | Delete one record with `?id=recordId` or clear all with `?all=true`. A request without parameters returns 400. |
 | `GET` | `/api/settings` | Read the current test parameters |
 | `POST` | `/api/settings` | Write test parameters (concurrent-write safe, atomic persist) |
 | `POST` | `/api/test/start` | Start a test (returns 200 once running, 409 for a duplicate start) |

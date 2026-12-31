@@ -194,9 +194,9 @@ Get-Content .\NetSpeedTest.exe.sha256
 | `GET` | `/api/adapters` | 网卡列表与选中状态 |
 | `POST` | `/api/adapters/select` | 切换参与测速的网卡 |
 | `GET` | `/api/profiles` | 读取测速配置列表 |
-| `POST` | `/api/profiles` | 新增或保存测速配置 |
+| `POST` | `/api/profiles` | 新增或保存测速配置；指定 `id` 和 `"delete": true` 可删除配置 |
 | `GET` | `/api/history` | 分页读取历史记录（`?page=&pageSize=`） |
-| `DELETE` | `/api/history` | 清除历史记录 |
+| `DELETE` | `/api/history` | `?id=记录编号` 删除一条，`?all=true` 清空全部；不带参数返回 400 |
 | `GET` | `/api/settings` | 读取当前测速参数 |
 | `POST` | `/api/settings` | 写入测速参数（原子写入） |
 | `POST` | `/api/test/start` | 开始测速（进入运行态后才返回 200，重复调用返回 409） |

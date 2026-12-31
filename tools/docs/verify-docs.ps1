@@ -21,7 +21,7 @@
     只输出汇总与失败明细，适合在流水线里调用。
 
 .EXAMPLE
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\verify-docs.ps1
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\docs\verify-docs.ps1
 .EXAMPLE
     pwsh -File tools/docs/verify-docs.ps1
 .EXAMPLE
@@ -249,11 +249,37 @@ Check '中英结构镜像' {
     "$($zhHeadings.Count) 个标题 · 9 类骨架元素数量一致"
 }
 
+Check '新版桌面截图与折叠说明' {
+    $pages = @('home', 'running', 'history', 'settings', 'tools', 'server')
+    $html = Read-Utf8 $siteIndex
+    Assert ($html.Contains('<dialog ')) '官网缺少截图放大组件'
+    Assert (-not $html.Contains('<canvas')) '首页应使用新版 WPF 截图'
+    foreach ($page in $pages) {
+        Assert ($html.Contains(('data-view="{0}"' -f $page))) "官网缺少 $page 视图"
+        foreach ($lang in 'zh', 'en') {
+            $markdown = Read-Utf8 $docs[[int]($lang -eq 'en')].Path
+            foreach ($theme in 'light', 'dark') {
+                $image = "docs/assets/screenshots/$page-$lang-$theme.png"
+                Assert ($markdown.Contains($image)) "README 没有使用 $image"
+                Assert (Test-Path -LiteralPath (Join-Path $repo $image) -PathType Leaf) "缺少截图 $image"
+            }
+        }
+    }
+    foreach ($doc in $docs) {
+        $content = Read-Utf8 $doc.Path
+        $blocks = [regex]::Matches($content, '(?s)<details>\s*<summary>[^<]+</summary>.*?</details>')
+        Assert ($blocks.Count -ge 6 -and $blocks.Count -eq [regex]::Matches($content, '<details>').Count) "$($doc.FileName) 折叠结构不完整"
+        Assert ($content.Contains('NetSpeedTest.exe.sha256')) "$($doc.FileName) 缺少校验文件"
+    }
+    '6 个视图 · 24 张截图 · 双语原生折叠和校验文件'
+}
+
 # ========== 7. 官网编码卫生 ==========
 $siteFiles = @(
     [pscustomobject]@{ Label = 'docs/index.html'; Path = $siteIndex },
     [pscustomobject]@{ Label = 'docs/404.html'; Path = $site404 },
     [pscustomobject]@{ Label = 'docs/assets/site.css'; Path = Join-Path $repo 'docs\assets\site.css' },
+    [pscustomobject]@{ Label = 'docs/assets/preferences.js'; Path = Join-Path $repo 'docs\assets\preferences.js' },
     [pscustomobject]@{ Label = 'docs/assets/site.js'; Path = Join-Path $repo 'docs\assets\site.js' }
 )
 foreach ($siteFile in $siteFiles) {
@@ -307,6 +333,7 @@ Check '官网本地资源存在' {
             if ([string]::IsNullOrWhiteSpace($target)) { continue }
             if ($target.StartsWith('#')) { continue }
             if ($target -match '^(?:[a-z][a-z0-9+.\-]*:|//)') { continue }
+            if ($name -eq '404.html' -and $target -eq '/NetSpeedTest/') { continue }
             $relative = ($target -split '[?#]')[0]
             if ([string]::IsNullOrWhiteSpace($relative)) { continue }
             $resolved = Join-Path $siteDir $relative
@@ -378,7 +405,7 @@ Check '官网 i18n 键完整' {
     Assert ($english.Count -gt 0) 'en 字典为空'
 
     $used = New-Object System.Collections.Generic.HashSet[string]
-    foreach ($m in [regex]::Matches($html, 'data-i18n(?:-html|-aria|-title)?="([^"]+)"')) { [void]$used.Add($m.Groups[1].Value) }
+    foreach ($m in [regex]::Matches($html, 'data-i18n(?:-aria|-title|-alt)?="([^"]+)"')) { [void]$used.Add($m.Groups[1].Value) }
     Assert ($used.Count -gt 0) 'index.html 中没有 data-i18n 属性'
 
     $missing = New-Object System.Collections.Generic.List[string]
@@ -387,7 +414,7 @@ Check '官网 i18n 键完整' {
     }
     Assert ($missing.Count -eq 0) ('英文字典缺少或为空的键：' + ($missing -join ', '))
 
-    $jsOnly = @('meta.title', 'meta.description', 'toast.copied', 'toast.copyFailed')
+    $jsOnly = @('meta.title', 'meta.description')
     $unused = New-Object System.Collections.Generic.List[string]
     foreach ($key in $english.Keys) {
         if (-not $used.Contains($key) -and ($jsOnly -notcontains $key)) { $unused.Add($key) }

@@ -449,7 +449,7 @@ public class ReadmeBilingualTests
         foreach (var page in new[] { "home", "running", "history", "settings", "tools", "server" })
         {
             var prefix = $"docs/assets/screenshots/{page}-{language}-";
-            var picture = Assert.Single(pictures.Where(p => p.Contains(prefix + "light.png")));
+            var picture = Assert.Single(pictures, p => p.Contains(prefix + "light.png"));
             Assert.Contains("media=\"(prefers-color-scheme: dark)\"", picture);
             Assert.Contains($"srcset=\"{prefix}dark.png\"", picture);
             Assert.Contains($"src=\"{prefix}light.png\"", picture);

@@ -1,387 +1,249 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark" data-lang="zh">
+<html lang="zh-CN" data-lang="zh">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NetSpeedTest — Windows 专业级网络测速工具</title>
-  <meta name="description" content="NetSpeedTest 是一款开源免费的 Windows 桌面网络测速工具：128 线程智能测速引擎、多网卡并行测速、延迟与丢包监测、18 合 1 网络工具箱与 Web 远程控制台。" />
-  <meta name="theme-color" content="#1c1c1e" />
-  <link rel="canonical" href="https://lingyingaojue.github.io/NetSpeedTest/" />
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://lingyingaojue.github.io/NetSpeedTest/" />
-  <meta property="og:title" content="NetSpeedTest — Windows 专业级网络测速工具" />
-  <meta property="og:description" content="128 线程智能测速引擎、多网卡并行测速、延迟与丢包监测、18 合 1 工具箱，开源免费。" />
-  <meta property="og:image" content="https://lingyingaojue.github.io/NetSpeedTest/assets/og-cover.png" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="NetSpeedTest — Windows 专业级网络测速工具" />
-  <meta name="twitter:description" content="128 线程智能测速引擎、多网卡并行测速、延迟与丢包监测、18 合 1 工具箱，开源免费。" />
-  <meta name="twitter:image" content="https://lingyingaojue.github.io/NetSpeedTest/assets/og-cover.png" />
-  <link rel="icon" href="assets/site-icon.svg" type="image/svg+xml" />
-  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png" />
-  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
-  <link rel="stylesheet" href="assets/site.css" />
-  <script>
-    /* 在首屏渲染前恢复主题与语言，避免闪烁；无 JS 时中文内容默认可见。 */
-    (function () {
-      var root = document.documentElement;
-      root.classList.add("js");
-      try {
-        var params = new URLSearchParams(window.location.search);
-        var theme = params.get("theme") || localStorage.getItem("nst-site-theme");
-        if (theme !== "light" && theme !== "dark") {
-          theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-        }
-        root.setAttribute("data-theme", theme);
-
-        var lang = params.get("lang") || localStorage.getItem("nst-site-lang");
-        if (lang !== "zh" && lang !== "en") {
-          lang = /^zh\b/i.test(navigator.language || "") ? "zh" : "en";
-        }
-        root.setAttribute("data-lang", lang);
-        root.setAttribute("lang", lang === "zh" ? "zh-CN" : "en");
-
-        var glass = params.get("glass");
-        if (glass === "off") {
-          root.setAttribute("data-hyalite", "off");
-        } else if (glass === "on") {
-          root.setAttribute("data-hyalite", "force");
-        }
-      } catch (e) { /* localStorage 不可用时保持默认 */ }
-    })();
-  </script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NetSpeedTest · Windows 多网卡测速工具</title>
+  <link rel="canonical" href="https://lingyingaojue.github.io/NetSpeedTest/">
+  <meta name="description" content="在 Windows 上同时测试多张网卡，查看下载与上传曲线、延迟、抖动和丢包率。支持本地历史记录和 18 合 1 网络工具箱。">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://lingyingaojue.github.io/NetSpeedTest/">
+  <meta property="og:title" content="NetSpeedTest · Windows 多网卡测速工具">
+  <meta property="og:description" content="在 Windows 上同时测试多张网卡，查看下载与上传曲线、延迟、抖动和丢包率。支持本地历史记录和 18 合 1 网络工具箱。">
+  <meta property="og:image" content="https://lingyingaojue.github.io/NetSpeedTest/assets/og-cover.png?v=1.4.7">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="NetSpeedTest 实时测速窗口，蓝色下载曲线和粉色上传曲线">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="NetSpeedTest · Windows 多网卡测速工具">
+  <meta name="twitter:description" content="在 Windows 上同时测试多张网卡，查看下载与上传曲线、延迟、抖动和丢包率。支持本地历史记录和 18 合 1 网络工具箱。">
+  <meta name="twitter:image" content="https://lingyingaojue.github.io/NetSpeedTest/assets/og-cover.png?v=1.4.7">
+  <meta name="theme-color" content="#fafbfe">
+  <link rel="icon" href="assets/site-icon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <script src="assets/preferences.js"></script>
+  <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-  <svg class="sprite" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden">
-    <symbol id="i-speed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 9-9"/><path d="M12 12l5-3"/><path d="M12 12v4"/></symbol>
-    <symbol id="i-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="8.5" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v2h11v-2M12 12v2"/></symbol>
-    <symbol id="i-wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h3l3-7 4 14 3-9 2 2h5"/></symbol>
+  <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
     <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V11M9 19V6M14 19v-5M19 19V9"/><path d="M2 19h20"/></symbol>
-    <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
-    <symbol id="i-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
-    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></symbol>
-    <symbol id="i-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.1 11.1 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.7 5.39-5.27 5.68.42.36.79 1.06.79 2.14v3.17c0 .31.21.68.8.56A11.52 11.52 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></symbol>
-    <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.7 6.3 6.8.6-5.2 4.5 1.6 6.7L12 17.6 6.1 21l1.6-6.7L2.5 9.9l6.8-.6L12 3z"/></symbol>
-    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></symbol>
-    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></symbol>
-    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
-    <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
-    <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4L10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
-    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.7-8 9-4.8-1.3-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></symbol>
-    <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 3.8 5.7 3.8 9S14.5 18.5 12 21c-2.5-2.5-3.8-5.7-3.8-9S9.5 5.5 12 3z"/></symbol>
-    <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></symbol>
-    <symbol id="i-route" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h5a5 5 0 0 0 0-10h-1a4 4 0 0 1 0-8"/></symbol>
-    <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2"/><path d="M21 4v6h-6M3 20v-6h6"/></symbol>
-    <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.3 7-11a7 7 0 1 0-14 0c0 4.7 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
-    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
-    <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6z"/><path d="M14 3v6h6"/></symbol>
-    <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
-    <symbol id="i-hash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3L7 21M17 3l-2 18M3 9h18M2 15h18"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M6 18 18 6"/></symbol>
     <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-5 6 5 6"/><path d="M16 6l5 6-5 6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4L10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6z"/><path d="M14 3v6h6"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.1 11.1 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.7 5.39-5.27 5.68.42.36.79 1.06.79 2.14v3.17c0 .31.21.68.8.56A11.52 11.52 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 3.8 5.7 3.8 9S14.5 18.5 12 21c-2.5-2.5-3.8-5.7-3.8-9S9.5 5.5 12 3z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-hash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3L7 21M17 3l-2 18M3 9h18M2 15h18"/></symbol>
     <symbol id="i-id" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4"/><path d="M14 10h4M14 14h4"/></symbol>
+    <symbol id="i-language" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h11M8.5 3v2m-3 3q1.8 5.3 7 7M12 5c-.6 5.4-4.5 10-9 11m9 5 4.5-12L21 21m-7-4h5"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></symbol>
+    <symbol id="i-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="8.5" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v2h11v-2M12 12v2"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.3 7-11a7 7 0 1 0-14 0c0 4.7 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2"/><path d="M21 4v6h-6M3 20v-6h6"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h5a5 5 0 0 0 0-10h-1a4 4 0 0 1 0-8"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
-    <symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></symbol>
-    <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
-    <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></symbol>
-    <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.7-8 9-4.8-1.3-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h3l3-7 4 14 3-9 2 2h5"/></symbol>
+    <symbol id="i-windows" viewBox="0 0 24 24" fill="currentColor"><path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></symbol>
+    <symbol id="i-zoom" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7v6M7 10h6M21 21l-5.5-5.5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></symbol>
   </svg>
-
-  <a class="skip-link" href="#main" data-i18n="header.skip">跳到主要内容</a>
-
+  <a class="skip" href="#main" data-i18n="skip">跳到正文</a>
   <header class="site-header" id="siteHeader">
     <div class="nav-glass" id="navGlass" aria-hidden="true"></div>
-    <div class="container header-inner">
-      <a class="brand" href="#top" aria-label="NetSpeedTest">
-        <img src="assets/app-icon.png" alt="" width="38" height="38" />
-        <span class="brand-text">
-          <strong>NetSpeedTest</strong>
-          <span data-i18n="brand.sub">Windows 网络测速</span>
-        </span>
-        <span class="version-chip" id="siteVersion">v1.4.7</span>
-      </a>
-
-      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="siteNav"
-              data-i18n-aria="header.menu" aria-label="打开导航菜单">
-        <span></span><span></span><span></span>
-      </button>
-
-      <nav class="site-nav" id="siteNav" data-i18n-aria="header.nav" aria-label="主导航">
-        <a href="#features" data-i18n="nav.features">核心特性</a>
-        <a href="#screenshot" data-i18n="nav.screenshot">界面预览</a>
-        <a href="#toolbox" data-i18n="nav.toolbox">工具箱</a>
-        <a href="#reference" data-i18n="nav.reference">参数</a>
-        <a href="#api" data-i18n="nav.api">接口</a>
-        <a href="#architecture" data-i18n="nav.architecture">架构</a>
-        <a href="#changelog" data-i18n="nav.changelog">更新日志</a>
-        <a href="#download" data-i18n="nav.download">下载</a>
-      </nav>
-
-      <div class="header-tools">
-        <button class="icon-btn" id="themeToggle" type="button"
-                data-i18n-aria="header.theme" data-i18n-title="header.theme" aria-label="切换主题" title="切换主题">
-          <svg class="icon-moon" aria-hidden="true"><use href="#i-moon"></use></svg>
-          <svg class="icon-sun" aria-hidden="true"><use href="#i-sun"></use></svg>
-        </button>
-        <div class="lang-switch" role="group" data-i18n-aria="header.lang" aria-label="语言 / Language">
-          <button type="button" data-lang="zh" class="is-active">中文</button>
-          <button type="button" data-lang="en">EN</button>
+    <a class="brand" href="#top"><img src="assets/app-icon.png" width="34" height="34" alt="">NetSpeedTest</a>
+    <button type="button" class="icon-button js-only" id="navToggle" aria-expanded="false" aria-controls="siteNav" data-i18n-aria="nav.menu" aria-label="主菜单"><svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    <nav class="site-nav" id="siteNav" data-i18n-aria="nav.label" aria-label="主导航">
+      <a href="#features" data-i18n="nav.features">功能</a>
+      <a href="#screenshot" data-i18n="nav.screenshot">界面预览</a>
+      <a href="#toolbox" data-i18n="nav.toolbox">工具箱</a>
+      <details class="nav-more">
+        <summary><span data-i18n="nav.docs">技术资料</span><svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></summary>
+        <div class="nav-list">
+          <a href="#reference" data-i18n="nav.reference">快捷键与参数</a>
+          <a href="#api" data-i18n="nav.api">Web 与 REST API</a>
+          <a href="#architecture" data-i18n="nav.architecture">技术架构</a>
         </div>
-      </div>
+      </details>
+      <a href="#changelog" data-i18n="nav.changelog">更新日志</a>
+      <a href="#download" data-i18n="nav.download">下载</a>
+    </nav>
+    <div class="header-tools">
+      <div class="controls js-only">
+          <button type="button" id="languageToggle" data-i18n-aria="header.lang" aria-label="Switch to English"><svg class="icon" aria-hidden="true"><use href="#i-language"></use></svg><span lang="en">EN</span></button>
+          <button type="button" class="icon-button" id="themeToggle" data-i18n-aria="header.theme" aria-label="切换深浅主题"><svg class="icon" aria-hidden="true"><use href="#i-moon"></use></svg><svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg></button>
+        </div>
+      <a class="icon-button repo" href="https://github.com/lingyingaojue/NetSpeedTest" aria-label="GitHub"><svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg></a>
     </div>
   </header>
 
-  <main id="main">
-    <!-- Hero -->
+  <main id="main" tabindex="-1">
     <section class="hero" id="top">
-      <div class="container">
-        <div class="hero-grid">
-          <div class="hero-copy">
-            <span class="hero-badge">
-              <span class="pulse-dot" aria-hidden="true"></span>
-              <span data-i18n="hero.badge">v1.4.7 · Windows x64 单文件版</span>
-            </span>
-            <h1 data-i18n-html="hero.title">把网络测速<br />做到<span class="grad">专业级</span></h1>
-            <p class="hero-subtitle" data-i18n="hero.sub">CDN 智能调度 · 自适应线程引擎 · 多网卡并行测速 · 延迟与丢包监测 · 18 合 1 工具箱，一款工具全部搞定。</p>
-            <div class="hero-actions">
-              <a class="btn btn-primary btn-lg" href="https://github.com/lingyingaojue/NetSpeedTest/releases/latest">
-                <svg aria-hidden="true"><use href="#i-download"></use></svg>
-                <span data-i18n="hero.cta.download">下载 Windows 版</span>
-              </a>
-              <a class="btn btn-ghost btn-lg" href="https://github.com/lingyingaojue/NetSpeedTest">
-                <svg aria-hidden="true"><use href="#i-github"></use></svg>
-                <span data-i18n="hero.cta.github">GitHub 仓库</span>
-              </a>
-            </div>
-            <p class="hero-meta">
-              <span data-i18n="hero.meta.os">Windows 10 / 11</span><span class="sep">·</span>
-              <span data-i18n="hero.meta.build">.NET 8 单文件发布</span><span class="sep">·</span>
-              <span data-i18n="hero.meta.license">MIT 开源免费</span>
-            </p>
-          </div>
+      <div class="waves" aria-hidden="true"></div>
+      <div class="intro">
+        <a class="release" href="#changelog"><span data-i18n="hero.badge">v1.4.7 正式版</span><svg class="icon" aria-hidden="true"><use href="#i-next"></use></svg></a>
+        <h1>NetSpeedTest</h1>
+        <p class="lede" data-i18n="hero.lede">在 Windows 上同时测试多张网卡，实时查看网速与网络质量。</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/lingyingaojue/NetSpeedTest/releases/latest/download/NetSpeedTest.exe"><svg class="icon" aria-hidden="true"><use href="#i-windows"></use></svg><span data-i18n="cta.download">下载 Windows 版</span></a>
+          <a class="button secondary" href="#screenshot"><svg class="icon" aria-hidden="true"><use href="#i-grid"></use></svg><span data-i18n="cta.tour">浏览界面</span></a>
+        </div>
+        <div class="requirements"><span>Windows 10 / 11 x64</span><i></i><span data-i18n="hero.single">单文件免安装</span><i></i><span data-i18n="hero.free">免费开源</span></div>
+      </div>
+      <div class="product">
+        <a class="screen hero-screen" data-screen="running" href="assets/screenshots/running-zh-light.png">
+            <img src="assets/screenshots/running-zh-light.png" alt="实时测速窗口，蓝色下载曲线与粉色上传曲线并排显示" data-i18n-alt="view.running.alt" width="1280" height="720" fetchpriority="high">
+            <span class="magnify"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg><span class="sr-only" data-i18n="gallery.expand">放大查看</span></span>
+          </a>
+      </div>
+      <p class="caption" data-i18n="hero.sample">新版桌面界面 · 截图使用示例数据</p>
+      <noscript><p><a href="https://github.com/lingyingaojue/NetSpeedTest/blob/main/README.en.md" lang="en">English guide</a></p></noscript>
+    </section>
 
-          <div class="hero-visual reveal">
-            <div class="demo-card">
-              <div class="demo-head">
-                <span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                <span data-i18n="demo.title">实时波形演示</span>
-                <span class="live-tag"><i aria-hidden="true"></i><span data-i18n="demo.live">LIVE</span></span>
+    <section id="features" data-section="features" class="wrap features">
+      <h2 data-i18n="section.features.title">核心特性</h2>
+      <article class="story">
+        <div class="story-copy">
+          <div class="topic"><svg class="icon" aria-hidden="true"><use href="#i-network"></use></svg><span data-i18n="feature.select">选择连接</span></div>
+          <h3 data-i18n="feature.multinic.title">多网卡并行测速</h3>
+          <p data-i18n="feature.multinic.body">勾选以太网、Wi-Fi 或虚拟网卡，分别绑定源地址。一张网卡连接失败，其他网卡仍能完成测速。</p>
+          <h3 data-i18n="feature.engine.title">自适应线程</h3>
+          <p data-i18n="feature.engine.body">从少量线程起步，也可固定并发数与时长。请使用允许测速的服务，遵守流量与并发限制。</p>
+        </div>
+        <div class="panel panel-blue"><a class="screen preview" data-screen="home" href="assets/screenshots/home-zh-light.png">
+            <img src="assets/screenshots/home-zh-light.png" alt="测速首页，已选中以太网，可选下载、上传或双向" data-i18n-alt="view.home.alt" width="1280" height="720" loading="lazy">
+            <span class="magnify"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg><span class="sr-only" data-i18n="gallery.expand">放大查看</span></span>
+          </a></div>
+      </article>
+      <article class="story inverse">
+        <div class="story-copy">
+          <div class="topic"><svg class="icon" aria-hidden="true"><use href="#i-wave"></use></svg><span data-i18n="feature.live">测速进行中</span></div>
+          <h3 data-i18n="feature.metering.title">实时速率曲线</h3>
+          <p data-i18n="feature.metering.body">蓝线看下载，粉线看上传。在合计和单卡之间切换，比较每张网卡的贡献。共用宽带的网卡会共享线路容量。</p>
+          <h3 data-i18n="feature.latency.title">网络质量监测</h3>
+          <p data-i18n="feature.latency.body">同时查看内外网延迟、抖动与丢包率。未收到有效回复时显示 --，实测无丢包时显示 0.0%。</p>
+          <details class="explain">
+            <summary><span data-i18n="quality.how">查看计算方式</span><svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></summary>
+            <ul>
+                <li data-i18n="feature.latency.b1">每张网卡独立探测，首次并行尝试 ICMP、UDP 和 TCP 443/80</li>
+                <li data-i18n="feature.latency.b2">延迟按周期采样，连续 3 次失败后清空实时值并重选探测方式</li>
+                <li data-i18n="feature.latency.b3">抖动取同一网卡相邻有效往返时间的平均绝对差</li>
+                <li data-i18n="feature.latency.b4">丢包探测每批错开发送 5 包，优先 ICMP，不可测时改用 UDP</li>
+                <li data-i18n="feature.latency.b5">丢包率按实际收发数计算，目标从未响应时显示 -- 而非 100%</li>
+            </ul>
+          </details>
+        </div>
+        <figure class="panel comparison">
+          <figcaption><span data-i18n="chart.caption">网卡速率对比</span><span data-i18n="chart.sample">示例数据</span></figcaption>
+          <div class="legend"><span class="dl" data-i18n="chart.download">下载</span><span class="ul" data-i18n="chart.upload">上传</span></div>
+          <div class="bar-set">
+                <strong><span data-i18n="chart.eth">以太网</span></strong>
+                <div class="rate dl"><span style="--length: 99.1%"></span>198.20 Mbps</div>
+                <div class="rate ul"><span style="--length: 16.2%"></span>32.40 Mbps</div>
               </div>
-              <div class="demo-values">
-                <div class="demo-value">
-                  <span class="demo-label download-label" data-i18n="demo.download">下载</span>
-                  <strong id="demoDownload">0.00</strong>
-                  <small>Mbps</small>
-                </div>
-                <div class="demo-value">
-                  <span class="demo-label upload-label" data-i18n="demo.upload">上传</span>
-                  <strong id="demoUpload">0.00</strong>
-                  <small>Mbps</small>
-                </div>
-                <div class="demo-value">
-                  <span class="demo-label total-label" data-i18n="demo.total">总速率</span>
-                  <strong id="demoTotal">0.00</strong>
-                  <small>Mbps</small>
-                </div>
+          <div class="bar-set">
+                <strong>Wi-Fi</strong>
+                <div class="rate dl"><span style="--length: 44.1%"></span>88.20 Mbps</div>
+                <div class="rate ul"><span style="--length: 5.15%"></span>10.30 Mbps</div>
               </div>
-              <canvas id="speedChart" width="640" height="344" data-i18n-aria="demo.chart" aria-label="模拟测速波形图" role="img"></canvas>
-              <div class="demo-foot">
-                <span class="legend"><i class="legend-download"></i><span data-i18n="demo.legend.download">下载</span></span>
-                <span class="legend"><i class="legend-upload"></i><span data-i18n="demo.legend.upload">上传</span></span>
-                <span class="legend"><i class="legend-avg"></i><span data-i18n="demo.legend.avg">均值参考线</span></span>
-                <span id="demoElapsed">00:00</span>
-              </div>
-            </div>
-          </div>
+        </figure>
+      </article>
+      <article class="story">
+        <div class="story-copy">
+          <div class="topic"><svg class="icon" aria-hidden="true"><use href="#i-database"></use></svg><span data-i18n="feature.saved">保存结果</span></div>
+          <h3 data-i18n="feature.history.title">历史记录与导出</h3>
+          <p data-i18n="feature.history.body">结果按测速批次保存在本机。首页导出本轮 JSON，历史记录导出 CSV，保留每张网卡的明细。</p>
+          <h3 data-i18n="feature.web.title">Web 控制台</h3>
+          <p data-i18n="feature.web.body">启用内置服务，在电脑浏览器查看实时状态和历史。在可信网络开启局域网访问后，同网段的手机也能打开。</p>
         </div>
+        <div class="panel panel-pink"><a class="screen preview" data-screen="history" href="assets/screenshots/history-zh-light.png">
+            <img src="assets/screenshots/history-zh-light.png" alt="历史记录中的批次统计和测速明细" data-i18n-alt="view.history.alt" width="1280" height="720" loading="lazy">
+            <span class="magnify"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg><span class="sr-only" data-i18n="gallery.expand">放大查看</span></span>
+          </a></div>
+      </article>
+    </section>
 
-        <div class="hero-stats">
-          <div class="stat-item">
-            <strong><span class="counter" data-target="128">128</span><em data-i18n="stats.threads.unit">线程</em></strong>
-            <span data-i18n="stats.threads.label">默认并发下载 / 上传</span>
-          </div>
-          <div class="stat-item">
-            <strong><span class="counter" data-target="1024">1024</span><em data-i18n="stats.adaptive.unit">上限</em></strong>
-            <span data-i18n="stats.adaptive.label">自适应线程阶梯</span>
-          </div>
-          <div class="stat-item">
-            <strong><span class="counter" data-target="18">18</span><em data-i18n="stats.tools.unit">种</em></strong>
-            <span data-i18n="stats.tools.label">网络诊断工具</span>
-          </div>
-          <div class="stat-item">
-            <strong><span class="counter" data-target="8">8</span><em data-i18n="stats.nodes.unit">个</em></strong>
-            <span data-i18n="stats.nodes.label">内置 CDN 节点</span>
-          </div>
+    <section id="screenshot" data-section="screenshot" class="gallery">
+      <div class="wrap">
+        <h2 data-i18n="section.screenshot.title">界面预览</h2>
+        <p class="summary" data-i18n="gallery.help">选择页面，点击截图放大。切换语言和主题可查看对应界面。</p>
+        <div class="views" id="views" data-i18n-aria="gallery.views" aria-label="选择桌面页面">
+          <a data-view="home" href="assets/screenshots/home-zh-light.png" id="tab-home" data-i18n="view.home">测速首页</a>
+          <a data-view="running" href="assets/screenshots/running-zh-light.png" id="tab-running" data-i18n="view.running">实时测速</a>
+          <a data-view="history" href="assets/screenshots/history-zh-light.png" id="tab-history" data-i18n="view.history">历史记录</a>
+          <a data-view="settings" href="assets/screenshots/settings-zh-light.png" id="tab-settings" data-i18n="view.settings">设置</a>
+          <a data-view="tools" href="assets/screenshots/tools-zh-light.png" id="tab-tools" data-i18n="view.tools">工具箱</a>
+          <a data-view="server" href="assets/screenshots/server-zh-light.png" id="tab-server" data-i18n="view.server">Web 服务</a>
+        </div>
+        <div id="viewPanel">
+          <a class="screen gallery-screen" data-screen="home" href="assets/screenshots/home-zh-light.png">
+            <img src="assets/screenshots/home-zh-light.png" alt="测速首页，已选中以太网，可选下载、上传或双向" data-i18n-alt="view.home.alt" width="1280" height="720" loading="lazy">
+            <span class="magnify"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg><span class="sr-only" data-i18n="gallery.expand">放大查看</span></span>
+          </a>
         </div>
       </div>
     </section>
 
-    <!-- Features -->
-    <section class="section" id="features" data-section="features">
-      <div class="container">
-        <div class="section-head">
-          <span class="kicker" data-i18n="features.kicker">核心能力</span>
-          <h2 class="section-title" data-i18n="section.features.title">核心特性</h2>
-          <p class="section-lede" data-i18n="features.lede">从线程调度、链路探测到结果计量，每一层都按专业标准实现。</p>
+    <div class="wrap manual">
+      <div class="manual-title"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg><span data-i18n="manual.heading">工具与技术资料</span></div>
+    <section id="toolbox" data-section="toolbox" class="reference">
+      <details>
+        <summary><h2 data-i18n="section.toolbox.title">网络工具箱</h2></summary>
+        <div class="fold-body">
+          <p data-i18n="toolbox.intro">18 合 1 工具箱涵盖连接测试、地址查询和数据转换。请仅测试有权访问的目标。</p>
+          <div class="tool-grid" id="toolboxGrid" data-toolbox data-count="18">
+          <div class="tool-item" data-tool="Ping"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-wave"></use></svg></span><div><strong data-i18n="tool.ping.name">Ping</strong><small data-i18n="tool.ping.desc">ICMP 连通性测试，逐包 RTT 与 TTL</small></div></div>
+          <div class="tool-item" data-tool="DNS 查询"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg></span><div><strong data-i18n="tool.dns.name">DNS 查询</strong><small data-i18n="tool.dns.desc">A / AAAA 解析与耗时</small></div></div>
+          <div class="tool-item" data-tool="HTTP 请求"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg></span><div><strong data-i18n="tool.http.name">HTTP 请求</strong><small data-i18n="tool.http.desc">HEAD 探测状态码与响应时间</small></div></div>
+          <div class="tool-item" data-tool="路由追踪"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-route"></use></svg></span><div><strong data-i18n="tool.traceroute.name">路由追踪</strong><small data-i18n="tool.traceroute.desc">ICMP TTL 逐跳追踪</small></div></div>
+          <div class="tool-item" data-tool="端口测试"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg></span><div><strong data-i18n="tool.port.name">端口测试</strong><small data-i18n="tool.port.desc">TCP 端口连通性检测</small></div></div>
+          <div class="tool-item" data-tool="MTU 探测"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg></span><div><strong data-i18n="tool.mtu.name">MTU 探测</strong><small data-i18n="tool.mtu.desc">二分法路径 MTU 发现</small></div></div>
+          <div class="tool-item" data-tool="DNS 对比"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg></span><div><strong data-i18n="tool.dnsCompare.name">DNS 对比</strong><small data-i18n="tool.dnsCompare.desc">多 DNS 服务器延迟横向对比</small></div></div>
+          <div class="tool-item" data-tool="IP 归属"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg></span><div><strong data-i18n="tool.geo.name">IP 归属</strong><small data-i18n="tool.geo.desc">地理位置、运营商与 AS</small></div></div>
+          <div class="tool-item" data-tool="公网 IP"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg></span><div><strong data-i18n="tool.publicIp.name">公网 IP</strong><small data-i18n="tool.publicIp.desc">多源探测出口 IP</small></div></div>
+          <div class="tool-item" data-tool="SSL 证书"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></span><div><strong data-i18n="tool.ssl.name">SSL 证书</strong><small data-i18n="tool.ssl.desc">颁发者、到期时间与签名算法</small></div></div>
+          <div class="tool-item" data-tool="HTTP Header"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg></span><div><strong data-i18n="tool.header.name">HTTP Header</strong><small data-i18n="tool.header.desc">任意 URL 响应头查看</small></div></div>
+          <div class="tool-item" data-tool="子网计算"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-grid"></use></svg></span><div><strong data-i18n="tool.subnet.name">子网计算</strong><small data-i18n="tool.subnet.desc">网络地址、广播地址与可用主机</small></div></div>
+          <div class="tool-item" data-tool="带宽换算"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-chart"></use></svg></span><div><strong data-i18n="tool.bandwidth.name">带宽换算</strong><small data-i18n="tool.bandwidth.desc">Mbps 与 MB/s 等双向换算</small></div></div>
+          <div class="tool-item" data-tool="时间戳"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg></span><div><strong data-i18n="tool.timestamp.name">时间戳</strong><small data-i18n="tool.timestamp.desc">Unix 时间戳与日期互转</small></div></div>
+          <div class="tool-item" data-tool="文本哈希"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-hash"></use></svg></span><div><strong data-i18n="tool.hash.name">文本哈希</strong><small data-i18n="tool.hash.desc">MD5 / SHA1 / SHA256</small></div></div>
+          <div class="tool-item" data-tool="Base64"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-code"></use></svg></span><div><strong data-i18n="tool.base64.name">Base64</strong><small data-i18n="tool.base64.desc">编解码</small></div></div>
+          <div class="tool-item" data-tool="UUID 生成"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-id"></use></svg></span><div><strong data-i18n="tool.uuid.name">UUID 生成</strong><small data-i18n="tool.uuid.desc">v4 批量生成</small></div></div>
+          <div class="tool-item" data-tool="NAT 检测"><span class="tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span><div><strong data-i18n="tool.nat.name">NAT 检测</strong><small data-i18n="tool.nat.desc">STUN 映射行为与端口保留</small></div></div>
         </div>
-
-        <div class="feature-grid">
-          <article class="feature-card reveal">
-            <span class="feature-icon"><svg aria-hidden="true"><use href="#i-speed"></use></svg></span>
-            <h3 data-i18n="feature.engine.title">智能测速引擎</h3>
-            <ul>
-              <li data-i18n="feature.engine.b1">128 线程并发 HTTP GET / POST，自适应模式最高 1024</li>
-              <li data-i18n="feature.engine.b2">URL 轮转调度 + 健康度评分，失败节点自动冷却降权</li>
-              <li data-i18n="feature.engine.b3">掉速紧急补偿：自动加线程并修正结果</li>
-              <li data-i18n="feature.engine.b4">跳过爬坡取均值 + 3 秒滑动窗口去毛刺</li>
-              <li data-i18n="feature.engine.b5">渐变启动，避免瞬间占满带宽</li>
-            </ul>
-          </article>
-
-          <article class="feature-card reveal">
-            <span class="feature-icon"><svg aria-hidden="true"><use href="#i-network"></use></svg></span>
-            <h3 data-i18n="feature.multinic.title">多网卡并行测速</h3>
-            <ul>
-              <li data-i18n="feature.multinic.b1">勾选多张网卡同时测速，各自绑定源 IP</li>
-              <li data-i18n="feature.multinic.b2">默认优先选中带默认网关的网卡</li>
-              <li data-i18n="feature.multinic.b3">下载 / 上传曲线支持「合计 / 单网卡」切换</li>
-              <li data-i18n="feature.multinic.b4">单卡失败不影响其余网卡出结果</li>
-              <li data-i18n="feature.multinic.b5">虚拟网卡默认过滤，可在设置中放行</li>
-            </ul>
-          </article>
-
-          <article class="feature-card reveal">
-            <span class="feature-icon"><svg aria-hidden="true"><use href="#i-wave"></use></svg></span>
-            <h3 data-i18n="feature.latency.title">全链路延迟探测</h3>
-            <ul>
-              <li data-i18n="feature.latency.b1">每张网卡独立探测，首次并行尝试 ICMP、UDP 和 TCP 443/80</li>
-              <li data-i18n="feature.latency.b2">延迟按周期采样，连续 3 次失败后清空实时值并重选探测方式</li>
-              <li data-i18n="feature.latency.b3">抖动取同一网卡相邻有效往返时间的平均绝对差</li>
-              <li data-i18n="feature.latency.b4">丢包探测每批错开发送 5 包，优先 ICMP，不可测时改用 UDP</li>
-              <li data-i18n="feature.latency.b5">丢包率按实际收发数计算，目标从未响应时显示 -- 而非 100%</li>
-            </ul>
-          </article>
-
-          <article class="feature-card reveal">
-            <span class="feature-icon"><svg aria-hidden="true"><use href="#i-chart"></use></svg></span>
-            <h3 data-i18n="feature.metering.title">NIC 级精准计量</h3>
-            <ul>
-              <li data-i18n="feature.metering.b1">基于 IPv4Statistics 差分计算，排除 HTTP 协议开销</li>
-              <li data-i18n="feature.metering.b2">Kbps / Mbps / Gbps 自动切换</li>
-              <li data-i18n="feature.metering.b3">LiveCharts2 双折线图，200 ms 采样、500 点滑动窗口</li>
-              <li data-i18n="feature.metering.b4">每网卡 9 项详情信息卡 + 活跃线程计数</li>
-              <li data-i18n="feature.metering.b5">下载 / 上传图表可拖拽分割线，模式切换带过渡动画</li>
-            </ul>
-          </article>
-
-          <article class="feature-card reveal">
-            <span class="feature-icon"><svg aria-hidden="true"><use href="#i-layers"></use></svg></span>
-            <h3 data-i18n="feature.ux.title">专业交互体验</h3>
-            <ul>
-              <li data-i18n="feature.ux.b1">WPF UI Fluent 标题栏 + 侧边栏内嵌页，测速中禁用页面切换</li>
-              <li data-i18n="feature.ux.b2">深 / 浅主题与中英双语即时切换并持久化</li>
-              <li data-i18n="feature.ux.b3">系统托盘驻留、状态联动与气泡通知</li>
-              <li data-i18n="feature.ux.b4">GitHub OTA 在线升级，启动自动检查</li>
-              <li data-i18n="feature.ux.b5">快捷键 Enter / Esc / Ctrl+D / Ctrl+U / Ctrl+B</li>
-            </ul>
-          </article>
-
-          <article class="feature-card reveal">
-            <span class="feature-icon"><svg aria-hidden="true"><use href="#i-database"></use></svg></span>
-            <h3 data-i18n="feature.history.title">历史与配置管理</h3>
-            <ul>
-              <li data-i18n="feature.history.b1">SQLite 持久化历史，分页、统计栏与 CSV 导出</li>
-              <li data-i18n="feature.history.b2">8 个内置 CDN 节点，自定义配置导入 / 导出（兼容 HBCS）</li>
-              <li data-i18n="feature.history.b3">设置原子写入，异常中断不丢配置</li>
-              <li data-i18n="feature.history.b4">内置 Web 服务器 + REST API 远程控制</li>
-              <li data-i18n="feature.history.b5">多网卡导出包含聚合结果、每卡明细与 BatchId</li>
-            </ul>
-          </article>
         </div>
-      </div>
+      </details>
     </section>
-
-    <!-- Screenshot -->
-    <section class="section section-alt" id="screenshot" data-section="screenshot">
-      <div class="container">
-        <div class="section-head">
-          <span class="kicker" data-i18n="screenshot.kicker">真实界面</span>
-          <h2 class="section-title" data-i18n="section.screenshot.title">界面预览</h2>
-          <p class="section-lede" data-i18n="screenshot.lede">实时测速 · 示例数据</p>
-        </div>
-        <div class="shot-grid">
-          <figure class="shot reveal">
-            <img src="assets/screenshots/running-zh-dark.png" alt="NetSpeedTest 主界面" width="1280" height="720" loading="lazy" />
-            <figcaption><strong data-i18n="screenshot.main.title">主界面</strong><span data-i18n="screenshot.main.caption">选择测速模式，勾选多张网卡后一键开始。</span></figcaption>
-          </figure>
-          <figure class="shot reveal">
-            <img src="assets/screenshots/settings.png" alt="NetSpeedTest 设置页" width="1280" height="720" loading="lazy" />
-            <figcaption><strong data-i18n="screenshot.settings.title">设置</strong><span data-i18n="screenshot.settings.caption">并发线程、测速时长与补偿参数逐项可调。</span></figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <!-- Toolbox -->
-    <section class="section" id="toolbox" data-section="toolbox">
-      <div class="container">
-        <div class="section-head">
-          <span class="kicker" data-i18n="toolbox.kicker">一站式排查</span>
-          <h2 class="section-title" data-i18n="section.toolbox.title">网络工具箱</h2>
-          <p class="section-lede" data-i18n="toolbox.lede">内置 18 种专业网络诊断工具，测速之外的连通性、解析、证书与 NAT 排查同样覆盖。</p>
-        </div>
-        <div class="tool-grid" id="toolboxGrid" data-toolbox data-count="18">
-          <div class="tool-item reveal" data-tool="Ping"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-wave"></use></svg></span><div><strong data-i18n="tool.ping.name">Ping</strong><small data-i18n="tool.ping.desc">ICMP 连通性测试，逐包 RTT 与 TTL</small></div></div>
-          <div class="tool-item reveal" data-tool="DNS 查询"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-globe"></use></svg></span><div><strong data-i18n="tool.dns.name">DNS 查询</strong><small data-i18n="tool.dns.desc">A / AAAA 解析与耗时</small></div></div>
-          <div class="tool-item reveal" data-tool="HTTP 请求"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-file"></use></svg></span><div><strong data-i18n="tool.http.name">HTTP 请求</strong><small data-i18n="tool.http.desc">HEAD 探测状态码与响应时间</small></div></div>
-          <div class="tool-item reveal" data-tool="路由追踪"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-route"></use></svg></span><div><strong data-i18n="tool.traceroute.name">路由追踪</strong><small data-i18n="tool.traceroute.desc">ICMP TTL 逐跳追踪</small></div></div>
-          <div class="tool-item reveal" data-tool="端口测试"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-link"></use></svg></span><div><strong data-i18n="tool.port.name">端口测试</strong><small data-i18n="tool.port.desc">TCP 端口连通性检测</small></div></div>
-          <div class="tool-item reveal" data-tool="MTU 探测"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-layers"></use></svg></span><div><strong data-i18n="tool.mtu.name">MTU 探测</strong><small data-i18n="tool.mtu.desc">二分法路径 MTU 发现</small></div></div>
-          <div class="tool-item reveal" data-tool="DNS 对比"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-refresh"></use></svg></span><div><strong data-i18n="tool.dnsCompare.name">DNS 对比</strong><small data-i18n="tool.dnsCompare.desc">多 DNS 服务器延迟横向对比</small></div></div>
-          <div class="tool-item reveal" data-tool="IP 归属"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-pin"></use></svg></span><div><strong data-i18n="tool.geo.name">IP 归属</strong><small data-i18n="tool.geo.desc">地理位置、运营商与 AS</small></div></div>
-          <div class="tool-item reveal" data-tool="公网 IP"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-globe"></use></svg></span><div><strong data-i18n="tool.publicIp.name">公网 IP</strong><small data-i18n="tool.publicIp.desc">多源探测出口 IP</small></div></div>
-          <div class="tool-item reveal" data-tool="SSL 证书"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-lock"></use></svg></span><div><strong data-i18n="tool.ssl.name">SSL 证书</strong><small data-i18n="tool.ssl.desc">颁发者、到期时间与签名算法</small></div></div>
-          <div class="tool-item reveal" data-tool="HTTP Header"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-file"></use></svg></span><div><strong data-i18n="tool.header.name">HTTP Header</strong><small data-i18n="tool.header.desc">任意 URL 响应头查看</small></div></div>
-          <div class="tool-item reveal" data-tool="子网计算"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-grid"></use></svg></span><div><strong data-i18n="tool.subnet.name">子网计算</strong><small data-i18n="tool.subnet.desc">网络地址、广播地址与可用主机</small></div></div>
-          <div class="tool-item reveal" data-tool="带宽换算"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-chart"></use></svg></span><div><strong data-i18n="tool.bandwidth.name">带宽换算</strong><small data-i18n="tool.bandwidth.desc">Mbps 与 MB/s 等双向换算</small></div></div>
-          <div class="tool-item reveal" data-tool="时间戳"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-clock"></use></svg></span><div><strong data-i18n="tool.timestamp.name">时间戳</strong><small data-i18n="tool.timestamp.desc">Unix 时间戳与日期互转</small></div></div>
-          <div class="tool-item reveal" data-tool="文本哈希"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-hash"></use></svg></span><div><strong data-i18n="tool.hash.name">文本哈希</strong><small data-i18n="tool.hash.desc">MD5 / SHA1 / SHA256</small></div></div>
-          <div class="tool-item reveal" data-tool="Base64"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-code"></use></svg></span><div><strong data-i18n="tool.base64.name">Base64</strong><small data-i18n="tool.base64.desc">编解码</small></div></div>
-          <div class="tool-item reveal" data-tool="UUID 生成"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-id"></use></svg></span><div><strong data-i18n="tool.uuid.name">UUID 生成</strong><small data-i18n="tool.uuid.desc">v4 批量生成</small></div></div>
-          <div class="tool-item reveal" data-tool="NAT 检测"><span class="tool-icon"><svg aria-hidden="true"><use href="#i-search"></use></svg></span><div><strong data-i18n="tool.nat.name">NAT 检测</strong><small data-i18n="tool.nat.desc">STUN 映射行为与端口保留</small></div></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Reference -->
-    <section class="section section-alt" id="reference" data-section="reference">
-      <div class="container">
-        <div class="section-head">
-          <span class="kicker" data-i18n="reference.kicker">可控性</span>
-          <h2 class="section-title" data-i18n="section.reference.title">快捷键与参数</h2>
-          <p class="section-lede" data-i18n="reference.lede">默认值已经够快；想折腾的人，每个参数都能调。</p>
-        </div>
-
-        <div class="reference-grid">
-          <div>
-            <h3 class="sub-title" data-i18n="reference.shortcuts">快捷键</h3>
-            <div class="key-list">
-              <div class="key-row"><kbd>Enter</kbd><span data-i18n="shortcut.start">开始测速（下载模式）</span></div>
-              <div class="key-row"><kbd>Esc</kbd><span data-i18n="shortcut.stop">停止测速</span></div>
-              <div class="key-row"><kbd>Ctrl</kbd><span data-i18n="shortcut.download">+ D 仅下载</span></div>
-              <div class="key-row"><kbd>Ctrl</kbd><span data-i18n="shortcut.upload">+ U 仅上传</span></div>
-              <div class="key-row"><kbd>Ctrl</kbd><span data-i18n="shortcut.both">+ B 全速双向</span></div>
-            </div>
-          </div>
-
-          <div>
-            <h3 class="sub-title" data-i18n="reference.params">可调参数</h3>
-            <div class="table-wrap">
-              <table class="table" id="paramTable">
+    <section id="reference" data-section="reference" class="reference">
+      <details>
+        <summary><h2 data-i18n="section.reference.title">快捷键与参数</h2></summary>
+        <div class="fold-body">
+          <dl class="shortcuts">
+              <div><dt><kbd>Enter</kbd></dt><dd data-i18n="shortcut.start">在测速首页按当前模式开始</dd></div>
+              <div><dt><kbd>Esc</kbd></dt><dd data-i18n="shortcut.stop">取消准备或停止测速</dd></div>
+              <div><dt><kbd>Ctrl + D</kbd></dt><dd data-i18n="shortcut.down">仅下载</dd></div>
+              <div><dt><kbd>Ctrl + U</kbd></dt><dd data-i18n="shortcut.up">仅上传</dd></div>
+              <div><dt><kbd>Ctrl + B</kbd></dt><dd data-i18n="shortcut.both">全速双向</dd></div>
+          </dl>
+          <div class="table-scroll" tabindex="0" role="region" data-i18n-aria="reference.scroll" aria-label="可滚动的参数表">
+            <table class="table" id="paramTable">
                 <thead>
-                  <tr><th data-i18n="reference.col.param">参数</th><th data-i18n="reference.col.range">范围</th><th data-i18n="reference.col.default">默认</th></tr>
+                  <tr><th scope="col" data-i18n="reference.col.param">参数</th><th scope="col" data-i18n="reference.col.range">范围</th><th scope="col" data-i18n="reference.col.default">默认</th></tr>
                 </thead>
                 <tbody>
                   <tr data-param="ThreadCount"><td data-i18n="param.ThreadCount">并发线程数</td><td class="range">2 – 1024</td><td class="default">128</td></tr>
@@ -402,465 +264,342 @@
                   <tr><td data-i18n="param.webPort">Web 服务器端口</td><td class="range muted">1024 – 65535</td><td class="default">8080</td></tr>
                 </tbody>
               </table>
-            </div>
-            <p class="section-lede" style="margin-top:14px" data-i18n="reference.note">自适应上限由引擎派生：单网卡 1024，多网卡按份额折算；Web 端口在「Web 服务器」页设置，其余参数在「设置」页调整。</p>
           </div>
+          <p data-i18n="reference.help">自适应模式下，多网卡按份额分配线程。Web 端口在「Web 服务器」中设置。高并发测试仅限受控环境。</p>
         </div>
-      </div>
+      </details>
     </section>
-
-    <!-- API -->
-    <section class="section" id="api" data-section="api">
-      <div class="container">
-        <div class="section-head">
-          <span class="kicker" data-i18n="api.kicker">远程控制</span>
-          <h2 class="section-title" data-i18n="section.api.title">Web 控制台与 REST API</h2>
-          <p class="section-lede" data-i18n="api.lede">内置 HTTP 服务器，手机或同网段电脑用浏览器即可查看与操控测速。</p>
-        </div>
-
-        <div class="api-grid">
-          <div class="cap-list">
-            <div class="cap-item"><svg aria-hidden="true"><use href="#i-check"></use></svg><span data-i18n="api.cap1">会话令牌保护：写操作需携带启动时生成的 X-NST-Token</span></div>
-            <div class="cap-item"><svg aria-hidden="true"><use href="#i-check"></use></svg><span data-i18n="api.cap2">同网段访问控制：按本机网卡网段放行，其他来源返回 403</span></div>
-            <div class="cap-item"><svg aria-hidden="true"><use href="#i-check"></use></svg><span data-i18n="api.cap3">SSRF 防护：关闭自动重定向，逐跳校验并拦截私网目标</span></div>
-            <div class="cap-item"><svg aria-hidden="true"><use href="#i-check"></use></svg><span data-i18n="api.cap4">安全响应头：nosniff、X-Frame-Options: DENY、no-referrer</span></div>
-            <div class="cap-item"><svg aria-hidden="true"><use href="#i-check"></use></svg><span data-i18n="api.cap5">2 秒超时：UI 线程等待超时返回 503，不挂起请求</span></div>
-          </div>
-
-          <div class="table-wrap">
+    <section id="api" data-section="api" class="reference">
+      <details>
+        <summary><h2 data-i18n="section.api.title">Web 控制台与 REST API</h2></summary>
+        <div class="fold-body">
+          <p data-i18n="api.access">12 项操作。使用页面所示的实际端口，默认值为 8080。非回环地址的写请求须携带本次启动生成的 X-NST-Token。清除历史前请先备份。</p>
+          <div class="table-scroll" tabindex="0" role="region" data-i18n-aria="api.scroll" aria-label="可滚动的 REST 操作表">
             <table class="table api-table">
-              <thead>
-                <tr><th data-i18n="api.col.method">方法</th><th data-i18n="api.col.path">路径</th><th data-i18n="api.col.desc">说明</th></tr>
-              </thead>
+              <thead><tr><th scope="col" data-i18n="api.col.method">方法</th><th scope="col" data-i18n="api.col.path">路径</th><th scope="col" data-i18n="api.col.desc">说明</th></tr></thead>
               <tbody>
-                <tr><td><span class="method method-get">GET</span></td><td><code>/api/status</code></td><td data-i18n="api.status">测速状态、实时速率与当前端口</td></tr>
-                <tr><td><span class="method method-get">GET</span></td><td><code>/api/adapters</code></td><td data-i18n="api.adapters">网卡列表与选中状态</td></tr>
-                <tr><td><span class="method method-post">POST</span></td><td><code>/api/adapters/select</code></td><td data-i18n="api.adapterSelect">切换参与测速的网卡</td></tr>
-                <tr><td><span class="method method-get">GET</span><span class="method method-post">POST</span></td><td><code>/api/profiles</code></td><td data-i18n="api.profiles">读取或保存测速配置</td></tr>
-                <tr><td><span class="method method-get">GET</span><span class="method method-delete">DELETE</span></td><td><code>/api/history</code></td><td data-i18n="api.history">分页读取或清除历史记录</td></tr>
-                <tr><td><span class="method method-get">GET</span><span class="method method-post">POST</span></td><td><code>/api/settings</code></td><td data-i18n="api.settings">读写测速参数（原子落盘）</td></tr>
-                <tr><td><span class="method method-post">POST</span></td><td><code>/api/test/start</code></td><td data-i18n="api.testStart">开始测速（运行态确认后返回 200）</td></tr>
-                <tr><td><span class="method method-post">POST</span></td><td><code>/api/test/stop</code></td><td data-i18n="api.testStop">停止测速（准备阶段同样可取消）</td></tr>
-                <tr><td><span class="method method-get">GET</span></td><td><code>/api/server</code></td><td data-i18n="api.server">端口、局域网状态与网段绑定</td></tr>
+                <tr data-method="GET"><td>GET</td><td><code>/api/status</code></td><td data-i18n="api.GET.status">测速状态、实时速率与当前端口</td></tr>
+                <tr data-method="GET"><td>GET</td><td><code>/api/adapters</code></td><td data-i18n="api.GET.adapters">网卡列表与选中状态</td></tr>
+                <tr data-method="POST"><td>POST</td><td><code>/api/adapters/select</code></td><td data-i18n="api.POST.adapters.select">切换参与测速的网卡</td></tr>
+                <tr data-method="GET"><td>GET</td><td><code>/api/profiles</code></td><td data-i18n="api.GET.profiles">读取测速配置列表</td></tr>
+                <tr data-method="POST"><td>POST</td><td><code>/api/profiles</code></td><td data-i18n="api.POST.profiles">新增或保存测速配置；指定 id 和 "delete": true 可删除配置</td></tr>
+                <tr data-method="GET"><td>GET</td><td><code>/api/history</code></td><td data-i18n="api.GET.history">分页读取历史记录（?page=&amp;pageSize=）</td></tr>
+                <tr data-method="DELETE"><td>DELETE</td><td><code>/api/history</code></td><td data-i18n="api.DELETE.history">?id=记录编号 删除一条，?all=true 清空全部；不带参数返回 400</td></tr>
+                <tr data-method="GET"><td>GET</td><td><code>/api/settings</code></td><td data-i18n="api.GET.settings">读取当前测速参数</td></tr>
+                <tr data-method="POST"><td>POST</td><td><code>/api/settings</code></td><td data-i18n="api.POST.settings">写入测速参数（原子写入）</td></tr>
+                <tr data-method="POST"><td>POST</td><td><code>/api/test/start</code></td><td data-i18n="api.POST.test.start">开始测速（进入运行态后才返回 200，重复调用返回 409）</td></tr>
+                <tr data-method="POST"><td>POST</td><td><code>/api/test/stop</code></td><td data-i18n="api.POST.test.stop">停止测速（准备阶段同样可取消）</td></tr>
+                <tr data-method="GET"><td>GET</td><td><code>/api/server</code></td><td data-i18n="api.GET.server">服务器端口、局域网状态与网卡网段绑定</td></tr>
               </tbody>
             </table>
           </div>
         </div>
-      </div>
+      </details>
     </section>
-
-    <!-- Architecture -->
-    <section class="section section-alt" id="architecture" data-section="architecture">
-      <div class="container">
-        <div class="section-head">
-          <span class="kicker" data-i18n="architecture.kicker">工程实现</span>
-          <h2 class="section-title" data-i18n="section.architecture.title">技术架构</h2>
-          <p class="section-lede" data-i18n="architecture.lede">基于 .NET 8 与 WPF 的 MVVM 架构，依赖克制而清晰。</p>
+    <section id="architecture" data-section="architecture" class="reference">
+      <details>
+        <summary><h2 data-i18n="section.architecture.title">技术架构</h2></summary>
+        <div class="fold-body">
+          <p data-i18n="stack.text">基于 .NET 8 和 WPF，使用 MVVM 组织界面逻辑、LiveCharts2 绘制图表、SQLite 保存配置与历史。内置 Web 服务支持 HttpListener 和 Kestrel。</p>
+          <a href="https://github.com/lingyingaojue/NetSpeedTest/tree/main/src/NetSpeedTest"><span data-i18n="stack.link">浏览源代码</span><svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg></a>
         </div>
-
-        <div class="stack-grid">
-          <div class="stack-item reveal"><span class="stack-badge" data-i18n="stack.runtime.label">运行时</span><strong>.NET 8.0-windows</strong><small data-i18n="stack.runtime.note">单文件自包含发布</small></div>
-          <div class="stack-item reveal"><span class="stack-badge" data-i18n="stack.ui.label">UI 框架</span><strong>WPF</strong><small data-i18n="stack.ui.note">Fluent 标题栏（WPF UI）+ 内嵌页</small></div>
-          <div class="stack-item reveal"><span class="stack-badge" data-i18n="stack.mvvm.label">架构模式</span><strong>MVVM</strong><small>CommunityToolkit.Mvvm</small></div>
-          <div class="stack-item reveal"><span class="stack-badge" data-i18n="stack.charts.label">实时图表</span><strong>LiveCharts2</strong><small data-i18n="stack.charts.note">SkiaSharp 硬件渲染</small></div>
-          <div class="stack-item reveal"><span class="stack-badge" data-i18n="stack.data.label">数据持久化</span><strong>SQLite</strong><small>Microsoft.Data.Sqlite</small></div>
-          <div class="stack-item reveal"><span class="stack-badge" data-i18n="stack.web.label">Web 服务器</span><strong>HttpListener</strong><small data-i18n="stack.web.note">内嵌 wwwroot + REST API</small></div>
-        </div>
-
-        <pre class="tree" aria-label="项目结构">NetSpeedTest/
-├─ .github/                  <span class="comment"># CI &amp; community templates</span>
-├─ docs/                     <span class="comment"># GitHub Pages site, design spec &amp; QA archive</span>
-├─ src/NetSpeedTest/         <span class="comment"># WPF app: MVVM, services, themes</span>
-├─ tests/NetSpeedTest.Tests/ <span class="comment"># xUnit regression suite</span>
-├─ tools/                    <span class="comment"># docs, QA, verification &amp; capture scripts</span>
-├─ NetSpeedTest.sln
-└─ README.md / CHANGELOG.md</pre>
-      </div>
+      </details>
     </section>
-
-    <!-- Changelog -->
-    <section class="section" id="changelog" data-section="changelog">
-      <div class="container">
-        <div class="section-head">
-          <span class="kicker" data-i18n="changelog.kicker">版本</span>
-          <h2 class="section-title" data-i18n="section.changelog.title">更新日志</h2>
-          <p class="section-lede" data-i18n="changelog.lede">每个版本都经过实机测速验证，拒绝空壳功能。</p>
+    <section id="changelog" data-section="changelog" class="reference">
+      <details>
+        <summary><h2 data-i18n="section.changelog.title">更新日志</h2></summary>
+        <div class="fold-body">
+          <div class="version"><span class="version-tag">v1.4.7</span><time datetime="2026-12-31">2026-12-31</time></div>
+          <ul>
+            <li data-i18n="changelog.b1">单文件版启动时校验并修复运行库，解决临时解包目录不可用时的闪退。</li>
+            <li data-i18n="changelog.b2">重做测速首页与实时图表，可折叠侧栏，支持中英文和深浅主题。</li>
+            <li data-i18n="changelog.b3">改进多网卡调度与延迟、抖动和丢包统计，区分未测与实测零值。</li>
+            <li data-i18n="changelog.b4">整批保存多网卡历史，导出 JSON 或 CSV 时保留所选批次，写入失败时保护原文件。</li>
+            <li data-i18n="changelog.b5">修复 Web 状态更新顺序、无效配置恢复，以及路由追踪、MTU、时间戳和 Base64 输入处理。</li>
+            <li data-i18n="changelog.b6">官网和中英文 README 改用新版桌面截图，增加六页预览、快速上手与 SHA-256 校验说明。</li>
+          </ul>
+          <a href="https://github.com/lingyingaojue/NetSpeedTest/releases"><span data-i18n="changelog.all">所有发布版本</span><svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg></a>
         </div>
-
-        <div class="changelog">
-          <details class="changelog-item" open>
-            <summary>
-              <span class="version-tag">v1.4.7</span>
-              <span class="version-date">2026-12-31</span>
-              <span class="version-title" data-i18n="changelog.v147.title">桌面界面与单文件启动更新</span>
-              <span class="chevron" aria-hidden="true"></span>
-            </summary>
-            <div class="changelog-body">
-              <ul>
-                <li data-i18n="changelog.v147.b1">单文件版启动时校验并修复运行库，解决临时解包目录不可用时的闪退。</li>
-                <li data-i18n="changelog.v147.b2">重做测速首页与实时图表，可折叠侧栏，支持中英文和深浅主题。</li>
-                <li data-i18n="changelog.v147.b3">改进多网卡调度与延迟、抖动和丢包统计，区分未测与实测零值。</li>
-                <li data-i18n="changelog.v147.b4">整批保存多网卡历史，导出 JSON 或 CSV 时保留所选批次，写入失败时保护原文件。</li>
-              </ul>
-            </div>
-          </details>
-        </div>
-
-        <p class="changelog-more">
-          <span data-i18n="changelog.more">完整更新记录见</span>
-          <a href="https://github.com/lingyingaojue/NetSpeedTest/blob/main/CHANGELOG.md">CHANGELOG.md →</a>
-        </p>
-      </div>
+      </details>
     </section>
+    </div>
 
-    <!-- Download -->
-    <section class="section section-alt" id="download" data-section="download">
-      <div class="container">
-        <div class="download-box">
-          <img class="download-icon" src="assets/app-icon.png" alt="" width="76" height="76" loading="lazy" />
-          <span class="kicker" data-i18n="download.kicker">立即体验</span>
-          <h2 data-i18n="section.download.title">下载</h2>
-          <p data-i18n="download.lede">Windows 10 / 11 x64 · 自带 .NET 8 · MIT 开源</p>
-          <div class="download-actions">
-            <a class="btn btn-primary btn-lg" href="https://github.com/lingyingaojue/NetSpeedTest/releases/latest">
-              <svg aria-hidden="true"><use href="#i-download"></use></svg>
-              <span data-i18n="download.cta1">前往 Releases 下载</span>
-            </a>
-            <a class="btn btn-ghost btn-lg" href="https://github.com/lingyingaojue/NetSpeedTest">
-              <svg aria-hidden="true"><use href="#i-github"></use></svg>
-              <span data-i18n="download.cta2">浏览源代码</span>
-            </a>
+    <section id="download" data-section="download" class="download">
+      <div class="wrap download-inner">
+        <div class="download-intro">
+          <div class="download-title"><h2 data-i18n="section.download.title">下载</h2><span class="version-chip" id="siteVersion">v1.4.7</span></div>
+          <strong>Windows 10 / 11 x64</strong>
+          <p data-i18n="download.bundle">自包含单文件，内含 .NET 8 运行时。下载后可直接运行。</p>
+          <div class="actions">
+            <a class="button primary" href="https://github.com/lingyingaojue/NetSpeedTest/releases/latest/download/NetSpeedTest.exe"><svg class="icon" aria-hidden="true"><use href="#i-windows"></use></svg><span data-i18n="cta.download">下载 Windows 版</span></a>
+            <a href="https://github.com/lingyingaojue/NetSpeedTest/releases/latest/download/NetSpeedTest.exe.sha256"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg><span data-i18n="download.hash">SHA-256 清单</span></a>
           </div>
-          <p class="build-step"><span data-i18n="download.build">或者从源码构建：</span><code>git clone https://github.com/lingyingaojue/NetSpeedTest.git &amp;&amp; cd NetSpeedTest &amp;&amp; dotnet run --project src/NetSpeedTest/NetSpeedTest.csproj</code></p>
+        </div>
+        <div class="verification">
+          <h3 data-i18n="download.verify">运行前校验文件</h3>
+          <p data-i18n="download.tip">程序未签名，启动时会请求管理员授权。在下载目录中打开 PowerShell，确认两行哈希值相同，再双击程序。</p>
+          <pre tabindex="0" data-i18n-aria="download.commands" aria-label="PowerShell 校验命令"><code>(Get-FileHash .\NetSpeedTest.exe -Algorithm SHA256).Hash
+(Get-Content .\NetSpeedTest.exe.sha256).Split(' ')[0]</code></pre>
+          <div class="text-links">
+            <a href="https://github.com/lingyingaojue/NetSpeedTest/releases/latest"><span data-i18n="download.notes">发布说明</span><svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg></a>
+            <a href="https://github.com/lingyingaojue/NetSpeedTest/blob/main/docs/安装与使用说明.md" data-guide><span data-i18n="download.guide">使用说明</span><svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg></a>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Contact -->
-    <section class="section" id="contact" data-section="contact">
-      <div class="container">
-        <div class="section-head">
-          <span class="kicker" data-i18n="contact.kicker">联系方式</span>
-          <h2 class="section-title" data-i18n="section.contact.title">反馈与联系</h2>
-          <p class="section-lede" data-i18n="contact.lede">欢迎反馈问题、交流使用经验或合作。</p>
+    <section id="contact" data-section="contact" class="wrap contact">
+      <div>
+        <h2 data-i18n="section.contact.title">反馈与联系</h2>
+        <p data-i18n="contact.intro">反馈问题时请附上软件版本和复现步骤，记得遮盖个人信息。</p>
+        <a href="https://github.com/lingyingaojue/NetSpeedTest/issues"><svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg>GitHub Issues<svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg></a>
+        <div class="email">
+          <a href="mailto:mashuo2010az@163.com" id="email"><svg class="icon" aria-hidden="true"><use href="#i-mail"></use></svg>mashuo2010az@163.com</a>
+          <button type="button" class="icon-button js-only" id="copyEmailBtn" data-i18n-aria="contact.copy" aria-label="复制邮箱"><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg></button>
+          <span role="status" id="copyStatus"></span>
+          <span id="copied" hidden data-i18n="contact.copied">已复制</span>
+          <span id="manualCopy" hidden data-i18n="contact.manual">请手动复制</span>
         </div>
-
-        <div class="contact-grid">
-          <div class="contact-card reveal">
-            <span class="contact-icon"><svg aria-hidden="true"><use href="#i-mail"></use></svg></span>
-            <h3 data-i18n="contact.email.title">邮箱</h3>
-            <p><a href="mailto:mashuo2010az@163.com">mashuo2010az@163.com</a></p>
-            <div class="contact-actions">
-              <button class="btn btn-ghost btn-sm" type="button" id="copyEmailBtn" data-email="mashuo2010az@163.com" data-i18n="contact.email.btn">复制邮箱</button>
-            </div>
-          </div>
-
-          <div class="contact-card reveal">
-            <a href="assets/contact/wechat.png" target="_blank" rel="noreferrer">
-              <img class="qr" src="assets/contact/wechat.png" alt="微信好友二维码" width="132" height="132" loading="lazy" />
-            </a>
-            <h3 data-i18n="contact.wechat.title">微信好友</h3>
-            <p data-i18n="contact.wechat.desc">扫码添加</p>
-            <div class="contact-actions">
-              <a class="btn btn-ghost btn-sm" href="assets/contact/wechat.png" target="_blank" rel="noreferrer" data-i18n="contact.open">打开</a>
-            </div>
-          </div>
-
-          <div class="contact-card reveal">
-            <a href="assets/contact/qq-friend.png" target="_blank" rel="noreferrer">
-              <img class="qr" src="assets/contact/qq-friend.png" alt="QQ 好友二维码" width="132" height="132" loading="lazy" />
-            </a>
-            <h3 data-i18n="contact.qq.title">QQ 好友</h3>
-            <p data-i18n="contact.qq.desc">扫码添加</p>
-            <div class="contact-actions">
-              <a class="btn btn-ghost btn-sm" href="assets/contact/qq-friend.png" target="_blank" rel="noreferrer" data-i18n="contact.open">打开</a>
-            </div>
-          </div>
-
-          <div class="contact-card reveal">
-            <a href="assets/contact/qq-group.jpg" target="_blank" rel="noreferrer">
-              <img class="qr" src="assets/contact/qq-group.jpg" alt="QQ 交流群二维码" width="132" height="132" loading="lazy" />
-            </a>
-            <h3 data-i18n="contact.group.title">QQ 交流群</h3>
-            <p data-i18n="contact.group.desc">扫码加入</p>
-            <div class="contact-actions">
-              <a class="btn btn-ghost btn-sm" href="assets/contact/qq-group.jpg" target="_blank" rel="noreferrer" data-i18n="contact.open">打开</a>
-            </div>
-          </div>
-        </div>
+      </div>
+      <div class="qr-links">
+          <a href="assets/contact/wechat.png">
+            <img src="assets/contact/wechat.png" alt="微信好友二维码" data-i18n-alt="qr.wechat.alt" width="128" height="128" loading="lazy">
+            <span data-i18n="qr.wechat">微信好友</span>
+          </a>
+          <a href="assets/contact/qq-friend.png">
+            <img src="assets/contact/qq-friend.png" alt="QQ 好友二维码" data-i18n-alt="qr.qq.alt" width="128" height="128" loading="lazy">
+            <span data-i18n="qr.qq">QQ 好友</span>
+          </a>
+          <a href="assets/contact/qq-group.jpg">
+            <img src="assets/contact/qq-group.jpg" alt="QQ 交流群二维码" data-i18n-alt="qr.group.alt" width="128" height="128" loading="lazy">
+            <span data-i18n="qr.group">QQ 交流群</span>
+          </a>
       </div>
     </section>
   </main>
-
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer-inner">
-        <div class="footer-brand">
-          <img src="assets/app-icon.png" alt="" width="32" height="32" />
-          <strong>NetSpeedTest</strong>
-        </div>
-        <div class="footer-col">
-          <h4 data-i18n="footer.project">项目</h4>
-          <div class="footer-links">
-            <a href="https://github.com/lingyingaojue/NetSpeedTest">GitHub</a>
-            <a href="https://github.com/lingyingaojue/NetSpeedTest/releases">Releases</a>
-            <a href="https://github.com/lingyingaojue/NetSpeedTest/blob/main/CHANGELOG.md">CHANGELOG.md</a>
-            <a href="https://github.com/lingyingaojue/NetSpeedTest/blob/main/docs/design/DESIGN.md" data-i18n="footer.design">设计规范</a>
-          </div>
-        </div>
-        <div class="footer-col">
-          <h4 data-i18n="footer.resources">资源</h4>
-          <div class="footer-links">
-            <a href="https://github.com/lingyingaojue/NetSpeedTest/blob/main/README.md">README</a>
-            <a href="https://github.com/lingyingaojue/NetSpeedTest/blob/main/SECURITY.md" data-i18n="footer.security">安全策略</a>
-            <a href="https://github.com/lingyingaojue/NetSpeedTest/issues" data-i18n="footer.issues">问题反馈</a>
-            <a href="https://github.com/lingyingaojue/NetSpeedTest/blob/main/LICENSE">MIT License</a>
-          </div>
-        </div>
-      </div>
-
-      <p class="footer-tagline" data-i18n="footer.tagline">Windows 桌面端网络测速工具 · 专业级 · 开源免费</p>
+  <footer class="wrap footer">
+    <div>
+      <a class="brand" href="#top"><img src="assets/app-icon.png" width="34" height="34" alt="">NetSpeedTest</a>
       <p class="footer-credit">凌影傲爵 · DeepSeek</p>
-
-      <div class="footer-bottom">
-        <span>© <span id="year">2026</span> lingyingaojue · MIT License</span>
-        <span data-i18n="footer.built">由 DeepSeek 协作开发</span>
-      </div>
+    </div>
+    <div class="footer-links">
+      <a href="https://github.com/lingyingaojue/NetSpeedTest">GitHub</a>
+      <a href="https://github.com/lingyingaojue/NetSpeedTest/blob/main/README.md" data-readme>README</a>
+      <a href="https://github.com/lingyingaojue/NetSpeedTest/blob/main/docs/design/DESIGN.md"><span data-i18n="footer.design">设计规范</span></a>
+      <a href="https://github.com/lingyingaojue/NetSpeedTest/blob/main/SECURITY.md"><span data-i18n="footer.security">安全策略</span></a>
+      <a href="https://github.com/lingyingaojue/NetSpeedTest/blob/main/LICENSE">MIT License</a>
+      <a href="#top"><span data-i18n="footer.top">回到顶部</span><svg class="icon up" aria-hidden="true"><use href="#i-down"></use></svg></a>
     </div>
   </footer>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <dialog id="viewer" aria-labelledby="viewerTitle">
+    <div class="viewer-bar">
+      <h2 id="viewerTitle" aria-live="polite"></h2>
+      <span id="viewCount"></span>
+      <button type="button" class="icon-button" id="closeViewer" data-i18n-aria="gallery.close" aria-label="关闭预览"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </div>
+    <div class="viewer-body" tabindex="0" data-i18n-aria="gallery.pan" aria-label="放大后可滚动图片">
+      <img id="largeImage" alt="" width="1280" height="720">
+    </div>
+    <div class="viewer-tools">
+      <button type="button" class="icon-button" id="viewPrev" data-i18n-aria="gallery.prev" aria-label="上一张"><svg class="icon" aria-hidden="true"><use href="#i-prev"></use></svg></button>
+      <button type="button" id="zoom" class="icon-button" aria-pressed="false" data-i18n-aria="gallery.zoom" aria-label="切换缩放"><svg class="icon" aria-hidden="true"><use href="#i-zoom"></use></svg><svg class="icon" aria-hidden="true"><use href="#i-minus"></use></svg></button>
+      <a class="icon-button" id="original" data-i18n-aria="gallery.original" aria-label="打开原图" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg></a>
+      <button type="button" class="icon-button" id="viewNext" data-i18n-aria="gallery.next" aria-label="下一张"><svg class="icon" aria-hidden="true"><use href="#i-next"></use></svg></button>
+    </div>
+  </dialog>
 
   <script type="application/json" id="i18n-data">
-  {
-    "en": {
-      "meta.title": "NetSpeedTest — Professional Windows Network Speed Test",
-      "meta.description": "An open-source, free Windows desktop network speed test tool: 128-thread engine, multi-NIC parallel testing, latency and packet loss monitoring, 18-in-1 toolbox and a remote web console.",
-      "header.skip": "Skip to content",
-      "header.menu": "Open navigation menu",
-      "header.nav": "Main navigation",
-      "header.theme": "Toggle theme",
-      "header.lang": "Language",
-      "brand.sub": "Windows network speed test",
-      "nav.features": "Features",
-      "nav.screenshot": "Screenshots",
-      "nav.toolbox": "Toolbox",
-      "nav.reference": "Parameters",
-      "nav.api": "API",
-      "nav.architecture": "Architecture",
-      "nav.changelog": "Changelog",
-      "nav.download": "Download",
-      "hero.badge": "v1.4.7 \u00b7 Windows x64 single file",
-      "hero.title": "Network speed tests,<br /><span class=\"grad\">done right</span>",
-      "hero.sub": "Smart CDN routing · adaptive threading · multi-NIC parallel testing · latency and packet loss monitoring · 18-in-1 toolbox. One app covers it all.",
-      "hero.cta.download": "Download for Windows",
-      "hero.cta.github": "GitHub repository",
-      "hero.meta.os": "Windows 10 / 11",
-      "hero.meta.build": ".NET 8 single-file build",
-      "hero.meta.license": "MIT open source",
-      "demo.title": "Live waveform demo",
-      "demo.live": "LIVE",
-      "demo.chart": "Simulated speed test waveform",
-      "demo.download": "Download",
-      "demo.upload": "Upload",
-      "demo.total": "Total",
-      "demo.legend.download": "Download",
-      "demo.legend.upload": "Upload",
-      "demo.legend.avg": "Average reference",
-      "stats.threads.unit": "threads",
-      "stats.threads.label": "Default concurrent download / upload",
-      "stats.adaptive.unit": "ceiling",
-      "stats.adaptive.label": "Adaptive thread steps",
-      "stats.tools.unit": "tools",
-      "stats.tools.label": "Network diagnostic tools",
-      "stats.nodes.unit": "nodes",
-      "stats.nodes.label": "Built-in CDN nodes",
-      "features.kicker": "Core capabilities",
-      "section.features.title": "Core Features",
-      "features.lede": "From thread scheduling and link probing to result metering, every layer is engineered to professional standards.",
-      "feature.engine.title": "Smart Speed Engine",
-      "feature.engine.b1": "128 threads of concurrent HTTP GET/POST, up to 1024 in adaptive mode",
-      "feature.engine.b2": "URL rotation with health scoring; failing nodes cool down and get down-weighted",
-      "feature.engine.b3": "Emergency drop compensation adds threads and corrects the result",
-      "feature.engine.b4": "Ramp-up excluded from the average, 3 s sliding-window smoothing",
-      "feature.engine.b5": "Gradual startup so the link is never saturated instantly",
-      "feature.multinic.title": "Multi-NIC Parallel Testing",
-      "feature.multinic.b1": "Test several NICs at once, each bound to its own source IP",
-      "feature.multinic.b2": "Default-gateway adapters are selected automatically",
-      "feature.multinic.b3": "Download/upload charts switch between combined and per-NIC curves",
-      "feature.multinic.b4": "One failing adapter never blocks the others",
-      "feature.multinic.b5": "Virtual adapters are filtered by default and can be allowed in Settings",
-      "feature.latency.title": "Full-Chain Latency Probing",
-      "feature.latency.b1": "Each adapter initially tries ICMP, UDP and TCP 443/80 in parallel",
-      "feature.latency.b2": "Latency is sampled periodically. Three consecutive failures clear the live value and trigger reselection",
-      "feature.latency.b3": "Jitter is the mean absolute difference between consecutive valid round trips on the same adapter",
-      "feature.latency.b4": "Loss probes are staggered in batches of 5, using ICMP first and UDP if ICMP is unavailable",
-      "feature.latency.b5": "Loss uses actual packet counts. A target that never replies shows -- instead of 100%",
-      "feature.metering.title": "NIC-Level Precision Metering",
-      "feature.metering.b1": "Differentially derived from IPv4Statistics, free of HTTP overhead",
-      "feature.metering.b2": "Kbps / Mbps / Gbps switch automatically",
-      "feature.metering.b3": "Dual LiveCharts2 line charts, 200 ms sampling, 500-point window",
-      "feature.metering.b4": "Nine-detail info card per adapter plus active thread counts",
-      "feature.metering.b5": "Draggable chart splitter and animated mode transitions",
-      "feature.ux.title": "Professional Interaction",
-      "feature.ux.b1": "WPF UI Fluent title bar with embedded sidebar pages; switching is locked while testing",
-      "feature.ux.b2": "Dark/light themes and Chinese/English switch instantly and persist",
-      "feature.ux.b3": "System-tray residency with state sync and balloon notifications",
-      "feature.ux.b4": "GitHub OTA updates checked automatically at startup",
-      "feature.ux.b5": "Shortcuts: Enter / Esc / Ctrl+D / Ctrl+U / Ctrl+B",
-      "feature.history.title": "History & Profile Management",
-      "feature.history.b1": "SQLite history with paging, a statistics bar and CSV export",
-      "feature.history.b2": "8 built-in CDN nodes plus profile import/export (HBCS-compatible)",
-      "feature.history.b3": "Atomic settings writes, so an interrupted save never loses configuration",
-      "feature.history.b4": "Built-in web server and REST API for remote control",
-      "feature.history.b5": "Multi-NIC export carries the aggregate result, per-adapter details and BatchId",
-      "screenshot.kicker": "Real interface",
-      "section.screenshot.title": "Screenshots",
-      "screenshot.lede": "Live speed test with sample data",
-      "screenshot.main.title": "Main window",
-      "screenshot.main.caption": "Pick a mode, select adapters and start with one click.",
-      "screenshot.settings.title": "Settings",
-      "screenshot.settings.caption": "Tune threads, duration and compensation parameters.",
-      "toolbox.kicker": "One-stop troubleshooting",
-      "section.toolbox.title": "Network Toolbox",
-      "toolbox.lede": "18 professional diagnostics built in, covering connectivity, resolution, certificates and NAT beyond speed testing.",
-      "tool.ping.name": "Ping",
-      "tool.ping.desc": "ICMP connectivity with per-packet RTT and TTL",
-      "tool.dns.name": "DNS Query",
-      "tool.dns.desc": "A / AAAA resolution with elapsed time",
-      "tool.http.name": "HTTP Request",
-      "tool.http.desc": "HEAD probe for status code and response time",
-      "tool.traceroute.name": "Traceroute",
-      "tool.traceroute.desc": "ICMP TTL hop-by-hop trace",
-      "tool.port.name": "Port Test",
-      "tool.port.desc": "TCP port connectivity check",
-      "tool.mtu.name": "MTU Probe",
-      "tool.mtu.desc": "Binary-search path MTU discovery",
-      "tool.dnsCompare.name": "DNS Compare",
-      "tool.dnsCompare.desc": "Side-by-side DNS server latency",
-      "tool.geo.name": "IP Geo",
-      "tool.geo.desc": "Location, ISP and AS lookup",
-      "tool.publicIp.name": "Public IP",
-      "tool.publicIp.desc": "Multi-source egress IP probe",
-      "tool.ssl.name": "SSL Certificate",
-      "tool.ssl.desc": "Issuer, expiry and signature algorithm",
-      "tool.header.name": "HTTP Header",
-      "tool.header.desc": "Full response headers for any URL",
-      "tool.subnet.name": "Subnet Calculator",
-      "tool.subnet.desc": "Network, broadcast and usable hosts",
-      "tool.bandwidth.name": "Bandwidth",
-      "tool.bandwidth.desc": "Mbps ↔ MB/s and more",
-      "tool.timestamp.name": "Timestamp",
-      "tool.timestamp.desc": "Unix time ↔ date conversion",
-      "tool.hash.name": "Hash",
-      "tool.hash.desc": "MD5 / SHA1 / SHA256",
-      "tool.base64.name": "Base64",
-      "tool.base64.desc": "Encode and decode",
-      "tool.uuid.name": "UUID",
-      "tool.uuid.desc": "Batch v4 generation",
-      "tool.nat.name": "NAT Detection",
-      "tool.nat.desc": "STUN mapping behaviour and port preservation",
-      "reference.kicker": "Control",
-      "section.reference.title": "Shortcuts & Parameters",
-      "reference.lede": "The defaults are already fast; every parameter stays tunable for power users.",
-      "reference.shortcuts": "Keyboard shortcuts",
-      "reference.params": "Tunable parameters",
-      "reference.col.param": "Parameter",
-      "reference.col.range": "Range",
-      "reference.col.default": "Default",
-      "shortcut.start": "Start a test (download mode)",
-      "shortcut.stop": "Stop the test",
-      "shortcut.download": "+ D download only",
-      "shortcut.upload": "+ U upload only",
-      "shortcut.both": "+ B full-speed bidirectional",
-      "param.ThreadCount": "Concurrent threads",
-      "param.TestTimeoutSec": "Test duration",
-      "param.ThreadRampUpMs": "Thread ramp-up interval",
-      "param.AverageDelaySec": "Average measurement delay",
-      "param.RateWindowSec": "Rate smoothing window",
-      "param.NicPollIntervalMs": "NIC poll interval",
-      "param.LatencyPollIntervalMs": "Latency poll interval",
-      "param.JitterPollIntervalMs": "Jitter sample interval",
-      "param.JitterTargetHost": "Jitter target host",
-      "param.PacketLossTargetHost": "Packet loss target host",
-      "param.PacketLossPollIntervalMs": "Packet loss poll interval",
-      "param.CompensationThreshold": "Compensation threshold",
-      "param.CompensationConfirmSec": "Compensation confirm window",
-      "param.AdaptiveStartThreads": "Adaptive start threads",
-      "param.adaptiveCeiling": "Adaptive thread ceiling (derived)",
-      "param.webPort": "Web server port",
-      "reference.note": "The adaptive ceiling is derived by the engine: 1024 on a single NIC, scaled by each NIC's share. The web port is set on the Web Server page; every other parameter lives on the Settings page.",
-      "api.kicker": "Remote control",
-      "section.api.title": "Web Console & REST API",
-      "api.lede": "A built-in HTTP server lets a phone or another PC on the same subnet watch and drive tests from a browser.",
-      "api.cap1": "Session token: writes require the X-NST-Token generated at startup",
-      "api.cap2": "LAN access control: only same-subnet devices are served, others get 403",
-      "api.cap3": "SSRF protection: redirects are validated hop by hop, private targets are blocked",
-      "api.cap4": "Security headers: nosniff, X-Frame-Options: DENY and no-referrer",
-      "api.cap5": "2-second timeout: UI-thread waits return 503 instead of hanging",
-      "api.col.method": "Method",
-      "api.col.path": "Path",
-      "api.col.desc": "Description",
-      "api.status": "Test state, live rate and current port",
-      "api.adapters": "Adapter list and selection state",
-      "api.adapterSelect": "Choose which adapters take part in the test",
-      "api.profiles": "Read or save speed test profiles",
-      "api.history": "Page through or clear history records",
-      "api.settings": "Read or write test parameters (atomic persist)",
-      "api.testStart": "Start a test (returns 200 once running)",
-      "api.testStop": "Stop a test (also cancels during preparation)",
-      "api.server": "Port, LAN state and adapter-subnet bindings",
-      "architecture.kicker": "Engineering",
-      "section.architecture.title": "Tech Stack",
-      "architecture.lede": "A .NET 8 and WPF MVVM architecture with restrained, clear dependencies.",
-      "stack.runtime.label": "Runtime",
-      "stack.runtime.note": "Self-contained single-file build",
-      "stack.ui.label": "UI framework",
-      "stack.ui.note": "Fluent title bar (WPF UI) + embedded pages",
-      "stack.mvvm.label": "Architecture",
-      "stack.charts.label": "Charts",
-      "stack.charts.note": "SkiaSharp hardware rendering",
-      "stack.data.label": "Persistence",
-      "stack.web.label": "Web server",
-      "stack.web.note": "Embedded wwwroot + REST API",
-      "changelog.kicker": "Releases",
-      "section.changelog.title": "Changelog",
-      "changelog.lede": "Every release is verified on real hardware — no placeholder features.",
-      "changelog.v147.title": "New desktop interface and single-file startup fixes",
-      "changelog.v147.b1": "The single-file app verifies and repairs its native libraries and starts even when the temporary extraction folder is unavailable.",
-      "changelog.v147.b2": "The new test screen and live charts support a collapsible sidebar, English and Chinese, and light and dark themes.",
-      "changelog.v147.b3": "Improved multi-adapter scheduling and latency, jitter and packet loss measurements. Missing readings stay distinct from measured zeroes.",
-      "changelog.v147.b4": "History saves each multi-adapter batch together. JSON and CSV exports keep the selected results and protect existing files if a write fails.",
-      "changelog.more": "See the full changelog in",
-      "download.kicker": "Get started",
-      "section.download.title": "Download",
-      "download.lede": "Windows 10 / 11 x64 \u00b7 Includes .NET 8 \u00b7 MIT license",
-      "download.cta1": "Download from Releases",
-      "download.cta2": "Browse the source",
-      "download.build": "Or build from source:",
-      "contact.kicker": "Contact",
-      "section.contact.title": "Feedback & Contact",
-      "contact.lede": "Bug reports, usage feedback and collaboration are all welcome.",
-      "contact.email.title": "Email",
-      "contact.email.btn": "Copy email",
-      "contact.wechat.title": "WeChat",
-      "contact.wechat.desc": "Scan to add",
-      "contact.qq.title": "QQ friend",
-      "contact.qq.desc": "Scan to add",
-      "contact.group.title": "QQ group",
-      "contact.group.desc": "Scan to join",
-      "contact.open": "Open",
-      "footer.project": "Project",
-      "footer.resources": "Resources",
-      "footer.design": "Design system",
-      "footer.security": "Security policy",
-      "footer.issues": "Issues",
-      "footer.tagline": "Professional Windows network speed test tool · open source and free",
-      "footer.built": "Built with DeepSeek",
-      "toast.copied": "Email copied",
-      "toast.copyFailed": "Copy failed — please copy manually"
-    }
+{
+  "en": {
+    "meta.title": "NetSpeedTest · Multi-adapter speed tests for Windows",
+    "meta.description": "Compare adapters, track download and upload rates, and review latency, jitter and packet loss. Free and open source for Windows 10 and 11 x64.",
+    "skip": "Skip to content",
+    "nav.menu": "Main menu",
+    "nav.label": "Main navigation",
+    "nav.features": "Features",
+    "nav.screenshot": "Screenshots",
+    "nav.toolbox": "Toolbox",
+    "nav.docs": "Reference",
+    "nav.reference": "Shortcuts & parameters",
+    "nav.api": "Web & REST API",
+    "nav.architecture": "Tech stack",
+    "nav.changelog": "Changelog",
+    "nav.download": "Download",
+    "header.lang": "切换到中文",
+    "header.theme": "Toggle light and dark themes",
+    "hero.badge": "v1.4.7 release",
+    "hero.lede": "Test multiple adapters on Windows and see speed and network quality in real time.",
+    "cta.download": "Download for Windows",
+    "cta.tour": "Explore the app",
+    "hero.single": "Single executable",
+    "hero.free": "Free & open source",
+    "view.running.alt": "Live download and upload charts with per-adapter readings",
+    "gallery.expand": "Enlarge",
+    "hero.sample": "Desktop app · Screenshots use sample data",
+    "section.features.title": "Core Features",
+    "feature.select": "Connections",
+    "feature.multinic.title": "Test adapters together",
+    "feature.multinic.body": "Choose Ethernet, Wi-Fi or virtual adapters. Each uses its own source address. If one connection fails, the others keep measuring.",
+    "feature.engine.title": "Adaptive threads",
+    "feature.engine.body": "Start with a few threads or set a fixed count and duration. Use a service that permits speed tests and stay within its limits.",
+    "view.home.alt": "Test mode, profile and Ethernet selection",
+    "feature.live": "During a test",
+    "feature.metering.title": "Live transfer rates",
+    "feature.metering.body": "Blue tracks downloads and pink tracks uploads. Switch from the combined rate to an individual adapter to see its share. Adapters on one uplink share its capacity.",
+    "feature.latency.title": "Network quality",
+    "feature.latency.body": "Check LAN and Internet latency, jitter and loss. A missing reading shows as --. Zero measured loss shows as 0.0%.",
+    "quality.how": "How measurements work",
+    "feature.latency.b1": "Each adapter initially tries ICMP, UDP and TCP 443/80 in parallel",
+    "feature.latency.b2": "Latency is sampled periodically. Three consecutive failures clear the live value and trigger reselection",
+    "feature.latency.b3": "Jitter is the mean absolute difference between consecutive valid round trips on the same adapter",
+    "feature.latency.b4": "Loss probes are staggered in batches of 5, using ICMP first and UDP if ICMP is unavailable",
+    "feature.latency.b5": "Loss uses actual packet counts. A target that never replies shows -- instead of 100%",
+    "chart.caption": "Adapter rates",
+    "chart.sample": "Example",
+    "chart.download": "Download",
+    "chart.upload": "Upload",
+    "chart.eth": "Ethernet",
+    "feature.saved": "After a test",
+    "feature.history.title": "Review and export results",
+    "feature.history.body": "Results stay on your PC, grouped by test. Export the latest run as JSON or save history as CSV with per-adapter details.",
+    "feature.web.title": "Web console",
+    "feature.web.body": "Enable the built-in server to view live results and history in a browser. On a trusted network, allow LAN access to use a phone on the same subnet.",
+    "view.history.alt": "Saved tests, summary statistics and CSV export",
+    "section.screenshot.title": "Screenshots",
+    "gallery.help": "Choose a view and select the image to enlarge it. The screenshots follow your language and theme.",
+    "gallery.views": "Choose a desktop view",
+    "view.home": "Home",
+    "view.running": "Live speed",
+    "view.history": "History",
+    "view.settings": "Settings",
+    "view.tools": "Toolbox",
+    "view.server": "Web server",
+    "manual.heading": "Tools and reference",
+    "section.toolbox.title": "Network Toolbox",
+    "toolbox.intro": "The 18-in-1 toolbox covers connectivity, address lookups and conversions. Only test destinations you are authorized to access.",
+    "tool.ping.name": "Ping",
+    "tool.ping.desc": "ICMP connectivity with per-packet RTT and TTL",
+    "tool.dns.name": "DNS Query",
+    "tool.dns.desc": "A / AAAA resolution with elapsed time",
+    "tool.http.name": "HTTP Request",
+    "tool.http.desc": "HEAD probe for status code and response time",
+    "tool.traceroute.name": "Traceroute",
+    "tool.traceroute.desc": "ICMP TTL hop-by-hop trace",
+    "tool.port.name": "Port Test",
+    "tool.port.desc": "TCP port connectivity check",
+    "tool.mtu.name": "MTU Probe",
+    "tool.mtu.desc": "Binary-search path MTU discovery",
+    "tool.dnsCompare.name": "DNS Compare",
+    "tool.dnsCompare.desc": "Side-by-side DNS server latency",
+    "tool.geo.name": "IP Geo",
+    "tool.geo.desc": "Location, ISP and AS lookup",
+    "tool.publicIp.name": "Public IP",
+    "tool.publicIp.desc": "Multi-source egress IP probe",
+    "tool.ssl.name": "SSL Certificate",
+    "tool.ssl.desc": "Issuer, expiry and signature algorithm",
+    "tool.header.name": "HTTP Header",
+    "tool.header.desc": "Full response headers for any URL",
+    "tool.subnet.name": "Subnet Calculator",
+    "tool.subnet.desc": "Network, broadcast and usable hosts",
+    "tool.bandwidth.name": "Bandwidth",
+    "tool.bandwidth.desc": "Mbps ↔ MB/s and more",
+    "tool.timestamp.name": "Timestamp",
+    "tool.timestamp.desc": "Unix time ↔ date conversion",
+    "tool.hash.name": "Hash",
+    "tool.hash.desc": "MD5 / SHA1 / SHA256",
+    "tool.base64.name": "Base64",
+    "tool.base64.desc": "Encode and decode",
+    "tool.uuid.name": "UUID",
+    "tool.uuid.desc": "Batch v4 generation",
+    "tool.nat.name": "NAT Detection",
+    "tool.nat.desc": "STUN mapping behaviour and port preservation",
+    "section.reference.title": "Shortcuts & Parameters",
+    "shortcut.start": "Start the selected mode on the test page",
+    "shortcut.stop": "Cancel preparation or stop the test",
+    "shortcut.down": "Download only",
+    "shortcut.up": "Upload only",
+    "shortcut.both": "Download and upload",
+    "reference.scroll": "Scrollable parameter table",
+    "reference.col.param": "Parameter",
+    "reference.col.range": "Range",
+    "reference.col.default": "Default",
+    "param.ThreadCount": "Concurrent threads",
+    "param.TestTimeoutSec": "Test duration",
+    "param.ThreadRampUpMs": "Thread ramp-up interval",
+    "param.AverageDelaySec": "Average measurement delay",
+    "param.RateWindowSec": "Rate smoothing window",
+    "param.NicPollIntervalMs": "NIC poll interval",
+    "param.LatencyPollIntervalMs": "Latency poll interval",
+    "param.JitterPollIntervalMs": "Jitter sample interval",
+    "param.JitterTargetHost": "Jitter target host",
+    "param.PacketLossTargetHost": "Packet loss target host",
+    "param.PacketLossPollIntervalMs": "Packet loss poll interval",
+    "param.CompensationThreshold": "Compensation threshold",
+    "param.CompensationConfirmSec": "Compensation confirm window",
+    "param.AdaptiveStartThreads": "Adaptive start threads",
+    "param.adaptiveCeiling": "Adaptive thread ceiling (derived)",
+    "param.webPort": "Web server port",
+    "reference.help": "Adaptive mode divides threads between adapters. Change the port under Web Server. Reserve high concurrency for controlled environments.",
+    "section.api.title": "Web Console & REST API",
+    "api.access": "12 operations. Use the port shown in the app (default 8080). Writes from outside loopback require the current X-NST-Token. Back up history before deleting it.",
+    "api.scroll": "Scrollable REST operations",
+    "api.col.method": "Method",
+    "api.col.path": "Path",
+    "api.col.desc": "Description",
+    "api.GET.status": "Test state, live rate and current port",
+    "api.GET.adapters": "Adapter list and selection state",
+    "api.POST.adapters.select": "Choose which adapters take part in the test",
+    "api.GET.profiles": "Read the list of speed test profiles",
+    "api.POST.profiles": "Create or save a profile, or supply id and \"delete\": true to delete it",
+    "api.GET.history": "Page through history records (?page=&pageSize=)",
+    "api.DELETE.history": "Delete one record with ?id=recordId or clear all with ?all=true. A request without parameters returns 400.",
+    "api.GET.settings": "Read the current test parameters",
+    "api.POST.settings": "Write test parameters (concurrent-write safe, atomic persist)",
+    "api.POST.test.start": "Start a test (returns 200 once running, 409 for a duplicate start)",
+    "api.POST.test.stop": "Stop a test (also cancels during the preparation phase)",
+    "api.GET.server": "Server port, LAN state and adapter-subnet bindings",
+    "section.architecture.title": "Tech Stack",
+    "stack.text": "Built on .NET 8 and WPF with MVVM, LiveCharts2 for charts and SQLite for profiles and history. The built-in web server supports HttpListener and Kestrel.",
+    "stack.link": "Browse the source",
+    "section.changelog.title": "Changelog",
+    "changelog.b1": "The single-file app verifies and repairs its native libraries and starts even when the temporary extraction folder is unavailable.",
+    "changelog.b2": "The new test screen and live charts support a collapsible sidebar, English and Chinese, and light and dark themes.",
+    "changelog.b3": "Improved multi-adapter scheduling and latency, jitter and packet loss measurements. Missing readings stay distinct from measured zeroes.",
+    "changelog.b4": "History saves each multi-adapter batch together. JSON and CSV exports keep the selected results and protect existing files if a write fails.",
+    "changelog.b5": "Fixed out-of-order web updates, recovery from invalid settings, and issues with traceroute, MTU, timestamp and Base64 tools.",
+    "changelog.b6": "The website and both READMEs now show six real desktop views and include quick-start and SHA-256 verification instructions.",
+    "changelog.all": "All releases",
+    "section.download.title": "Download",
+    "download.bundle": "One self-contained executable with the .NET 8 runtime included. No installation needed.",
+    "download.hash": "SHA-256 file",
+    "download.verify": "Verify before running",
+    "download.tip": "The app is unsigned and requests administrator access. Open PowerShell in the download folder and compare the two hashes before starting the app.",
+    "download.commands": "PowerShell verification commands",
+    "download.notes": "Release notes",
+    "download.guide": "User guide",
+    "section.contact.title": "Feedback & Contact",
+    "contact.intro": "Include your app version and steps to reproduce the issue. Remove personal information before sharing.",
+    "contact.copy": "Copy email",
+    "contact.copied": "Copied",
+    "contact.manual": "Copy manually",
+    "qr.wechat.alt": "WeChat QR code",
+    "qr.wechat": "WeChat",
+    "qr.qq.alt": "QQ QR code",
+    "qr.qq": "QQ",
+    "qr.group.alt": "QQ group QR code",
+    "qr.group": "QQ group",
+    "footer.design": "Design guide",
+    "footer.security": "Security",
+    "footer.top": "Back to top",
+    "gallery.close": "Close preview",
+    "gallery.pan": "Scroll to pan when zoomed in",
+    "gallery.prev": "Previous image",
+    "gallery.zoom": "Toggle zoom",
+    "gallery.original": "Open original image",
+    "gallery.next": "Next image"
   }
+}
   </script>
   <script src="assets/vendor/hyalite.js"></script>
   <script src="assets/site.js"></script>

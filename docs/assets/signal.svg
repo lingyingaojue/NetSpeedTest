@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 480" fill="none">
+  <defs>
+    <linearGradient id="ink">
+      <stop stop-color="#279bef"/>
+      <stop offset=".36" stop-color="#279bef" stop-opacity="0"/>
+      <stop offset=".64" stop-color="#ec69a8" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ec69a8"/>
+    </linearGradient>
+    <path id="signal" d="M-10 195 C190 200 182 356 399 306 S602 198 800 250 S1085 402 1250 280 S1450 134 1610 182"/>
+    <g id="band" stroke="url(#ink)">
+      <use href="#signal"/>
+      <use href="#signal" transform="translate(0 27) scale(1 .9)"/>
+      <use href="#signal" transform="translate(0 54) scale(1 .8)"/>
+      <use href="#signal" transform="translate(0 81) scale(1 .7)"/>
+      <use href="#signal" transform="translate(0 108) scale(1 .6)"/>
+    </g>
+  </defs>
+  <use href="#band" opacity=".32"/>
+  <use href="#band" opacity=".18" transform="translate(0 515) scale(1 -1)"/>
+</svg>

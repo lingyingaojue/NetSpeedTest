@@ -1,205 +1,100 @@
 # NetSpeedTest 仓库视觉规范（NST Design System）
 
-本文件是仓库对外呈现的**单一模板**：README（中/英）、GitHub Pages 官网、应用截图、社区规范文件
-都必须遵循这里的色板、排版、章节与文案规则。改版或发版时先读本文件，再改内容。
-
-> 参考模板：**DevToys-app/DevToys**（仓库组织与社区文件）、
-> **othneildrew/Best-README-Template**（README 章节顺序）、程序自身的深/浅主题（配色与截图口径）。
-
----
+README（中/英）、GitHub Pages 官网和应用截图共用同一套产品事实。首页优先回答「能测什么、怎么看结果、怎样下载」，完整参数、接口与发版信息按需展开。改版或发版时先核对本文，再同步页面和测试。
 
 ## 1. 品牌与色板
 
-所有颜色来自程序主题，禁止官网另起一套色板。
+延续桌面应用的绿色操作按钮、蓝色下载曲线、粉色上传曲线。以下是官网 `docs/assets/site.css` 中的主题值；桌面截图以 WPF 实际渲染为准，不做调色。
 
-| 语义 | 深色（默认） | 浅色 | CSS 变量 |
+| 语义 | 浅色 | 深色 | CSS 变量 |
 |:--|:--|:--|:--|
-| 页面背景 | `#1C1C1E` | `#F3F3F7` | `--bg` |
-| 抬升背景 | `#252528` | `#FCFCFE` | `--bg-elev` |
-| 卡片 | `#2C2C30` | `#FFFFFF` | `--bg-card` |
-| 描边 | `#3A3A40` | `#E3E3E8` | `--border` |
-| 弱描边 | `#2C2C30` | `#F0F0F4` | `--border-soft` |
-| 主操作 | `#238636` | `#1F883D` | `--primary` |
-| 主操作悬停 | `#1E7A33` | `#166B2E` | `--primary-hover` |
-| 强调/链接 | `#4CC2FF` | `#0067B8` | `--accent` |
-| 强调柔光 | `rgba(76,194,255,.14)` | `rgba(0,103,184,.10)` | `--accent-soft` |
-| 下载曲线 | `#4CC2FF` | `#0067B8` | `--download` |
-| 上传曲线 | `#FF7AC3` | `#C2397F` | `--upload` |
-| 成功 | `#34C759` | `#1A7F37` | `--success` |
-| 警告 | `#FFD60A` | `#B25000` | `--warning` |
-| 危险 | `#FF453A` | `#C62828` | `--danger` |
-| 正文 | `#F5F5F7` | `#1A1A1E` | `--text` |
-| 次要文字 | `#C7C7CC` | `#55555C` | `--text-2` |
-| 弱化文字 | `#A0A0A8` | `#5F6B7A` | `--text-3` |
+| 背景 | `#fafbfe` | `#10141c` | `--bg` |
+| 卡片 | `#fff` | `#1b212c` | `--surface` |
+| 分区 | `#f0f4fb` | `#161c27` | `--tint` |
+| 描边 | `#dce2eb` | `#303b4d` | `--line` |
+| 正文 | `#141c2c` | `#f5f7ff` | `--text` |
+| 次要文字 | `#516078` | `#b3bfd2` | `--muted` |
+| 强调、链接、焦点 | `#0067b8` | `#61c5ff` | `--accent` |
+| 下载 | `#0078d4` | `#4cc2ff` | `--download` |
+| 上传 | `#c2397f` | `#ff7ac3` | `--upload` |
+| 主操作 | `#177839` | `#21823f` | `--primary` |
+| 主操作悬停 | `#10622d` | `#1b7136` | `--primary-hover` |
 
-> 主操作用程序 Hero 按钮的绿色，强调用侧边栏高亮的蓝色，上传用图表粉色 —— 官网与截图同源。
-
-徽章统一 `style=flat-square`，固定 8 枚且顺序不变：
-`CI` · `Release(v{ver})` · `License(MIT)` · `Platform(Windows)` · `.NET 8` · `Downloads` · `Stars` · `AI(DeepSeek)`。
-
-**顶栏液态玻璃令牌**（§3.1 使用，深/浅按主题切换）：
-
-| 令牌 | 深色 | 浅色 |
-|:--|:--|:--|
-| `--nav-glass-bg` | `rgba(22,22,26,.34)` | `rgba(255,255,255,.46)` |
-| `--nav-glass-bg-strong` | `rgba(22,22,26,.48)` | `rgba(255,255,255,.62)` |
-| `--nav-glass-border` | `rgba(255,255,255,.14)` | `rgba(255,255,255,.72)` |
-| `--nav-glass-shadow` | `0 18px 44px rgba(0,0,0,.42)` | `0 18px 44px rgba(24,32,46,.18)` |
-| `--nav-glass-panel-bg` | `rgba(24,24,28,.92)` | `rgba(252,252,254,.94)` |
-| `--nav-item-hover` | `rgba(255,255,255,.10)` | `rgba(0,0,0,.05)` |
-| `--nav-item-active` | `rgba(255,255,255,.14)` | `rgba(0,0,0,.08)` |
-| `--nav-item-border` | `rgba(255,255,255,.16)` | `rgba(24,32,46,.10)` |
+README 的 8 枚徽章依次为 CI、Release、License、Platform、.NET 8、Downloads、Stars、AI（DeepSeek）。CI 用工作流原生徽章，其余用 `flat-square`。
 
 ## 2. 字体与排版
 
-- 无衬线：`"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", system-ui, sans-serif`
-- 等宽：`"Cascadia Code", "JetBrains Mono", Consolas, monospace`
-- 阶梯：Hero `clamp(2.5rem, 5vw, 3.75rem)/1.08`、H2 `clamp(1.75rem, 3vw, 2.25rem)/1.2`、
-  H3 `1.25rem/1.4`、正文 `16px/1.7`、说明 `13px/1.6`、kicker `12px` 大写 `letter-spacing:.14em`
-- 字重：标题 650，正文 400，强调 600；正文最大宽度 68ch。
-- 中文与英文混排时中英文之间留空格（`128 线程`、`.NET 8 单文件发布`）。
+- 正文 `16px/1.7`，优先 Segoe UI Variable Text、Segoe UI、Microsoft YaHei UI、PingFang SC 和系统字体；代码使用 Cascadia Code、Consolas 或等宽回退，不加载远程字体。
+- 首页产品名 `clamp(2.3rem, 10.3vw, 5.4rem)/1.1`，二级标题 `clamp(1.75rem, 3.4vw, 2.65rem)`，三级标题 `clamp(1.2rem, 2.2vw, 1.55rem)`。中英文均须在 320px 宽度可读。
+- 中英文之间留空格，使用 `128 线程`、`.NET 8`、`60 s`、`1000 ms`、`Mbps` 等统一写法。
 
-## 3. 空间、形状与动效
+## 3. 页面布局与动效
 
-- 间距 4pt 体系：4 / 8 / 12 / 16 / 24 / 32 / 48 / 64 / 96；容器 1160px。
-- 区块上下内边距 96px（≤768px 时 64px）；卡片内边距 24px。
-- 圆角：小 10px、中 16px、大 24px；按钮 10px；胶囊 999px。
-- 阴影：`0 1px 2px rgba(0,0,0,.24)` / `0 16px 40px rgba(0,0,0,.28)` / `0 28px 70px rgba(0,0,0,.36)`。
-- 过渡 180ms `cubic-bezier(.2,.7,.3,1)`；滚动显现 600ms、位移 12px；`prefers-reduced-motion` 下全部关闭。
+- 正文宽度上限 1160px，截图上限 1000px，边距 `clamp(16px, 5vw, 64px)`，区块间距 `clamp(64px, 8vw, 104px)`。
+- 首屏放版本、产品名、一句话定位、Windows 下载和预览入口，以及一张 16:9 的真实测速窗口。注明样例数据，不以虚构动画或计数器代替应用截图。
+- ≤850px 时图文改为单列、图库切为三列按钮；≤380px 时按钮改为两列。表格与命令行可在本区横向滚动，页面本身不能横向溢出。
+- 只有在用户未要求减少动态效果且未指定 `?motion=off` 时才启用平滑滚动和短过渡。交互控件必须有键盘焦点样式。
 
 ### 3.1 顶栏液态玻璃（hyalite）
 
-- 结构：`.site-header` 高 `--header-h: 72px`、透明 sticky；装饰层 `.nav-glass#navGlass`（`aria-hidden`、`pointer-events:none`）
-  悬浮于顶部 8px，高 56px、圆角 20px；内容 `.header-inner` 高 56px、`z-index: 1`。
-- 宽度：`min(calc(100% - 24px), calc(var(--container) + 24px))`；≤620px 为 `calc(100% - 16px)`，
-  两侧出血 `--nav-bleed: 8px`（其余屏 12px）。
-- 断点：≤1160px 折叠为汉堡菜单（英文导航标签较长，避免顶栏横向溢出）；≤900px 其余版式同步收窄。
-- 材质：vendored [hyalite](https://github.com/VII-Cae/hyalite--liquid-glass) v0.5.0（MIT，固定 commit `b9f2719…`），
-  Chromium 下真实折射；Safari / Firefox 与 `?glass=off` 回落 `blur(8px) saturate(1.4)` 霜化玻璃。
-- 参数初始值：`bevel:18, thickness:16, slope:2.2, blur:6, dispersion:1.1, shade:.42, rim:1.25,
-  edgeW:7, sat:.92, light:-100, materialize:0`；以截图验收为准微调后回写本节。
-- 滚动状态：`.site-header.is-scrolled` 只增强纱底与投影，不做尺寸动画（避免贴图反复重建）。
-- 移动菜单：`.site-nav` 锚定胶囊下缘，近实色玻璃面板 + `blur(22px)`，保证可读。
-- 降级/无障碍：`@supports not (backdrop-filter…)` 退化为 `--nav-glass-panel-bg`；`forced-colors` 隐藏玻璃层；打印隐藏。
-- 许可：`docs/assets/vendor/hyalite.js` + `docs/assets/vendor/hyalite.LICENSE` + [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)；
-  升级流程见 notices。
+- `.site-header` 顶部吸附，宽度上限 1184px，最小高度 58px，距顶 10px；≤560px 时改为 52px 和 8px。装饰层 `.nav-glass#navGlass` 不接受输入，不占用导航焦点。
+- 使用本地 [hyalite](https://github.com/VII-Cae/hyalite--liquid-glass) v0.5.0（MIT，固定提交 `b9f2719…`）。仅在支持引擎、未禁用玻璃、未要求减少透明度时挂载。无法使用时保留 CSS 霜化背景；强制颜色模式隐藏装饰层。
+- `.is-scrolled` 只增强背景，不改变尺寸。≤1000px 且脚本可用时菜单折叠。Esc 逐级关闭「技术资料」和主菜单，并恢复焦点；未启用脚本时保留可用的普通导航。
+- 上游版本和许可见 `docs/assets/vendor/hyalite.js`、`docs/assets/vendor/hyalite.LICENSE` 与 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)。
 
-## 4. 章节模板（canonical）
+## 4. 章节模板
 
-`data-section` 与 H2 文案必须与下表一致（README 的中/英 H2 必须包含对应文案）。
+官网以下表为序，`id` 与 `data-section` 同名。导航覆盖前八项，快捷键、接口和技术架构收在「技术资料」下。中英文 README 覆盖同名章节，但快速开始、下载靠前，另设数据与配置文件、构建与发布、常见问题、参与贡献、AI 协作和许可证。
 
-| key | 中文 H2 | English H2 | 官网 |
-|:--|:--|:--|:--|
-| features | 核心特性 | Core Features | ✓ |
-| screenshot | 界面预览 | Screenshots | ✓ |
-| api | Web 控制台与 REST API | Web Console & REST API | ✓ |
-| toolbox | 网络工具箱 | Network Toolbox | ✓ |
-| reference | 快捷键与参数 | Shortcuts & Parameters | ✓ |
-| data | 数据与配置文件 | Data & Configuration Files | — |
-| architecture | 技术架构 | Tech Stack | ✓ |
-| quickstart | 快速开始 | Quick Start | — |
-| download | 下载 | Download | ✓ |
-| changelog | 更新日志 | Changelog | ✓ |
-| faq | 常见问题 | FAQ | — |
-| contributing | 参与贡献 | Contributing | — |
-| credits | 开发方式与 AI 协作 | How This Project Is Built & AI Collaboration | — |
-| contact | 反馈与联系 | Feedback & Contact | ✓ |
-| license | 许可证 | License | — |
-
-官网导航：特性 `#features` · 预览 `#screenshot` · 工具箱 `#toolbox` · 参数 `#reference` ·
-接口 `#api` · 架构 `#architecture` · 更新日志 `#changelog` · 下载 `#download`。
-
-## 5. 六张特性卡（README 与官网同名同内容）
-
-| # | 中文 | English |
+| key | 中文 H2 | English H2 |
 |:--|:--|:--|
-| 1 | 智能测速引擎 | Smart Speed Engine |
-| 2 | 多网卡并行测速 | Multi-NIC Parallel Testing |
-| 3 | 全链路延迟探测 | Full-Chain Latency Probing |
-| 4 | NIC 级精准计量 | NIC-Level Precision Metering |
-| 5 | 专业交互体验 | Professional Interaction |
-| 6 | 历史与配置管理 | History & Profile Management |
+| features | 核心特性 | Core Features |
+| screenshot | 界面预览 | Screenshots |
+| toolbox | 网络工具箱 | Network Toolbox |
+| reference | 快捷键与参数 | Shortcuts & Parameters |
+| api | Web 控制台与 REST API | Web Console & REST API |
+| architecture | 技术架构 | Tech Stack |
+| changelog | 更新日志 | Changelog |
+| download | 下载 | Download |
+| contact | 反馈与联系 | Feedback & Contact |
 
-每张卡固定 5 条要点（中英一一对应），措辞以本表下的内容为准：
+## 5. 功能介绍
 
-1. **智能测速引擎**
-   - 128 线程并发 HTTP GET / POST，自适应模式最高 1024
-   - URL 轮转调度 + 健康度评分，失败节点自动冷却降权
-   - 掉速紧急补偿：自动加线程并修正结果
-   - 跳过爬坡取均值 + 3 秒滑动窗口去毛刺
-   - 渐变启动，避免瞬间占满带宽
-2. **多网卡并行测速**
-   - 勾选多张网卡同时测速，各自绑定源 IP
-   - 默认优先选中带默认网关的网卡
-   - 下载 / 上传曲线支持「合计 / 单网卡」切换
-   - 单卡失败不影响其余网卡出结果
-   - 虚拟网卡默认过滤，可在设置中放行
-3. **全链路延迟探测**
-   - 每张网卡独立探测，首次并行尝试 ICMP、UDP 和 TCP 443/80
-   - 延迟按周期采样，连续 3 次失败后清空实时值并重选探测方式
-   - 抖动取同一网卡相邻有效往返时间的平均绝对差
-   - 丢包探测每批错开发送 5 包，优先 ICMP，不可测时改用 UDP
-   - 丢包率按实际收发数计算，目标从未响应时显示 -- 而非 100%
-4. **NIC 级精准计量**
-   - 基于 IPv4Statistics 差分计算，排除 HTTP 协议开销
-   - Kbps / Mbps / Gbps 自动切换
-   - LiveCharts2 双折线图，200 ms 采样、500 点滑动窗口
-   - 每网卡 9 项详情信息卡 + 活跃线程计数
-   - 下载 / 上传图表可拖拽分割线，模式切换带过渡动画
-5. **专业交互体验**
-   - WPF UI Fluent 标题栏 + 侧边栏内嵌页，测速中禁用页面切换
-   - 深 / 浅主题与中英双语即时切换并持久化
-   - 系统托盘驻留、状态联动与气泡通知
-   - GitHub OTA 在线升级，启动自动检查
-   - 快捷键 Enter / Esc / Ctrl+D / Ctrl+U / Ctrl+B
-6. **历史与配置管理**
-   - SQLite 持久化历史，分页、统计栏与 CSV 导出
-   - 8 个内置 CDN 节点，自定义配置导入 / 导出（兼容 HBCS）
-   - 设置原子写入，异常中断不丢配置
-   - 内置 Web 服务器 + REST API 远程控制
-   - 多网卡导出包含聚合结果、每卡明细与 BatchId
+README 用六个用户问题说明场景，官网用三组图文，每组两个标题，不重复堆叠相同的功能清单。
 
-英文对照（README.en 与官网 i18n 使用）：
-
-1. 128 threads of concurrent HTTP GET/POST, up to 1024 in adaptive mode
-   · URL rotation with health scoring; failing nodes cool down and get down-weighted
-   · Emergency drop compensation adds threads and corrects the result
-   · Ramp-up excluded from the average, 3 s sliding-window smoothing
-   · Gradual startup so the link is never saturated instantly
-2. Test several NICs at once, each bound to its own source IP
-   · Default-gateway adapters are selected automatically
-   · Download/upload charts switch between combined and per-NIC curves
-   · One failing adapter never blocks the others
-   · Virtual adapters are filtered by default and can be allowed in Settings
-3. Each adapter initially tries ICMP, UDP and TCP 443/80 in parallel
-   · Latency is sampled periodically. Three consecutive failures clear the live value and trigger reselection
-   · Jitter is the mean absolute difference between consecutive valid round trips on the same adapter
-   · Loss probes are staggered in batches of 5, using ICMP first and UDP if ICMP is unavailable
-   · Loss uses actual packet counts. A target that never replies shows -- instead of 100%
-4. Differentially derived from IPv4Statistics, free of HTTP overhead
-   · Kbps / Mbps / Gbps switch automatically
-   · Dual LiveCharts2 line charts, 200 ms sampling, 500-point window
-   · Nine-detail info card per adapter plus active thread counts
-   · Draggable chart splitter and animated mode transitions
-5. WPF UI Fluent title bar with embedded sidebar pages; switching is locked while testing
-   · Dark/light themes and Chinese/English switch instantly and persist
-   · System-tray residency with state sync and balloon notifications
-   · GitHub OTA updates checked automatically at startup
-   · Shortcuts: Enter / Esc / Ctrl+D / Ctrl+U / Ctrl+B
-6. SQLite history with paging, a statistics bar and CSV export
-   · 8 built-in CDN nodes plus profile import/export (HBCS-compatible JSON)
-   · Atomic settings writes, so an interrupted save never loses configuration
-   · Built-in web server and REST API for remote control
-   · Multi-NIC export carries the aggregate result, per-adapter details and BatchId
-
-## 6. 统计数字（Hero 数据条）
-
-| 数字 | 中文说明 | English |
+| 场景 | 中文 | English |
 |:--|:--|:--|
-| 128 | 默认并发线程 | Default threads |
-| 1024 | 自适应线程上限 | Adaptive thread ceiling |
-| 18 | 网络诊断工具 | Diagnostic tools |
-| 8 | 内置 CDN 节点 | Built-in CDN nodes |
+| 选择连接 | 多网卡并行测速 | Test adapters together |
+| 选择连接 | 自适应线程 | Adaptive threads |
+| 测速进行中 | 实时速率曲线 | Live transfer rates |
+| 测速进行中 | 网络质量监测 | Network quality |
+| 保存结果 | 历史记录与导出 | Review and export results |
+| 保存结果 | Web 控制台 | Web console |
+
+### 网络质量的计算方式
+
+以下五条须与官网折叠说明、两份 README 逐条对应：
+
+- 每张网卡独立探测，首次并行尝试 ICMP、UDP 和 TCP 443/80
+- 延迟按周期采样，连续 3 次失败后清空实时值并重选探测方式
+- 抖动取同一网卡相邻有效往返时间的平均绝对差
+- 丢包探测每批错开发送 5 包，优先 ICMP，不可测时改用 UDP
+- 丢包率按实际收发数计算，目标从未响应时显示 -- 而非 100%
+
+英文对照：
+
+- Each adapter initially tries ICMP, UDP and TCP 443/80 in parallel
+- Latency is sampled periodically. Three consecutive failures clear the live value and trigger reselection
+- Jitter is the mean absolute difference between consecutive valid round trips on the same adapter
+- Loss probes are staggered in batches of 5, using ICMP first and UDP if ICMP is unavailable
+- Loss uses actual packet counts. A target that never replies shows -- instead of 100%
+
+## 6. 应用截图与分享图
+
+- `docs/assets/screenshots/{view}-{lang}-{theme}.png`：视图依次是 `home`、`running`、`history`、`settings`、`tools`、`server`，语言 `zh` / `en`，主题 `light` / `dark`，共 24 张 1280×720 图片。
+- 用隔离的 WPF 渲染宿主生成，禁止使用真实用户的网卡信息、历史或个人路径。示例中的两张网卡合计下载 286.4 Mbps、上传 42.7 Mbps，实时图须包含两条有效曲线。
+- 首图用 `running`，标记 `fetchpriority="high"`；非首屏图片按需加载。切换语言或主题时同步首图、图文、图库原图链接与替代文本。
+- 分享图 `docs/assets/og-cover.png` 为 1200×630，取中文浅色首页和实时测速窗口。Open Graph、Twitter 共用版本化 URL，生成方式见 §11。
 
 ## 7. 事实表（必须与源码一致，测试会校验）
 
@@ -226,9 +121,9 @@
 | (derived) | 自适应线程上限 *(派生)* | Adaptive thread ceiling *(derived)* | 128 / 256 / 512 / 1024 阶梯 | 1024 |
 | (port) | Web 服务器端口 | Web server port | 1024 – 65535 | 8080 |
 
-> 官网参数表把「自适应起始线程数」的范围写作 `1 – 1024`（派生上限的默认值），中英文一致；README 保留「1 – 自适应上限」的语义写法。其余行三处（README 中英 / 官网）必须完全一致。
+> 官网参数表把「自适应起始线程数」的范围写作 `1 – 1024`（派生上限的默认值），中英文一致；README 保留「1 – 自适应上限」的语义写法。派生上限和端口不算入 14 项 `data-param`。
 
-### 7.2 网络工具箱（18 项，中文名用于 README/官网，英文名取自 `Strings.en-US.xaml`）
+### 7.2 网络工具箱（18 项，名称以程序本地化资源为准）
 
 Ping · DNS 查询 · HTTP 请求 · 路由追踪 · 端口测试 · MTU 探测 · DNS 对比 · IP 归属 · 公网 IP ·
 SSL 证书 · HTTP Header · 子网计算 · 带宽换算 · 时间戳 · 文本哈希 · Base64 · UUID 生成 · NAT 检测
@@ -237,91 +132,65 @@ SSL 证书 · HTTP Header · 子网计算 · 带宽换算 · 时间戳 · 文本
 Public IP · SSL Certificate · HTTP Header · Subnet Calculator · Bandwidth · Timestamp · Hash ·
 Base64 · UUID · NAT Detection
 
-### 7.3 REST API（README 与官网接口小表共用，共 12 行 / 9 条路由）
+### 7.3 REST API（12 项操作、9 条路由）
 
 `GET /api/status` · `GET /api/adapters` · `POST /api/adapters/select` · `GET /api/profiles` ·
 `POST /api/profiles` · `GET /api/history` · `DELETE /api/history` · `GET /api/settings` ·
 `POST /api/settings` · `POST /api/test/start` · `POST /api/test/stop` · `GET /api/server`
 
-## 8. 官网 DOM 契约（测试按此校验，实现不得改名）
+`DELETE /api/history` 必须明确指定 `?id=记录编号` 或 `?all=true`，不带参数返回 400。删除配置时向 `POST /api/profiles` 提交 `id` 和 `"delete": true`。非回环写请求需要当前会话的 `X-NST-Token`。
 
-- `<html lang="zh-CN" data-theme="dark" data-lang="zh">`
-- 版本：`<span class="version-chip" id="siteVersion">v1.4.7</span>`；
-  hero 徽标文本包含 `v1.4.7`；更新日志 1 个 `<span class="version-tag">v1.4.7</span>`（当前版本）。
-- 章节：`<section id="features" data-section="features">`，
-  标题 `<h2 class="section-title" data-i18n="section.features.title">核心特性</h2>`。
-- 参数表：`<table id="paramTable">`，每行
-  `<tr data-param="ThreadCount"><td data-i18n="param.ThreadCount">并发线程数</td><td class="range">2 – 1024</td><td class="default">128</td></tr>`。
-- 工具箱：`<div class="tool-grid" id="toolboxGrid" data-toolbox data-count="18">`，
-  每项 `<div class="tool-item" data-tool="Ping">`。
-- 计数器：`<span class="counter" data-target="128">128</span>`（HTML 内直接写最终值，JS 再从 0 播放动画）。
-- i18n：中文文案直接写在 HTML 作为默认语言（无 JS 时可用），英文字典内嵌为
-  `<script type="application/json" id="i18n-data">{"en":{...}}</script>`，键为点分小写；
-  文字节点用 `data-i18n="key"`，富文本用 `data-i18n-html="key"`，属性用 `data-i18n-aria` / `data-i18n-title`。
-  JS 首次切换语言时缓存中文原文，切回中文即还原；`meta.title` / `meta.description` 也走字典。
-- 顶栏：`<div class="nav-glass" id="navGlass" aria-hidden="true"></div>`（装饰层，`pointer-events:none`），
-  内容在 `.header-inner`；脚本顺序 `docs/assets/vendor/hyalite.js` → `docs/assets/site.js`。`Hyalite.supported()` 时挂载，
-  并把 `data-glass` 写为 `hyalite`，否则为 `fallback`。
-- 降级开关：`?glass=off` 强制兜底、`?glass=on` 强制引擎；与 `?lang`、`?theme`、`?motion` 并列。
-- 页脚：`<p class="footer-credit">凌影傲爵 · DeepSeek</p>`（`VersionConsistencyTests` 依赖该 class）。
-- 资源全部本地（无 CDN、无外部字体、无外链脚本）；favicon 使用 `docs/assets/site-icon.svg`；
-  唯一 vendored 运行时依赖是 `docs/assets/vendor/hyalite.js`（MIT，见 `THIRD-PARTY-NOTICES.md`）。
+## 8. 官网 DOM 契约
+
+- 静态 HTML 使用中文和浅色图片。`assets/preferences.js` 在样式前读取网址参数、保存偏好、浏览器语言和系统主题；无存储权限时切换仍须生效。`?lang=zh|en`、`?theme=light|dark`、`?motion=off`、`?glass=off` 可单独使用。
+- 中文直接写在 HTML 中；英文放入 `#i18n-data` 的 `en` 字典，使用 `data-i18n`、`data-i18n-alt` 和 `data-i18n-aria`，避免向翻译文本注入 HTML。标题与描述也随语言切换。
+- `#siteVersion`、`hero.badge`、`.version-tag` 共用项目版本号。更新日志只展示当前版，与中英文发布说明一致。
+- 标题用 `section.{key}.title`。工具箱、快捷键与参数、接口、技术架构、更新日志使用原生 `details` / `summary`，锚点直达时自动展开。`#paramTable` 每行用 `data-param`，`#toolboxGrid` 每项用 `data-tool`，接口行用 `data-method`。
+- `#views` 的 `data-view` 链接在脚本可用时增强为键盘可操作的标签页；`data-screen` 图片链接可唤起 `#viewer`，支持切图、缩放、查看原图和 Esc 关闭。没有脚本或原生对话框支持时保留原图链接。
+- 下载按钮与 `.sha256` 指向同一发布渠道。中文使用说明链接到仓库文档，英文使用说明链接到英文 README。页脚保留 `.footer-credit` 署名。
+- 图片、样式、字体和脚本不依赖远程资源。`404.html` 用 `/NetSpeedTest/` 作为基址，嵌套路径也能加载本地资源和返回首页；禁止索引错误页。
 
 ## 9. README 契约（`README.md` / `README.en.md`）
 
-1. 头部居中：`<div align="center">` + 图标 `<img src="docs/assets/app-icon.png" width="96" />` + 双语切换
-   （`[English](README.en.md)` / `[中文](README.md)`）+ H1 + 一句话定位 + 8 枚徽章 + 入口行。
-2. 徽章必须包含 `release-v{版本}`；更新日志一节必须包含 `当前版本 **v{版本}**`（英文 `Current version: **v{版本}**`）。
-3. 工具箱一节必须包含 `内置 **18 种专业网络诊断工具**` 与 `<b>18 合 1 工具箱</b>`
-   （英文 `<b>18-in-1 Toolbox</b>`，且 18 个英文工具名全部出现）。
-4. 署名一节标题固定 `## 🤖 开发方式与 AI 协作`，正文固定 `**本项目使用 DeepSeek AI 制作。**`，
-   表格固定 `| AI 协作 | DeepSeek |`。
-5. 目录：只允许 TOC 使用 `- [标题](#锚点)` 形式的行；标题文本必须与某个 H2/H3 完全一致，
-   锚点必须符合 GitHub 规则（emoji 被去掉，U+FE0F 保留）。命令：
-   `dotnet test --filter "FullyQualifiedName~ReadmeDocumentationTests|FullyQualifiedName~ReadmeBilingualTests"`
-6. 中英结构镜像：H2/H3 数量、表格内容行、表格分隔行、列表项、代码围栏、Markdown 图片、
-   `<img>` 标签数量必须逐项相等；避免使用 HTML `<table>`（两侧都为 0 也算相等）。
-7. 参数表：3 列（标签 / 范围 / 默认），范围写「min – max」两个数字，默认值第一个数字与
-   `appsettings.json` 一致；标签必须以上表 7.1 的中/英文开头。
-8. API 表：以反引号包裹全部 9 条 `/api/...` 路由，中英集合一致。
-9. 编码：UTF-8 无 BOM、单个结尾换行、CRLF（`tools/docs/verify-docs.ps1` 校验）。
-10. 所有本地链接与图片必须存在：`docs/assets/app-icon.png`、`docs/assets/screenshot.png`、
-    `LICENSE`、`CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、`THIRD-PARTY-NOTICES.md`。
+1. 居中头部用 80×80 图标、产品名、定位、徽章、语言和下载入口。紧接 `picture` 实时图、三步快速开始和流量提示。其余五个视图按语言匹配主题。
+2. 目录、技术明细使用原生折叠，`summary` 保持简短，不隐藏快速开始。目录标题与实际标题完全一致；锚点遵循 GitHub 规则。
+3. 两种语言的标题、表格、列表、代码围栏、图片与折叠块一一对应。所有相对链接和图片必须存在，不能引入个人路径。
+4. 徽章含 `release-v{版本}`，更新日志含 `当前版本 **v{版本}**` / `Current version: **v{版本}**`。保留 DeepSeek AI 制作说明、项目署名和许可证。
+5. 工具箱、参数和 REST 操作以 §7 为准，方法和路径分别用反引号包裹。同步更新官网、英文版及相关测试。
+6. README 和官网的 HTML、CSS、业务 JS 采用 UTF-8 无 BOM，CRLF、单个结尾换行。第三方脚本遵循上游格式。
 
 ## 10. 文案规范
 
-- 中文为主、英文镜像；术语与程序本地化一致（「下载测速 / 上传测速 / 双向测速」「网卡」「节点」）。
-- 数字与单位统一：`128 线程`、`60 s`、`1000 ms`、`Mbps`。
-- 承诺可验证的事实，不写无法证伪的形容词；同一事实只在一处定义，其余引用。
-- 安全相关表述使用「会话令牌」「同网段访问控制」「SSRF 防护」等固定术语。
+- 中文为主、英文镜像，术语与程序一致（「下载测速 / 上传测速 / 双向测速」「网卡」「节点」）。仅承诺可验证的事实，不把演示数据写作实测值。
+- 首次运行说明须区分授权、许可协议、托盘退出和便携模式。明确测速流量成本、服务限额与共享线路对多卡结果的影响。
+- 未收到有效探测回复时显示 `--`，不写作 100% 丢包；收到全部回复才显示 `0.0%`。局域网访问说明须标明可信网络、同网段及写请求限制。
 
 ## 11. 发版检查清单
 
-1. 改 `src/NetSpeedTest/NetSpeedTest.csproj` 的 `<Version>`。
-2. README 徽章、README 更新日志、CHANGELOG、关于页、官网版本胶囊与更新日志同步。
-3. 如更新液态玻璃引擎：按 `THIRD-PARTY-NOTICES.md` 的固定 commit 替换 `docs/assets/vendor/hyalite.js` 与 LICENSE，
-   同步版本号、许可与 `SiteTemplateTests` 的断言。
-4. 重拍截图：`pwsh tools/screenshots/capture-screenshots.ps1`（本机无 pwsh 时用 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File`）。
-5. `dotnet test`、`pwsh tools/docs/verify-docs.ps1` 全绿。
-6. 推送后核对 GitHub Pages 与仓库页渲染。
+1. 对齐 `src/NetSpeedTest/NetSpeedTest.csproj` 版本、关于页、更新日志、双语 README、官网和校验清单链接。
+2. 若桌面界面变更，运行 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/screenshots/capture-screenshots.ps1`，复核 24 张截图及曲线。若更新 hyalite，按第三方声明同步许可与测试。
+3. 运行 `dotnet test -c Release` 和 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/docs/verify-docs.ps1`。
+4. 浏览器回归需要 Node.js、`playwright-core` 和本机 Edge。以下命令将测试依赖装入忽略目录，不改变产品依赖。可用 `BROWSER_CHANNEL=chrome` 选择已安装的 Chrome。
 
-> 官网支持 `?lang=zh|en`、`?theme=dark|light`、`?motion=off`、`?glass=off|on` 四个查询参数，
-> 分别用于语言 / 主题 / 关闭动画 / 强制液态玻璃降级或启用；
-> 截图与自动化测试应带上 `?motion=off`，验收降级时加 `?glass=off`。
+```powershell
+npm install --prefix .dsh-dev/site-check --no-save --ignore-scripts playwright-core@1.57.0
+$env:NODE_PATH = (Resolve-Path .dsh-dev/site-check/node_modules).Path
+node tools/docs/verify-site.cjs
+# 只有在需要更新分享图时才执行：
+node tools/docs/verify-site.cjs --update-cover
+```
+
+浏览器脚本在本机拦截请求并读取 `docs/`，无需启动服务器。覆盖 320–1440px、24 张图库图片、键盘交互、偏好、禁用存储、嵌套 404 和无脚本访问。常规验证不改写图片。
+
+5. 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify/verify-publish.ps1`，验证单文件和文件夹版、SHA-256、升级保护与 ZIP 内容。发布后再核对 GitHub Pages 与实际下载项。
 
 ## 12. 仓库结构
-
-根目录只保留标准工程与社区文件，所有内容按四区分类；该结构由
-`RepositoryLayoutTests` 与 `tools/docs/verify-docs.ps1` 守护：
 
 ```text
 src/NetSpeedTest/           # WPF 主程序
 tests/NetSpeedTest.Tests/   # xUnit 测试
 docs/                       # GitHub Pages 官网（发布根）、设计规范与 QA 归档
-tools/                      # docs / qa / verify / screenshots 脚本
+tools/                      # docs / qa / verify / screenshots / publish 脚本
 ```
 
-- 官网发布根为 `docs/`（GitHub Pages source `/docs`）；站点 HTML 内的 `assets/...`
-  是相对发布根的路径，对应仓库中的 `docs/assets/...`。
-- 新增顶层目录、移动应用/测试/站点路径时，必须同步 `README` 项目树、`NetSpeedTest.sln`、
-  CI、工具脚本以及第 3.1 节与本节。
+官网相对资源路径 `assets/...` 对应仓库中的 `docs/assets/...`。移动路径时同步 README 项目树、解决方案、CI、工具脚本与 `RepositoryLayoutTests`。
