@@ -145,12 +145,15 @@ public partial class ThemeIntegrationTests
                 Assert.Equal(Visibility.Visible, empty.Visibility);
                 Assert.Equal(Visibility.Collapsed, copy.Visibility);
                 Assert.Contains(FindVisualChildren<TextBlock>(empty), label => label.Text == (string)language["Util_NoResult"]);
-                vm.IsPinging = true;
-                page.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-                var pingAction = Assert.Single(FindVisualChildren<Button>(tabs), b => b.Command == vm.StartPingCommand);
-                Assert.False(pingAction.IsEnabled);
-                Assert.Contains(FindVisualChildren<TextBlock>(pingAction), label => label.Text == (string)language["Util_Busy"]);
-                vm.IsPinging = false;
+                var busyProperties = new Dictionary<string, string>
+                {
+                    ["Ping"] = nameof(vm.IsPinging), ["Dns"] = nameof(vm.IsResolving),
+                    ["Http"] = nameof(vm.IsHttpTesting), ["Traceroute"] = nameof(vm.IsTracing),
+                    ["Port"] = nameof(vm.IsPortTesting), ["Mtu"] = nameof(vm.IsMtuProbing),
+                    ["DnsCompare"] = nameof(vm.IsDnsComparing), ["Geo"] = nameof(vm.IsGeoQuerying),
+                    ["PublicIp"] = nameof(vm.IsCheckingPublicIp), ["Ssl"] = nameof(vm.IsSslChecking),
+                    ["Header"] = nameof(vm.IsHeaderChecking), ["Nat"] = nameof(vm.IsNatDetecting)
+                };
                 for (var i = 0; i < tools.Length; i++)
                 {
                     var (key, command, result) = tools[i];
@@ -176,6 +179,19 @@ public partial class ThemeIntegrationTests
                     var action = Assert.Single(FindVisualChildren<Button>(tabs), b => b.GetBindingExpression(Button.CommandProperty) != null);
                     Assert.Same(typeof(MoreViewModel).GetProperty(command + "Command")!.GetValue(vm), action.Command);
                     Assert.False(string.IsNullOrWhiteSpace(action.Content as string));
+                    Assert.True(action.IsEnabled, key);
+                    if (busyProperties.TryGetValue(key, out var property))
+                    {
+                        var busy = typeof(MoreViewModel).GetProperty(property)!;
+                        busy.SetValue(vm, true);
+                        page.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                        Assert.False(action.IsEnabled, key);
+                        Assert.Contains(FindVisualChildren<TextBlock>(action), label => label.Text == (string)language["Util_Busy"]);
+                        busy.SetValue(vm, false);
+                        page.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                        Assert.True(action.IsEnabled, key);
+                        Assert.Contains(FindVisualChildren<TextBlock>(action), label => label.Text == (string)action.Content);
+                    }
                     Assert.True(action.ActualWidth > 0 && action.TranslatePoint(new Point(action.ActualWidth, 0), page).X <= 745);
                     var output = Assert.Single(FindVisualChildren<TextBox>(tabs), box => box.IsReadOnly);
                     Assert.Equal(sample, output.Text);
