@@ -1,12 +1,10 @@
 <div align="center">
 
-<img src="docs/assets/app-icon.png" width="96" />
+<img src="docs/assets/app-icon.png" width="80" height="80" alt="NetSpeedTest">
 
-**中文** · [English](README.en.md)
+# NetSpeedTest
 
-# 🚀 NetSpeedTest
-
-**Windows 桌面端网络测速工具 · 专业级 · 开源免费**
+**Windows 多网卡测速工具** · 同时看下载、上传与网络质量
 
 [![CI](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/badge/release-v1.4.7-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
@@ -17,25 +15,40 @@
 [![Stars](https://img.shields.io/github/stars/lingyingaojue/NetSpeedTest?style=flat-square&color=yellow)](https://github.com/lingyingaojue/NetSpeedTest/stargazers)
 [![AI-DeepSeek](https://img.shields.io/badge/AI-DeepSeek-4D6BFE?style=flat-square)](https://www.deepseek.com)
 
-[下载](#-下载) · [官网](https://lingyingaojue.github.io/NetSpeedTest/) · [工具箱](#-网络工具箱) · [更新日志](#-更新日志)
+**中文** · [English](README.en.md)
+
+**[下载 Windows x64 版](https://github.com/lingyingaojue/NetSpeedTest/releases/latest/download/NetSpeedTest.exe)**　 · 　[官网](https://lingyingaojue.github.io/NetSpeedTest/)　 · 　[快速开始](#-快速开始)　 · 　[校验文件](#-下载)
 
 </div>
 
-![主界面](docs/assets/screenshots/running-zh-dark.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/running-zh-dark.png">
+  <img src="docs/assets/screenshots/running-zh-light.png" alt="实时测速 · 下载与上传曲线及每张网卡的统计" width="100%">
+</picture>
 
-> 中英文、深浅主题均可切换。截图使用示例数据。
+蓝线表示下载，粉线表示上传。在「合计」和单张网卡间切换，就能看出哪条连接在影响总速率。图中数据为示例。
 
-## 📖 目录
+## 🚀 快速开始
 
+1. **运行程序**。下载 `NetSpeedTest.exe` 并[核对 SHA-256](#-下载)。双击运行，确认来源后允许管理员授权，首次启动请阅读许可协议。
+2. **选择网卡**。在「配置管理」确认服务允许测速，在「设置」按服务限额调整并发和时长。回到首页，选择下载、上传或双向，勾选一张或多张网卡。
+3. **点击「开始测速」**。观察曲线和延迟，按 <kbd>Esc</kbd> 可提前停止。结束后在首页导出本轮 JSON，或在「历史记录」中导出 CSV。
+
+> 测速会消耗流量。多张网卡可能共用一条宽带，建议先分开测，再看合计。高并发测试请只在受控环境中进行。
+
+<details>
+<summary>目录与技术资料</summary>
+
+- [🚀 快速开始](#-快速开始)
+- [📥 下载](#-下载)
 - [✨ 核心特性](#-核心特性)
 - [🖼️ 界面预览](#️-界面预览)
-- [🌐 Web 控制台与 REST API](#-web-控制台与-rest-api)
 - [🧰 网络工具箱](#-网络工具箱)
+- [🌐 Web 控制台与 REST API](#-web-控制台与-rest-api)
 - [⌨️ 快捷键与参数](#️-快捷键与参数)
 - [🗂️ 数据与配置文件](#️-数据与配置文件)
 - [🏗️ 技术架构](#️-技术架构)
-- [🚀 快速开始](#-快速开始)
-- [📥 下载](#-下载)
+- [🛠️ 构建与发布](#️-构建与发布)
 - [📝 更新日志](#-更新日志)
 - [❓ 常见问题](#-常见问题)
 - [🤝 参与贡献](#-参与贡献)
@@ -43,82 +56,137 @@
 - [💬 反馈与联系](#-反馈与联系)
 - [📄 许可证](#-许可证)
 
+</details>
+
+## 📥 下载
+
+**Windows 10 / 11 x64** · [自包含单文件版](https://github.com/lingyingaojue/NetSpeedTest/releases/latest/download/NetSpeedTest.exe) · [SHA-256 清单](https://github.com/lingyingaojue/NetSpeedTest/releases/latest/download/NetSpeedTest.exe.sha256) · [使用说明](docs/安装与使用说明.md)
+
+程序自带 .NET 8 和 SQLite，无需安装。把两个文件放在同一目录，在 PowerShell 运行以下命令，比较输出的摘要与清单第一列。若不一致，请勿启动。
+
+```powershell
+Get-FileHash .\NetSpeedTest.exe -Algorithm SHA256 | Select-Object -ExpandProperty Hash
+Get-Content .\NetSpeedTest.exe.sha256
+```
+
+升级前从托盘退出，备份当前数据目录，只替换程序文件。便携模式下请保留 `.portable-data` 和 `data`。
+
 ## ✨ 核心特性
 
-### 智能测速引擎
+| 要了解什么 | 从哪里看 |
+|:--|:--|
+| **哪张网卡更快** | 多卡同时测速，每张卡单独绑定源地址。某张卡失败时，其他卡继续计量。 |
+| **何时出现波动** | 蓝色下载和粉色上传曲线并排显示，切换合计和单卡，查看速率、峰值与流量。 |
+| **网络是否稳定** | 同时观察内外网延迟、抖动和丢包率，分清未测得的值与实测零值。 |
+| **本次和上次相差多少** | SQLite 按批保存结果。历史页可查看明细并导出 CSV，首页可导出 JSON。 |
+| **问题出在哪里** | <b>18 合 1 工具箱</b>涵盖连通性、DNS、MTU、证书、地址和文本处理。 |
+| **如何在另一台设备查看** | 启用 Web 服务后，在可信网络中通过浏览器查看实时状态，或调用 12 项 REST 操作。 |
 
-- **128 线程并发 HTTP GET / POST**，自适应模式最高 1024
-- **URL 轮转调度 + 健康度评分**，失败节点自动冷却降权
-- **掉速紧急补偿**：自动加线程并修正结果
-- **跳过爬坡取均值 + 3 秒滑动窗口去毛刺**
-- **渐变启动**，避免瞬间占满带宽
+<details>
+<summary>如何计算网速、延迟、抖动与丢包率</summary>
 
-### 多网卡并行测速
-
-- **勾选多张网卡同时测速**，各自绑定源 IP
-- **默认优先选中带默认网关的网卡**
-- **下载 / 上传曲线支持「合计 / 单网卡」切换**
-- **单卡失败不影响其余网卡出结果**
-- **虚拟网卡默认过滤**，可在设置中放行
-
-### 全链路延迟探测
+网速来自所选网卡收发字节的变化，其他程序同时传输也可能影响读数。比较结果时，请尽量使用同一个节点、相同模式和时长。
 
 - **每张网卡独立探测**，首次并行尝试 ICMP、UDP 和 TCP 443/80
 - **延迟按周期采样**，连续 3 次失败后清空实时值并重选探测方式
-- **抖动**：同一网卡相邻有效往返时间的平均绝对差
+- **抖动**取同一网卡相邻有效往返时间的平均绝对差
 - **丢包探测**每批错开发送 5 包，优先 ICMP，不可测时改用 UDP
 - **丢包率按实际收发数计算**，目标从未响应时显示 -- 而非 100%
 
-### NIC 级精准计量
-
-- **基于 IPv4Statistics 差分计算**，排除 HTTP 协议开销
-- **Kbps / Mbps / Gbps 自动切换**
-- **LiveCharts2 双折线图**，200 ms 采样、500 点滑动窗口
-- **每网卡 9 项详情信息卡 + 活跃线程计数**
-- **下载 / 上传图表可拖拽分割线**，模式切换带过渡动画
-
-### 专业交互体验
-
-- **WPF UI Fluent 标题栏 + 侧边栏内嵌页**，测速中禁用页面切换
-- **深 / 浅主题与中英双语即时切换并持久化**
-- **系统托盘驻留**、状态联动与气泡通知
-- **GitHub OTA 在线升级**，启动自动检查
-- **快捷键** Enter / Esc / Ctrl+D / Ctrl+U / Ctrl+B
-
-### 历史与配置管理
-
-- **SQLite 持久化历史**，分页、统计栏与 CSV 导出
-- **8 个内置 CDN 节点**，自定义配置导入 / 导出（兼容 HBCS）
-- **设置原子写入**，异常中断不丢配置
-- **内置 Web 服务器 + REST API 远程控制**
-- **多网卡导出**包含聚合结果、每卡明细与 BatchId
+</details>
 
 ## 🖼️ 界面预览
 
-![设置页](docs/assets/screenshots/settings-zh-light.png)
+[在官网切换六个页面并放大查看](https://lingyingaojue.github.io/NetSpeedTest/#screenshot)。本页截图跟随 GitHub 的深浅配色，实时测速见页首。
 
-> 设置页：并发线程、测速时长与补偿参数逐项可调；浅色主题、内嵌页与 Web 控制台沿用同一套设计语言。
+<details>
+<summary>测速首页 · 勾选网卡与模式</summary>
 
-- 深色 / 浅色主题即时切换并持久化，配色与官网同源
-- 历史、配置、设置、Web 服务器、更多、协议、关于均为侧边栏内嵌页
-- Web 控制台适配桌面与手机浏览器，实时查看速率曲线与历史记录
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/home-zh-dark.png">
+  <img src="docs/assets/screenshots/home-zh-light.png" alt="测速首页 · 勾选网卡与模式" width="100%">
+</picture>
+
+</details>
+
+<details>
+<summary>历史记录 · 查看批次与导出 CSV</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/history-zh-dark.png">
+  <img src="docs/assets/screenshots/history-zh-light.png" alt="历史记录 · 查看批次与导出 CSV" width="100%">
+</picture>
+
+</details>
+
+<details>
+<summary>设置 · 调整线程数和时长</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/settings-zh-dark.png">
+  <img src="docs/assets/screenshots/settings-zh-light.png" alt="设置 · 调整线程数和时长" width="100%">
+</picture>
+
+</details>
+
+<details>
+<summary>网络工具箱 · 查看探测结果</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/tools-zh-dark.png">
+  <img src="docs/assets/screenshots/tools-zh-light.png" alt="网络工具箱 · 查看探测结果" width="100%">
+</picture>
+
+</details>
+
+<details>
+<summary>Web 服务 · 设置端口和访问范围</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/server-zh-dark.png">
+  <img src="docs/assets/screenshots/server-zh-light.png" alt="Web 服务 · 设置端口和访问范围" width="100%">
+</picture>
+
+</details>
+
+## 🧰 网络工具箱
+
+内置 **18 种专业网络诊断工具**。例如，网页打不开时可先查看 DNS 解析和 HTTP 状态。请仅测试有权访问的目标。
+
+<details>
+<summary>查看全部 18 项工具与用途</summary>
+
+| 工具 | 说明 |
+|:--|:--|
+| **Ping** | ICMP 连通性测试，自定义目标与次数，输出逐包 RTT 与 TTL |
+| **DNS 查询** | 域名 A / AAAA 地址解析，含耗时与地址族 |
+| **HTTP 请求** | HEAD 请求探测，输出状态码 / 响应时间 / Server / Content-Type / Content-Length |
+| **路由追踪** | ICMP TTL 逐跳追踪（最多 30 跳），实时显示跳点 IP / 延迟 / TTL |
+| **端口测试** | TCP 端口连通性测试，自定义主机与端口（1 – 65535） |
+| **MTU 探测** | 二分法路径 MTU 探测（68 – 1500，禁止分片） |
+| **DNS 对比** | 8.8.8.8 / 114.114.114.114 / 1.1.1.1 / 223.5.5.5 四路延迟横向对比 |
+| **IP 归属** | IP 地理位置 / 运营商 / AS / 时区查询 |
+| **公网 IP** | ipify / ipip / ifconfig.me 三源探测出口 IP，交叉验证减少 CDN 干扰 |
+| **SSL 证书** | 证书颁发者 / 主题 / 生效与到期时间 / 剩余天数 / 序列号 / 签名算法 |
+| **HTTP Header** | 任意 URL 响应头完整查看 |
+| **子网计算** | IP + 掩码 → 网络地址 / 广播地址 / 可用主机数与范围（含 /31、/32） |
+| **带宽换算** | Mbps ↔ MB/s · KB/s · Gbps · KBps，并估算 100 MB 文件耗时 |
+| **时间戳** | Unix 秒级 / 毫秒级时间戳 ↔ 日期双向转换 |
+| **文本哈希** | MD5 / SHA1 / SHA256 计算 |
+| **Base64** | Base64 编解码 |
+| **UUID 生成** | UUID v4 批量生成（1 – 50 个） |
+| **NAT 检测** | 使用 STUN 检测映射行为、端口保留与自返，和 HTTP 出口地址交叉核对。 |
+
+</details>
 
 ## 🌐 Web 控制台与 REST API
 
-开启内置 Web 服务后，手机或同网段电脑可以通过浏览器查看和控制测速。系统无法初始化 HTTP.sys 时，程序会自动改用 Kestrel，仍遵循原有的局域网访问设置。自包含版无需另装运行时。
+在「Web 服务器」中启用服务，打开界面显示的本机地址。默认端口为 `8080`，自动模式会避开被占用的端口。要在手机上查看，请在可信网络开启局域网访问，并使用与电脑同网段的地址。
 
-| 能力 | 说明 |
-|:--|:--|
-| 🖥️ **Web 控制台** | 访问 `http://<本机IP>:8080` 实时查看速率曲线、网卡状态与历史记录 |
-| 🔀 **端口自动避让** | 默认端口被占用时自动顺延探测可用端口，实际端口持久化并在界面回显 |
-| ⚙️ **自定义端口** | 支持在 Web 服务器页指定固定端口（1024 – 65535） |
-| 🔐 **会话令牌** | 非回环写操作必须携带启动时随机生成的 `X-NST-Token`（256 位），回环访问免令牌 |
-| 🛡️ **同网段访问控制（ACL）** | 按本机网卡网段生成访问清单，仅允许同网段设备访问，其他来源返回 403 |
-| 🔒 **安全响应头** | 全量响应附带 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY` 与 `Referrer-Policy: no-referrer` |
-| 🚫 **SSRF 防护** | 关闭自动重定向并逐跳校验（最多 3 跳），拦截回环 / 私网 / 保留网段 / CGNAT / 组播 / IPv6 私有地址，目标端口限定 80 / 443 |
-| 📄 **可改页面** | 页面位于 exe 同目录 `wwwroot\index.html`，可直接修改无需重新编译，发布版内嵌兜底副本 |
+<details>
+<summary>12 项 REST 操作与访问要求</summary>
 
-### REST API
+非回环地址发出的写请求需要本次启动生成的 `X-NST-Token`。删除历史前请先备份。
 
 | 方法 | 路径 | 说明 |
 |:--|:--|:--|
@@ -130,41 +198,17 @@
 | `GET` | `/api/history` | 分页读取历史记录（`?page=&pageSize=`） |
 | `DELETE` | `/api/history` | 清除历史记录 |
 | `GET` | `/api/settings` | 读取当前测速参数 |
-| `POST` | `/api/settings` | 写入测速参数（并发写安全、原子落盘） |
+| `POST` | `/api/settings` | 写入测速参数（原子写入） |
 | `POST` | `/api/test/start` | 开始测速（进入运行态后才返回 200，重复调用返回 409） |
 | `POST` | `/api/test/stop` | 停止测速（准备阶段同样可取消） |
 | `GET` | `/api/server` | 服务器端口、局域网状态与网卡网段绑定 |
 
-> 所有接口对 UI 线程等待统一带 **2 秒超时**（超时返回 503 而不是一直挂起），单请求另带 30 秒请求级超时；错误信息对外脱敏，请求体上限 256 KB。
-
-## 🧰 网络工具箱
-
-内置 **18 种专业网络诊断工具**，一个窗口覆盖日常排查——程序里的 <b>18 合 1 工具箱</b>。
-
-| 工具 | 说明 |
-|:--|:--|
-| 🏓 **Ping** | ICMP 连通性测试，自定义目标与次数，输出逐包 RTT 与 TTL |
-| 🌐 **DNS 查询** | 域名 A / AAAA 地址解析，含耗时与地址族 |
-| 📡 **HTTP 请求** | HEAD 请求探测，输出状态码 / 响应时间 / Server / Content-Type / Content-Length |
-| 🗺️ **路由追踪** | ICMP TTL 逐跳追踪（最多 30 跳），实时显示跳点 IP / 延迟 / TTL |
-| 🔌 **端口测试** | TCP 端口连通性测试，自定义主机与端口（1 – 65535） |
-| 📏 **MTU 探测** | 二分法路径 MTU 探测（68 – 1500，禁止分片） |
-| 🔄 **DNS 对比** | 8.8.8.8 / 114.114.114.114 / 1.1.1.1 / 223.5.5.5 四路延迟横向对比 |
-| 🌍 **IP 归属** | IP 地理位置 / 运营商 / AS / 时区查询 |
-| 🌐 **公网 IP** | ipify / ipip / ifconfig.me 三源探测出口 IP，交叉验证减少 CDN 干扰 |
-| 🔒 **SSL 证书** | 证书颁发者 / 主题 / 生效与到期时间 / 剩余天数 / 序列号 / 签名算法 |
-| 📨 **HTTP Header** | 任意 URL 响应头完整查看 |
-| 🧮 **子网计算** | IP + 掩码 → 网络地址 / 广播地址 / 可用主机数与范围（含 /31、/32） |
-| 📊 **带宽换算** | Mbps ↔ MB/s · KB/s · Gbps · KBps，并估算 100 MB 文件耗时 |
-| 🕐 **时间戳** | Unix 秒级 / 毫秒级时间戳 ↔ 日期双向转换 |
-| #️⃣ **文本哈希** | MD5 / SHA1 / SHA256 计算 |
-| 🔤 **Base64** | Base64 编解码 |
-| 🆔 **UUID 生成** | UUID v4 批量生成（1 – 50 个） |
-| 🔍 **NAT 检测** | STUN（RFC 5389）判定映射行为（锥形 / 对称）、端口保留、Hairpin 自返与 STUN/TCP 可用性；Google + Cloudflare + 芒果TV + 哔哩哔哩多服务器并行探测（15 秒总时限），并与 HTTP 出口 IP 交叉验证 |
+</details>
 
 ## ⌨️ 快捷键与参数
 
-### 快捷键
+<details>
+<summary>5 个键盘快捷键</summary>
 
 | 快捷键 | 功能 |
 |:--|:--|
@@ -176,7 +220,10 @@
 
 > 模式选择仅在本次会话中保留。编辑文本、展开下拉框或浏览其他页面时，回车不会启动测速。
 
-### 可调参数
+</details>
+
+<details>
+<summary>参数范围、默认值与自适应线程</summary>
 
 「范围」为设置页滑块的可调区间，「默认」为内置 `appsettings.json` 的出厂值。
 
@@ -199,27 +246,36 @@
 | 自适应线程上限 *(派生)* | 128 / 256 / 512 / 1024 阶梯 | **1024** |
 | Web 服务器端口 | 1024 – 65535 | **8080** |
 
-> **自适应线程上限**由引擎派生：单网卡为 1024，多网卡按网卡份额折算；开启自适应后「并发线程数」不生效，线程从起始线程数按 128 / 256 / 512 / 1024 阶梯扩容。<br>
+> **自适应模式**从起始线程数开始，按 128 / 256 / 512 / 1024 阶梯扩容。多网卡按份额分配。若需固定并发数，请先关闭自适应模式。<br>
 > **Web 服务器端口**在「Web 服务器」页设置（自动避让或自定义），其余参数在「设置」页调整。<br>
 > 导入的自定义配置 URL 会经过与 Web API 相同的 SSRF 校验。
 
+</details>
+
 ## 🗂️ 数据与配置文件
 
-全部用户数据位于 `%LOCALAPPDATA%\NetSpeedTest\`：
+<details>
+<summary>数据位置、备份和运行库缓存</summary>
+
+默认数据目录为 `%LOCALAPPDATA%\NetSpeedTest\`。若默认目录不可用，程序会尝试保留原目录，将数据复制到程序旁的 `data\`，并写入 `.portable-data` 标记。看见标记时请以该副本为准。备份前请从托盘退出，并复制整个实际数据目录。
 
 | 文件 | 说明 |
 |:--|:--|
-| `NetSpeedTest.db` | SQLite 数据库：测速历史与自定义配置（WAL 模式 + busy_timeout） |
+| `NetSpeedTest.db` | SQLite 测速历史与自定义配置（WAL 模式 + busy_timeout） |
 | `appsettings.json` | 设置页保存的参数覆盖层（原子写入） |
 | `web.json` | Web 服务器开关、端口模式与局域网访问设置 |
 | `theme.json` / `language.json` | 主题与界面语言选择 |
 
-> 程序内嵌一份默认 `appsettings.json`，与用户覆盖层合并生效，删除用户目录即恢复出厂设置。<br>
-> 启动诊断默认写入 `%LOCALAPPDATA%\NetSpeedTest\logs\startup.log`；若无法写入，依次尝试 `%TEMP%\NetSpeedTest\logs` 和程序目录。常规调试日志仍需 `--debug`，优先写入程序旁的 `debug.log`。
+程序在启动时校验原生运行库。缓存优先存入 `%LOCALAPPDATA%\NetSpeedTest.Runtime`，不可用时尝试程序旁的 `.NetSpeedTest.Runtime`。无需手动设置临时解包目录。
 
-> **安装版与便携回退：** 正常情况使用上面的 `%LOCALAPPDATA%\NetSpeedTest\`。如果启动时默认数据目录不可读写，程序会保持原目录不动，把数据复制到 exe 旁边的 `data\`，并写入 `.portable-data` 标记；此后固定使用该副本。安装版的这个位置是 `%ProgramFiles%\NetSpeedTest\data\`。备份前请以程序提示/实际使用的数据目录为准。安装、覆盖升级和卸载都不会删除 `data\` 或 `.portable-data`。
+> 启动诊断默认写入 `%LOCALAPPDATA%\NetSpeedTest\logs\startup.log`。若无法写入，依次尝试 `%TEMP%\NetSpeedTest\logs` 和程序目录。常规调试日志仍需 `--debug`，优先写入程序旁的 `debug.log`。
+
+</details>
 
 ## 🏗️ 技术架构
+
+<details>
+<summary>技术栈、项目结构与第三方许可</summary>
 
 | 层级 | 技术 |
 |:--|:--|
@@ -233,7 +289,7 @@
 | 测试框架 | xUnit（`NetSpeedTest.Tests`） |
 | AI 协作 | **DeepSeek**（AI 辅助编程） |
 
-项目结构：
+**项目结构**
 
 ```text
 NetSpeedTest/
@@ -246,106 +302,92 @@ NetSpeedTest/
 └─ README.md / CHANGELOG.md
 ```
 
-> 官网顶栏的液态玻璃材质基于 [hyalite](https://github.com/VII-Cae/hyalite--liquid-glass) v0.5.0（MIT，© 2026 VII-Cae）；许可全文见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+> 官网顶栏的液态玻璃材质基于 [hyalite](https://github.com/VII-Cae/hyalite--liquid-glass) v0.5.0（MIT，© 2026 VII-Cae）。许可全文见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
-## 🚀 快速开始
+</details>
 
-### 环境要求
+## 🛠️ 构建与发布
 
-Windows 10 / 11 · [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+<details>
+<summary>在 Windows 上构建并运行测试</summary>
 
-### 构建与运行
-
-```powershell
-git clone https://github.com/lingyingaojue/NetSpeedTest.git
-cd NetSpeedTest
-dotnet restore
-dotnet build
-dotnet run --project src\NetSpeedTest\NetSpeedTest.csproj
-```
-
-### 运行测试
+安装 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)、PowerShell 7 和 Node.js 20 或更新版本。在仓库根目录执行以下命令。
 
 ```powershell
-dotnet test tests\NetSpeedTest.Tests\NetSpeedTest.Tests.csproj
+dotnet restore NetSpeedTest.sln
+dotnet build NetSpeedTest.sln -c Release
+dotnet test tests\NetSpeedTest.Tests\NetSpeedTest.Tests.csproj -c Debug
+dotnet test tests\NetSpeedTest.Tests\NetSpeedTest.Tests.csproj -c Release --no-build
+node --test tests/web/console.test.cjs
+pwsh -File tools/docs/verify-docs.ps1
 ```
 
-### 制作安装版（推荐）
+</details>
 
-在 Windows 10/11 x64 上准备 .NET 8 SDK 与 [NSIS 3](https://nsis.sourceforge.io/)，然后从仓库根目录运行：
+<details>
+<summary>生成 Windows x64 单文件版与新截图</summary>
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\build-installer.ps1
+pwsh -File tools/publish/publish-singlefile.ps1 -Output .\artifacts\single
+pwsh -File tools/verify/verify-publish.ps1
+pwsh -File tools/screenshots/capture-screenshots.ps1
 ```
 
-脚本会先发布一份全新的自包含运行目录，核对其中没有个人数据或日志，再按构建时的运行文件清单生成 `dist\NetSpeedTest-1.4.7-Setup.exe` 与 SHA-256 清单。安装版申请管理员权限，安装到受保护的 `%ProgramFiles%\NetSpeedTest`，提供中文向导、公共开始菜单和桌面快捷方式、卸载登记。安装包本身没有购买代码签名证书，Windows 可能显示“未知发布者”，请先核对 SHA-256。详细使用、备份与卸载说明见 [安装与使用说明](docs/安装与使用说明.md)。
+截图脚本通过隔离的 WPF 测试渲染中英文、深浅主题与示例数据。文件夹版和安装版的构建工具见 [tools/publish](tools/publish)。
 
-### 发布单文件版
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-singlefile.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-folder.ps1 -Archive
-```
-
-第一条命令生成 `dist\NetSpeedTest.exe` 和使用说明。第二条生成完整文件夹及 `程序\NetSpeedTest-win-x64-folder.zip`，压缩包由干净的暂存目录生成，不含本机用户数据。两个版本都无需预装 .NET。
-
-单文件版在启动时校验内嵌运行库，自动恢复缺失或损坏的文件，无需设置临时解包目录。缓存优先放在 `%LOCALAPPDATA%\NetSpeedTest.Runtime`，无法使用时会尝试程序旁的 `.NetSpeedTest.Runtime`。
-
-**双击后没有窗口？** 先检查管理员授权提示和系统托盘，再查看 `startup.log`。若提示“无法准备运行库”，请检查缓存目录的写入权限和磁盘空间。两个版本共用默认数据目录。若原程序旁有 `.portable-data`，请先从托盘退出并备份，再将标记与 `data` 一起迁移，避免覆盖已有数据。
-
-### 端到端脚本
-
-`tools\qa` / `tools\verify` / `tools\docs` / `tools\screenshots` 提供针对真实 Release 构建的联调脚本（需要管理员权限以放行 HTTP.sys 端口）：
-
-| 脚本 | 用途 |
-|:--|:--|
-| `tools\qa\smoke-test.ps1` | 驱动 Web API：令牌校验、安全响应头、输入校验、测速生命周期、并发设置写入与日志 FATAL 扫描 |
-| `tools\verify\verify-version.ps1` | 校验版本号贯穿 csproj → exe 文件属性 → Web 控制台 → 静态资源 |
-| `tools\verify\verify-publish.ps1` | 检查单文件版无需宿主解包、内嵌运行库校验值、文件夹版压缩包与便携数据保护 |
-| `tools\verify\verify-token.ps1` | 校验会话令牌在真实局域网 HTTP 请求下的强制生效 |
-| `tools\verify\verify-extra.ps1` | 补充场景验证 |
-| `tools\docs\verify-docs.ps1` | 校验 README 中英、官网页面与社区文件的模板一致性 |
-| `tools\screenshots\capture-screenshots.ps1` | 启动真实程序，按统一尺寸重拍 README / 官网截图 |
-
-## 📥 下载
-
-推荐使用原版 WPF 程序的安装版（由上面的 `tools\publish\build-installer.ps1` 制作）。历史上 [Releases](https://github.com/lingyingaojue/NetSpeedTest/releases) 里的单文件包在部分受限环境下会因临时解压失败而无法启动，不再作为推荐交付；需要免安装时请使用 `tools\publish\publish-folder.ps1` 生成的完整文件夹版。
-
-官网与在线体验：<https://lingyingaojue.github.io/NetSpeedTest/>
+</details>
 
 ## 📝 更新日志
 
-当前版本 **v1.4.7** 修复单文件启动、测速历史和导出问题，详情见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v1.4.7** 更新测速页面与图表，修复单文件启动、多网卡历史和导出问题。[双语更新日志](CHANGELOG.md) · [历史版本](https://github.com/lingyingaojue/NetSpeedTest/releases)
 
 ## ❓ 常见问题
 
-### 为什么有网速，延迟或丢包率却显示 --？
+<details>
+<summary>为什么有网速，延迟或丢包率却显示 --？</summary>
 
-测速流量与探测包的目标和协议可能不同。每张网卡只使用自己的源 IPv4 和网关；没有 IPv4 网关时，该卡的内网延迟显示 `--`。延迟收到有效回复就更新；最终结果优先使用预热后的有效样本，没有时使用全程有效样本。多卡合计时，内网和外网延迟分别取有数据网卡的等权平均值，抖动取各卡最大值。
+测速流量与探测包的目标和协议可能不同。每张网卡只使用自己的源 IPv4 和网关。没有 IPv4 网关时，该卡的内网延迟显示 `--`。延迟收到有效回复就更新。最终结果优先使用预热后的有效样本，没有时使用全程有效样本。多卡合计时，内网和外网延迟分别取有数据网卡的等权平均值，抖动取各卡最大值。
 
-丢包率只统计已确认能收到回复的探测方式。`收 4/5` 表示发出 5 包、收到 4 个回复，丢包率为 `20.0%`；全收到为 `0.0%`。确认可测后，即使某批全部超时也会计入累计值。多卡合计先汇总收发数，不对百分比求平均。本地发送失败和取消时尚未完成的探测不计入。
+丢包率只统计已确认能收到回复的探测方式。`收 4/5` 表示发出 5 包、收到 4 个回复，丢包率为 `20.0%`。全收到为 `0.0%`。确认可测后，即使某批全部超时也会计入累计值。多卡合计先汇总收发数，不对百分比求平均。本地发送失败和取消时尚未完成的探测不计入。
 
 如果 ICMP 和 UDP 都从未收到回复，丢包率显示 `--`。可在设置中更换「丢包率监测地址」后复测。目标可能限制或过滤探测包，结果只反映到该目标的探测情况，不代表整条线路的实际丢包率。
 
-### 测速结果和浏览器测速差距大怎么办？
+</details>
 
-浏览器测速多为单连接或少量连接的短时采样，NetSpeedTest 默认 128 线程并发压测并跳过爬坡段取均值，更接近链路真实带宽。若差距明显，请确认网络空闲、更换节点并 30 秒后复测。
+<details>
+<summary>测速结果和浏览器测速差距大怎么办？</summary>
 
-### 为什么每次启动都会弹出 UAC？
+测速节点、并发数、采样时长和其他应用的流量都会影响结果。请在网络空闲时对同一个节点复测，尽量保持参数一致。
 
-程序清单请求管理员权限，用于自动创建 / 清理防火墙入站规则。标准账户拒绝提权时将无法启动，可在系统策略中允许该程序提权。
+</details>
 
-### 手机或同网段电脑打不开 Web 控制台？
+<details>
+<summary>为什么每次启动都会弹出 UAC？</summary>
 
-确认访问地址是本机局域网 IP 与界面回显的实际端口（默认 8080，被占用时自动顺延）；ACL 仅放行同网段设备，跨网段与匿名来源会收到 403。
+应用请求管理员权限以支持 Web 服务所需的网络配置。当前版本未签名，请先核对下载来源和校验值。授权后若没有窗口，请检查许可协议窗口、托盘和启动日志。
 
-### 测速历史保存在哪里，如何备份？
+</details>
 
-历史与配置通常保存在 `%LOCALAPPDATA%\NetSpeedTest\`，其中 `NetSpeedTest.db` 为 SQLite 数据库；可直接复制整个目录备份，或在历史页导出 CSV。若程序启动时提示默认目录不可用并启用了程序旁 `data\` 副本，请备份那个 `data\` 文件夹（安装版位于 `%ProgramFiles%\NetSpeedTest\data\`）。备份前请从托盘菜单完全退出程序。
+<details>
+<summary>手机或同网段电脑打不开 Web 控制台？</summary>
 
-### 支持哪些 Windows 版本，需要预装 .NET 吗？
+检查电脑与手机是否同网段，确认已允许局域网访问，并使用页面所示的实际端口。手机上的 `127.0.0.1` 指向手机本身。
 
-支持 Windows 10 / 11 x64。安装版和文件夹版都是 .NET 8 自包含发布，目标机器无需安装 .NET 运行时；自行构建则需要 .NET 8 SDK。
+</details>
+
+<details>
+<summary>测速历史保存在哪里，如何备份？</summary>
+
+从托盘退出后备份整个 `%LOCALAPPDATA%\NetSpeedTest\`。若已使用便携模式，请备份程序旁的 `data\` 和 `.portable-data`。
+
+</details>
+
+<details>
+<summary>支持哪些 Windows 版本，需要预装 .NET 吗？</summary>
+
+支持 Windows 10 / 11 x64。正式版自带 .NET 8，仅自行编译时需要 SDK。
+
+</details>
 
 ## 🤝 参与贡献
 
@@ -366,8 +408,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-folder
 | 设计与开发 | 凌影傲爵 |
 | AI 协作 | DeepSeek |
 
-> 该署名与程序内「关于 → AI 协作」卡片、[官网](https://lingyingaojue.github.io/NetSpeedTest/)页面保持一致。
-
 ## 💬 反馈与联系
 
 | 渠道 | 地址 |
@@ -377,14 +417,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-folder
 | 💬 微信 / QQ | Smailboy2010 |
 | 👥 QQ 交流群 | 见[官网「反馈与联系」](https://lingyingaojue.github.io/NetSpeedTest/#contact)二维码 |
 
-> 应用内「关于」页的联系方式支持一键复制到剪贴板。
-
 ## 📄 许可证
 
 [MIT License](LICENSE) · © 2026 lingyingaojue
-
-<div align="center">
-
-**NetSpeedTest** · © 2026 凌影傲爵 · 使用 DeepSeek AI 协作开发
-
-</div>

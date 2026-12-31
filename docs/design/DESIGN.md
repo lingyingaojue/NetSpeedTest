@@ -137,7 +137,7 @@
 3. **全链路延迟探测**
    - 每张网卡独立探测，首次并行尝试 ICMP、UDP 和 TCP 443/80
    - 延迟按周期采样，连续 3 次失败后清空实时值并重选探测方式
-   - 抖动：同一网卡相邻有效往返时间的平均绝对差
+   - 抖动取同一网卡相邻有效往返时间的平均绝对差
    - 丢包探测每批错开发送 5 包，优先 ICMP，不可测时改用 UDP
    - 丢包率按实际收发数计算，目标从未响应时显示 -- 而非 100%
 4. **NIC 级精准计量**
@@ -172,10 +172,10 @@
    · One failing adapter never blocks the others
    · Virtual adapters are filtered by default and can be allowed in Settings
 3. Each adapter initially tries ICMP, UDP and TCP 443/80 in parallel
-   · Latency is sampled periodically; 3 consecutive failures clear the live value and trigger reselection
+   · Latency is sampled periodically. Three consecutive failures clear the live value and trigger reselection
    · Jitter is the mean absolute difference between consecutive valid round trips on the same adapter
    · Loss probes are staggered in batches of 5, using ICMP first and UDP if ICMP is unavailable
-   · Loss uses actual packet counts; a target that never replies shows -- instead of 100%
+   · Loss uses actual packet counts. A target that never replies shows -- instead of 100%
 4. Differentially derived from IPv4Statistics, free of HTTP overhead
    · Kbps / Mbps / Gbps switch automatically
    · Dual LiveCharts2 line charts, 200 ms sampling, 500-point window

@@ -427,6 +427,58 @@ public class ReadmeBilingualTests
             "英文 README 目录锚点失效：" + Environment.NewLine + string.Join(Environment.NewLine, mismatches));
     }
 
+    [Theory]
+    [InlineData("README.md", "zh", "🚀 快速开始")]
+    [InlineData("README.en.md", "en", "🚀 Quick Start")]
+    public void Readme_features_real_desktop_views_and_a_three_step_start(string file, string language, string quickStart)
+    {
+        var text = ReadmeAssertions.ReadSourceFile(file);
+        var hero = text.Split("## " + quickStart)[0];
+        Assert.Contains("https://github.com/lingyingaojue/NetSpeedTest/releases/latest/download/NetSpeedTest.exe)", hero);
+        Assert.Contains("https://lingyingaojue.github.io/NetSpeedTest/", hero);
+        Assert.Contains($"(#{ReadmeAssertions.GitHubAnchorFor(quickStart)})", hero);
+        Assert.Contains($"screenshots/running-{language}-light.png", hero);
+        Assert.Contains("NetSpeedTest.exe.sha256", text);
+        Assert.Contains("Get-FileHash", text);
+        Assert.Contains(".portable-data", text);
+        Assert.DoesNotMatch(@"(?i)试点|pilot|assets/screenshot\.png|screenshots/settings\.png|约\s*\d+\s*MB", text);
+        var steps = text.Split("## " + quickStart)[1].Split("\n## ")[0];
+        Assert.Equal(new[] { "1", "2", "3" }, Regex.Matches(steps, @"(?m)^(\d+)\. ").Select(m => m.Groups[1].Value));
+
+        var pictures = Regex.Matches(text, @"(?s)<picture>(.*?)</picture>").Select(m => m.Groups[1].Value).ToList();
+        foreach (var page in new[] { "home", "running", "history", "settings", "tools", "server" })
+        {
+            var prefix = $"docs/assets/screenshots/{page}-{language}-";
+            var picture = Assert.Single(pictures.Where(p => p.Contains(prefix + "light.png")));
+            Assert.Contains("media=\"(prefers-color-scheme: dark)\"", picture);
+            Assert.Contains($"srcset=\"{prefix}dark.png\"", picture);
+            Assert.Contains($"src=\"{prefix}light.png\"", picture);
+            Assert.Matches(@"alt=""[^""]+""", picture);
+            foreach (var theme in new[] { "light", "dark" })
+                Assert.True(File.Exists(ReadmeAssertions.SourceFile(prefix + theme + ".png")));
+        }
+        Assert.Equal(6, pictures.Count);
+    }
+
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData("README.en.md")]
+    public void Readme_keeps_technical_references_in_accessible_disclosures(string file)
+    {
+        var text = ReadmeAssertions.ReadSourceFile(file);
+        var blocks = Regex.Matches(text, @"(?s)<details>\s*<summary>[^<]+</summary>\n\n(.*?)\n\n</details>")
+            .Select(m => m.Groups[1].Value).ToArray();
+        Assert.Equal(Regex.Matches(text, "<details>").Count, blocks.Length);
+        Assert.Equal(blocks.Length, Regex.Matches(text, "</details>").Count);
+        foreach (var sample in new[] { "1024", "`/api/history`", "`web.json`", "Microsoft.Data.Sqlite", "dotnet build", "publish-singlefile.ps1" })
+            Assert.Contains(blocks, block => block.Contains(sample, StringComparison.Ordinal));
+        Assert.DoesNotContain(blocks, block => block.Contains("\n## ", StringComparison.Ordinal));
+        var methods = Regex.Matches(text, @"(?m)^\| `([A-Z]+)` \| `(/api/[a-z/]+)` \|")
+            .Select(m => $"{m.Groups[1].Value} {m.Groups[2].Value}").Order().ToArray();
+        Assert.Equal(12, methods.Length);
+        Assert.Equal(ReadmeAssertions.ServedOperations(), methods);
+    }
+
     // ========== 两文镜像 ==========
 
     [Fact]
@@ -527,6 +579,9 @@ public class ReadmeBilingualTests
     {
         (@"^\s*\|(?![\s\-:|]+\|)", "表格内容行"),
         (@"^\s*\|[\s\-:|]+\|\s*$", "表格分隔行"),
+        (@"<details>", "<details>"),
+        (@"<picture>", "<picture>"),
+        (@"^\d+\. ", "有序列表项"),
         (@"<table>", "<table>"),
         (@"<tr>", "<tr>"),
         (@"<td[^>]*>", "<td>"),
@@ -666,6 +721,27 @@ internal static HashSet<string> ServedApiRoutes()
     return Regex.Matches(source, @"case ""(/api/[a-z/]+)"":")
         .Select(m => m.Groups[1].Value)
         .ToHashSet(StringComparer.Ordinal);
+}
+
+// 只读状态和网卡端点直接返回，其余端点由显式 method 分支分派。
+internal static string[] ServedOperations()
+{
+    var source = ReadSourceFile(Path.Combine("Services", "Web", "WebApiDispatcher.cs"));
+    var cases = Regex.Matches(source, @"(?s)case ""(/api/[a-z/]+)"":(.*?)(?=case ""|return new WebApiResponse\(404)");
+    var operations = new List<string>();
+    foreach (Match route in cases)
+    {
+        var path = route.Groups[1].Value;
+        var methods = Regex.Matches(route.Groups[2].Value, @"method == ""([A-Z]+)""");
+        if (methods.Count == 0)
+        {
+            Assert.Contains(path, new[] { "/api/status", "/api/adapters" });
+            operations.Add($"GET {path}");
+        }
+        foreach (Match method in methods) operations.Add($"{method.Groups[1].Value} {path}");
+    }
+    Assert.Equal(12, operations.Distinct().Count());
+    return operations.Order().ToArray();
 }
 
 internal static List<double> NumbersIn(string text)

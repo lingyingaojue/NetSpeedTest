@@ -1,12 +1,10 @@
 <div align="center">
 
-<img src="docs/assets/app-icon.png" width="96" />
+<img src="docs/assets/app-icon.png" width="80" height="80" alt="NetSpeedTest">
 
-[中文](README.md) · **English**
+# NetSpeedTest
 
-# 🚀 NetSpeedTest
-
-**A professional Windows desktop network speed test tool · Open source & free**
+**Speed tests for Windows** · Compare adapters, track transfers and check network quality
 
 [![CI](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lingyingaojue/NetSpeedTest/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/badge/release-v1.4.7-green?style=flat-square)](https://github.com/lingyingaojue/NetSpeedTest/releases)
@@ -17,25 +15,40 @@
 [![Stars](https://img.shields.io/github/stars/lingyingaojue/NetSpeedTest?style=flat-square&color=yellow)](https://github.com/lingyingaojue/NetSpeedTest/stargazers)
 [![AI-DeepSeek](https://img.shields.io/badge/AI-DeepSeek-4D6BFE?style=flat-square)](https://www.deepseek.com)
 
-[Download](#-download) · [Website](https://lingyingaojue.github.io/NetSpeedTest/) · [Toolbox](#-network-toolbox) · [Changelog](#-changelog)
+[中文](README.md) · **English**
+
+**[Download for Windows x64](https://github.com/lingyingaojue/NetSpeedTest/releases/latest/download/NetSpeedTest.exe)** · [Website](https://lingyingaojue.github.io/NetSpeedTest/?lang=en) · [Quick start](#-quick-start) · [Verify the file](#-download)
 
 </div>
 
-![Main window](docs/assets/screenshots/running-en-dark.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/running-en-dark.png">
+  <img src="docs/assets/screenshots/running-en-light.png" alt="Live speed · Download, upload and per-adapter readings" width="100%">
+</picture>
 
-> The app supports English and Chinese in both themes. Screenshots use sample data.
+Blue tracks downloads and pink tracks uploads. Switch from the combined view to one adapter to see how it contributes to the total. The screenshots use sample data.
 
-## 📖 Table of Contents
+## 🚀 Quick Start
 
+1. **Launch the app.** Download `NetSpeedTest.exe` and [verify its SHA-256](#-download). Double-click the file, confirm the source before approving the administrator prompt and review the license on first launch.
+2. **Choose adapters.** In Profiles, use a service that permits speed tests. Set the thread count and duration within its limits in Settings. On the Speed Test page, choose Download, Upload or Full and select one or more adapters.
+3. **Select Start test.** Watch the charts and latency. Press <kbd>Esc</kbd> to stop early. Export the latest result as JSON on the home page or export CSV from History.
+
+> Tests use data. Adapters can share an uplink, so test them separately before comparing totals. Reserve high concurrency for controlled environments.
+
+<details>
+<summary>Contents and technical reference</summary>
+
+- [🚀 Quick Start](#-quick-start)
+- [📥 Download](#-download)
 - [✨ Core Features](#-core-features)
 - [🖼️ Screenshots](#️-screenshots)
-- [🌐 Web Console & REST API](#-web-console--rest-api)
 - [🧰 Network Toolbox](#-network-toolbox)
+- [🌐 Web Console & REST API](#-web-console--rest-api)
 - [⌨️ Shortcuts & Parameters](#️-shortcuts--parameters)
 - [🗂️ Data & Configuration Files](#️-data--configuration-files)
 - [🏗️ Tech Stack](#️-tech-stack)
-- [🚀 Quick Start](#-quick-start)
-- [📥 Download](#-download)
+- [🛠️ Build and Publish](#️-build-and-publish)
 - [📝 Changelog](#-changelog)
 - [❓ FAQ](#-faq)
 - [🤝 Contributing](#-contributing)
@@ -43,82 +56,137 @@
 - [💬 Feedback & Contact](#-feedback--contact)
 - [📄 License](#-license)
 
+</details>
+
+## 📥 Download
+
+**Windows 10 / 11 x64** · [Self-contained executable](https://github.com/lingyingaojue/NetSpeedTest/releases/latest/download/NetSpeedTest.exe) · [SHA-256 checksum](https://github.com/lingyingaojue/NetSpeedTest/releases/latest/download/NetSpeedTest.exe.sha256) · [User guide (Chinese)](docs/安装与使用说明.md)
+
+.NET 8 and SQLite are included. Place both files in one folder, open PowerShell there and compare the hash with the first field in the checksum file. Do not run the app if they differ.
+
+```powershell
+Get-FileHash .\NetSpeedTest.exe -Algorithm SHA256 | Select-Object -ExpandProperty Hash
+Get-Content .\NetSpeedTest.exe.sha256
+```
+
+Before upgrading, exit from the system tray and back up your data. Replace only the executable. Keep `.portable-data` and `data` together in portable mode.
+
 ## ✨ Core Features
 
-### Smart Speed Engine
+| Question | Where to look |
+|:--|:--|
+| **Which adapter is faster?** | Test multiple source addresses in parallel. If one adapter fails, the others keep measuring. |
+| **When did the rate change?** | Check blue download and pink upload charts side by side. Switch between totals and individual adapters for rates, peaks and traffic. |
+| **Is the connection stable?** | Compare LAN and Internet latency, jitter and loss. Missing measurements stay distinct from zeroes. |
+| **What changed since last time?** | SQLite stores results in batches. Inspect records and export CSV from History or JSON from the home page. |
+| **Where is the problem?** | The <b>18-in-1 Toolbox</b> covers connectivity, DNS, MTU, certificates, addresses and text conversions. |
+| **Can I use a second device?** | On a trusted network, enable the web server to view results in a browser or use the 12 REST operations. |
 
-- **128 threads of concurrent HTTP GET/POST**, up to 1024 in adaptive mode
-- **URL rotation with health scoring**; failing nodes cool down and get down-weighted
-- **Emergency drop compensation** adds threads and corrects the result
-- **Ramp-up excluded from the average**, 3 s sliding-window smoothing
-- **Gradual startup** so the link is never saturated instantly
+<details>
+<summary>How speed, latency, jitter and loss are measured</summary>
 
-### Multi-NIC Parallel Testing
-
-- **Test several NICs at once**, each bound to its own source IP
-- **Default-gateway adapters are selected automatically**
-- **Download/upload charts switch between combined and per-NIC curves**
-- **One failing adapter never blocks the others**
-- **Virtual adapters are filtered by default** and can be allowed in Settings
-
-### Full-Chain Latency Probing
+Rates come from changes in the selected adapters’ byte counters. Other traffic may affect the readings. To compare runs, use the same server, mode and duration.
 
 - **Each adapter** initially tries ICMP, UDP and TCP 443/80 in parallel
-- **Latency is sampled periodically**; 3 consecutive failures clear the live value and trigger reselection
+- **Latency is sampled periodically**. Three consecutive failures clear the live value and trigger reselection
 - **Jitter** is the mean absolute difference between consecutive valid round trips on the same adapter
 - **Loss probes** are staggered in batches of 5, using ICMP first and UDP if ICMP is unavailable
-- **Loss uses actual packet counts**; a target that never replies shows -- instead of 100%
+- **Loss uses actual packet counts**. A target that never replies shows -- instead of 100%
 
-### NIC-Level Precision Metering
-
-- **Differentially derived from IPv4Statistics**, free of HTTP overhead
-- **Kbps / Mbps / Gbps switch automatically**
-- **Dual LiveCharts2 line charts**, 200 ms sampling, 500-point window
-- **Nine-detail info card per adapter plus active thread counts**
-- **Draggable chart splitter and animated mode transitions**
-
-### Professional Interaction
-
-- **WPF UI Fluent title bar with embedded sidebar pages**; switching is locked while testing
-- **Dark/light themes and Chinese/English switch instantly and persist**
-- **System-tray residency with state sync and balloon notifications**
-- **GitHub OTA updates checked automatically at startup**
-- **Shortcuts**: Enter / Esc / Ctrl+D / Ctrl+U / Ctrl+B
-
-### History & Profile Management
-
-- **SQLite history with paging**, a statistics bar and CSV export
-- **8 built-in CDN nodes plus profile import/export** (HBCS-compatible JSON)
-- **Atomic settings writes**, so an interrupted save never loses configuration
-- **Built-in web server and REST API for remote control**
-- **Multi-NIC export carries the aggregate result**, per-adapter details and BatchId
+</details>
 
 ## 🖼️ Screenshots
 
-![Settings page](docs/assets/screenshots/settings-en-light.png)
+[Browse and enlarge all six views](https://lingyingaojue.github.io/NetSpeedTest/?lang=en#screenshot). Images follow the GitHub color scheme. The live view is at the top.
 
-> Settings: threads, test duration and compensation parameters are all tunable; the light theme, embedded pages and web console share the same design language.
+<details>
+<summary>Speed test · Choose adapters and test mode</summary>
 
-- Dark / light themes switch instantly and persist, using the same palette as the website
-- History, profiles, settings, web server, more, protocols and about are all embedded sidebar pages
-- The web console fits desktop and mobile browsers for live rate curves and history
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/home-en-dark.png">
+  <img src="docs/assets/screenshots/home-en-light.png" alt="Speed test · Choose adapters and test mode" width="100%">
+</picture>
+
+</details>
+
+<details>
+<summary>History · Review results and export CSV</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/history-en-dark.png">
+  <img src="docs/assets/screenshots/history-en-light.png" alt="History · Review results and export CSV" width="100%">
+</picture>
+
+</details>
+
+<details>
+<summary>Settings · Set thread count and duration</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/settings-en-dark.png">
+  <img src="docs/assets/screenshots/settings-en-light.png" alt="Settings · Set thread count and duration" width="100%">
+</picture>
+
+</details>
+
+<details>
+<summary>Network tools · Check probe results</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/tools-en-dark.png">
+  <img src="docs/assets/screenshots/tools-en-light.png" alt="Network tools · Check probe results" width="100%">
+</picture>
+
+</details>
+
+<details>
+<summary>Web server · Set the port and access scope</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/server-en-dark.png">
+  <img src="docs/assets/screenshots/server-en-light.png" alt="Web server · Set the port and access scope" width="100%">
+</picture>
+
+</details>
+
+## 🧰 Network Toolbox
+
+The 18 tools cover everyday checks. If a page fails to load, start with its DNS records and HTTP status. Only test destinations you are authorized to access.
+
+<details>
+<summary>Explore all 18 tools</summary>
+
+| Tool | Description |
+|:--|:--|
+| **Ping** | ICMP connectivity test with a custom target and count, reporting per-packet RTT and TTL |
+| **DNS Query** | A / AAAA resolution with elapsed time and address family |
+| **HTTP Request** | HEAD probe reporting status code / response time / Server / Content-Type / Content-Length |
+| **Traceroute** | ICMP TTL hop-by-hop trace (up to 30 hops) showing hop IP / latency / TTL live |
+| **Port Test** | TCP port connectivity test with a custom host and port (1 – 65535) |
+| **MTU Probe** | Binary-search path MTU discovery (68 – 1500, don't-fragment) |
+| **DNS Compare** | Side-by-side latency for 8.8.8.8 / 114.114.114.114 / 1.1.1.1 / 223.5.5.5 |
+| **IP Geo** | IP geolocation / ISP / AS / time zone lookup |
+| **Public IP** | Three-source egress IP probe via ipify / ipip / ifconfig.me, cross-checked to reduce CDN bias |
+| **SSL Certificate** | Certificate issuer / subject / validity dates / days remaining / serial number / signature algorithm |
+| **HTTP Header** | Full response header dump for any URL |
+| **Subnet Calculator** | IP + mask → network address / broadcast address / usable host count and range (including /31 and /32) |
+| **Bandwidth** | Mbps ↔ MB/s · KB/s · Gbps · KBps conversion, plus the estimated time for a 100 MB file |
+| **Timestamp** | Unix seconds / milliseconds ↔ date, both directions |
+| **Hash** | MD5 / SHA1 / SHA256 hashing |
+| **Base64** | Base64 encode and decode |
+| **UUID** | Batch UUID v4 generation (1 – 50) |
+| **NAT Detection** | Compare STUN mapping, port preservation and hairpin behavior with the HTTP egress address. |
+
+</details>
 
 ## 🌐 Web Console & REST API
 
-Enable the built-in web server to monitor or control a test from a browser on the same subnet. If HTTP.sys cannot initialize, the app uses Kestrel with the same LAN access settings. Self-contained builds include the runtime.
+Enable Web Server and open the local URL it shows. The default port is `8080`. Automatic mode skips occupied ports. To view results on a phone, allow LAN access on a trusted network and use an address on the same subnet.
 
-| Capability | Description |
-|:--|:--|
-| 🖥️ **Web console** | Open `http://<local-IP>:8080` to watch live rate curves, adapter status and history |
-| 🔀 **Automatic port fallback** | If the default port is taken the next free port is probed; the actual port is persisted and echoed in the UI |
-| ⚙️ **Custom port** | A fixed port can be pinned on the Web Server page (1024 – 65535) |
-| 🔐 **Session token** | Non-loopback writes must carry the random `X-NST-Token` (256-bit) generated at startup; loopback access needs no token |
-| 🛡️ **Same-subnet access control (ACL)** | An allow-list is derived from local adapter subnets: only same-subnet devices are served, anything else gets 403 |
-| 🔒 **Security response headers** | Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer` |
-| 🚫 **SSRF protection** | Automatic redirects are disabled and every hop is validated (max 3 hops); loopback / private / reserved / CGNAT / multicast / IPv6-private ranges are blocked, target ports limited to 80 / 443 |
-| 📄 **Editable page** | The UI lives in `wwwroot\index.html` next to the executable and can be edited without recompiling; release builds embed a fallback copy |
+<details>
+<summary>12 REST operations and access requirements</summary>
 
-### REST API
+Write requests from outside loopback need the current session’s `X-NST-Token`. Back up your data before clearing history.
 
 | Method | Path | Description |
 |:--|:--|:--|
@@ -131,40 +199,16 @@ Enable the built-in web server to monitor or control a test from a browser on th
 | `DELETE` | `/api/history` | Clear the history |
 | `GET` | `/api/settings` | Read the current test parameters |
 | `POST` | `/api/settings` | Write test parameters (concurrent-write safe, atomic persist) |
-| `POST` | `/api/test/start` | Start a test (returns 200 only once the running state is real; a repeat call returns 409) |
+| `POST` | `/api/test/start` | Start a test (returns 200 once running, 409 for a duplicate start) |
 | `POST` | `/api/test/stop` | Stop a test (also cancels during the preparation phase) |
 | `GET` | `/api/server` | Server port, LAN state and adapter-subnet bindings |
 
-> Every endpoint waits on the UI thread with a unified **2-second timeout** (returning 503 instead of hanging) and adds a 30-second request-level timeout; errors are sanitised into category messages and request bodies are capped at 256 KB.
-
-## 🧰 Network Toolbox
-
-**18-in-1 professional network diagnostic tools** built in — daily troubleshooting in a single window, the <b>18-in-1 Toolbox</b> inside the app.
-
-| Tool | Description |
-|:--|:--|
-| 🏓 **Ping** | ICMP connectivity test with a custom target and count, reporting per-packet RTT and TTL |
-| 🌐 **DNS Query** | A / AAAA resolution with elapsed time and address family |
-| 📡 **HTTP Request** | HEAD probe reporting status code / response time / Server / Content-Type / Content-Length |
-| 🗺️ **Traceroute** | ICMP TTL hop-by-hop trace (up to 30 hops) showing hop IP / latency / TTL live |
-| 🔌 **Port Test** | TCP port connectivity test with a custom host and port (1 – 65535) |
-| 📏 **MTU Probe** | Binary-search path MTU discovery (68 – 1500, don't-fragment) |
-| 🔄 **DNS Compare** | Side-by-side latency for 8.8.8.8 / 114.114.114.114 / 1.1.1.1 / 223.5.5.5 |
-| 🌍 **IP Geo** | IP geolocation / ISP / AS / time zone lookup |
-| 🌐 **Public IP** | Three-source egress IP probe via ipify / ipip / ifconfig.me, cross-checked to reduce CDN bias |
-| 🔒 **SSL Certificate** | Certificate issuer / subject / validity dates / days remaining / serial number / signature algorithm |
-| 📨 **HTTP Header** | Full response header dump for any URL |
-| 🧮 **Subnet Calculator** | IP + mask → network address / broadcast address / usable host count and range (including /31 and /32) |
-| 📊 **Bandwidth** | Mbps ↔ MB/s · KB/s · Gbps · KBps conversion, plus the estimated time for a 100 MB file |
-| 🕐 **Timestamp** | Unix seconds / milliseconds ↔ date, both directions |
-| #️⃣ **Hash** | MD5 / SHA1 / SHA256 hashing |
-| 🔤 **Base64** | Base64 encode and decode |
-| 🆔 **UUID** | Batch UUID v4 generation (1 – 50) |
-| 🔍 **NAT Detection** | STUN (RFC 5389) classification of mapping behaviour (cone / symmetric), port preservation, hairpin self-loopback and STUN/TCP availability; Google + Cloudflare + MangoTV + Bilibili servers probed in parallel (15 s overall cap) and cross-checked against the HTTP egress IP |
+</details>
 
 ## ⌨️ Shortcuts & Parameters
 
-### Shortcuts
+<details>
+<summary>5 keyboard shortcuts</summary>
 
 | Shortcut | Action |
 |:--|:--|
@@ -176,9 +220,12 @@ Enable the built-in web server to monitor or control a test from a browser on th
 
 > The selected mode lasts only for the current session. Enter does not start a test when editing text, using an open drop-down list, or viewing another page.
 
-### Parameters
+</details>
 
-"Range" is the slider span on the Settings page; "Default" is the factory value in the built-in `appsettings.json`.
+<details>
+<summary>Parameter ranges, defaults and adaptive threads</summary>
+
+"Range" is the slider span on the Settings page. "Default" is the factory value in the built-in `appsettings.json`.
 
 | Parameter | Range | Default |
 |:--|:--:|:--:|
@@ -199,27 +246,36 @@ Enable the built-in web server to monitor or control a test from a browser on th
 | Adaptive thread ceiling *(derived)* | 128 / 256 / 512 / 1024 steps | **1024** |
 | Web server port | 1024 – 65535 | **8080** |
 
-> **Adaptive thread ceiling** is derived by the engine: 1024 for a single NIC, scaled by each NIC's share in multi-NIC mode; once adaptive mode is on "concurrent threads" no longer applies and the thread count grows from the starting value in 128 / 256 / 512 / 1024 steps.<br>
-> **Web server port** is configured on the Web Server page (automatic fallback or custom); every other parameter lives on the Settings page.<br>
+> **Adaptive threads** start at the configured minimum and can scale through 128, 256, 512 and 1024. Multiple adapters share the budget. To set a fixed thread count, turn off adaptive mode.<br>
+> **Web server port** is configured on the Web Server page (automatic fallback or custom). Every other parameter lives on the Settings page.<br>
 > URLs in imported custom profiles go through the same SSRF validation as the Web API.
+
+</details>
 
 ## 🗂️ Data & Configuration Files
 
-All user data lives under `%LOCALAPPDATA%\NetSpeedTest\`:
+<details>
+<summary>Data location, backups and native library cache</summary>
+
+The default data folder is `%LOCALAPPDATA%\NetSpeedTest\`. If unavailable, the app tries to copy your data to `data\` beside the executable and creates a `.portable-data` marker, leaving the original directory intact. When the marker exists, use the adjacent copy. Exit from the tray before backing up the entire active data folder.
 
 | File | Description |
 |:--|:--|
-| `NetSpeedTest.db` | SQLite database: speed test history and custom profiles (WAL mode + busy_timeout) |
+| `NetSpeedTest.db` | SQLite history and custom profiles (WAL mode + busy_timeout) |
 | `appsettings.json` | The parameter override layer saved from the Settings page (atomic writes) |
 | `web.json` | Web server switch, port mode and LAN access settings |
 | `theme.json` / `language.json` | Theme and UI language selection |
 
-> A default `appsettings.json` is embedded in the executable and merged with the user override, so deleting the user folder restores factory settings.<br>
+Native libraries are verified at startup. The app tries `%LOCALAPPDATA%\NetSpeedTest.Runtime` first, then `.NetSpeedTest.Runtime` beside the executable. No temporary extraction path needs to be configured.
+
 > Startup diagnostics go to `%LOCALAPPDATA%\NetSpeedTest\logs\startup.log`, falling back to `%TEMP%\NetSpeedTest\logs` and then the application directory. Regular debug logging still requires `--debug` and prefers `debug.log` next to the executable.
 
-> **Installer and portable fallback:** Normally the app uses `%LOCALAPPDATA%\NetSpeedTest\` above. If that directory cannot be read and written safely at startup, the app leaves it untouched, copies the data to `data\` beside the exe and writes a `.portable-data` marker, then sticks to that copy. For the installer, this location is `%ProgramFiles%\NetSpeedTest\data\`. Back up the folder the app actually reports or uses. Installing, upgrading over an existing copy and uninstalling never delete `data\` or `.portable-data`.
+</details>
 
 ## 🏗️ Tech Stack
+
+<details>
+<summary>Dependencies, repository layout and third-party licenses</summary>
 
 | Layer | Technology |
 |:--|:--|
@@ -233,7 +289,7 @@ All user data lives under `%LOCALAPPDATA%\NetSpeedTest\`:
 | Test framework | xUnit (`NetSpeedTest.Tests`) |
 | AI collaboration | **DeepSeek** (AI-assisted programming) |
 
-Project layout:
+**Project layout**
 
 ```text
 NetSpeedTest/
@@ -248,78 +304,47 @@ NetSpeedTest/
 
 > The website navigation glass is powered by [hyalite](https://github.com/VII-Cae/hyalite--liquid-glass) v0.5.0 (MIT, © 2026 VII-Cae); see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for the license.
 
-## 🚀 Quick Start
+</details>
 
-### Requirements
+## 🛠️ Build and Publish
 
-Windows 10 / 11 · [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+<details>
+<summary>Build and run tests on Windows</summary>
 
-### Build & Run
-
-```powershell
-git clone https://github.com/lingyingaojue/NetSpeedTest.git
-cd NetSpeedTest
-dotnet restore
-dotnet build
-dotnet run --project src\NetSpeedTest\NetSpeedTest.csproj
-```
-
-### Run the Tests
+Install the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), PowerShell 7 and Node.js 20 or later. Run these commands from the repository root.
 
 ```powershell
-dotnet test tests\NetSpeedTest.Tests\NetSpeedTest.Tests.csproj
+dotnet restore NetSpeedTest.sln
+dotnet build NetSpeedTest.sln -c Release
+dotnet test tests\NetSpeedTest.Tests\NetSpeedTest.Tests.csproj -c Debug
+dotnet test tests\NetSpeedTest.Tests\NetSpeedTest.Tests.csproj -c Release --no-build
+node --test tests/web/console.test.cjs
+pwsh -File tools/docs/verify-docs.ps1
 ```
 
-### Build the Installer (Recommended)
+</details>
 
-On Windows 10/11 x64 with the .NET 8 SDK and [NSIS 3](https://nsis.sourceforge.io/) installed, run from the repository root:
+<details>
+<summary>Publish for Windows x64 and refresh the screenshots</summary>
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\build-installer.ps1
+pwsh -File tools/publish/publish-singlefile.ps1 -Output .\artifacts\single
+pwsh -File tools/verify/verify-publish.ps1
+pwsh -File tools/screenshots/capture-screenshots.ps1
 ```
 
-The script first publishes a completely fresh self-contained folder, verifies it contains no personal data or logs, then builds `dist\NetSpeedTest-1.4.7-Setup.exe` and its SHA-256 file from the build-time runtime whitelist. The installer requests administrator rights and installs under the protected `%ProgramFiles%\NetSpeedTest`, with a Chinese wizard, Start Menu and desktop shortcuts and an uninstall entry. The installer is not code-signed, so Windows may show an unknown publisher; verify the SHA-256 first. See the [installation, backup and uninstall guide](docs/安装与使用说明.md) (Simplified Chinese).
+The screenshot script renders both languages and themes with sample data in isolated WPF tests. See [tools/publish](tools/publish) for folder builds and installers.
 
-### Publish a Single-File Build
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-singlefile.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish\publish-folder.ps1 -Archive
-```
-
-The first command produces `dist\NetSpeedTest.exe` and instructions. The second produces a complete folder and `程序\NetSpeedTest-win-x64-folder.zip` from a clean stage without local user data. Neither version requires a separate .NET installation.
-
-The single-file build verifies its native libraries at startup and restores missing or damaged files automatically. No temporary extraction directory needs to be configured. It tries `%LOCALAPPDATA%\NetSpeedTest.Runtime` first, then `.NetSpeedTest.Runtime` beside the executable.
-
-**No window after launch?** Check the administrator prompt, system tray and `startup.log`. If the app cannot prepare its native libraries, check write permissions and free space for the cache. Both editions share the default data location. If `.portable-data` exists beside the old executable, exit from the tray and back up first. Move the marker and `data` together without overwriting existing data.
-
-### End-to-End Scripts
-
-`tools\qa` / `tools\verify` / `tools\docs` / `tools\screenshots` contain integration scripts that drive a real Release build (administrator rights are needed to open the HTTP.sys port):
-
-| Script | Purpose |
-|:--|:--|
-| `tools\qa\smoke-test.ps1` | Drives the Web API: token validation, security headers, input validation, test lifecycle, concurrent settings writes and FATAL log scan |
-| `tools\verify\verify-version.ps1` | Checks the version string across csproj → executable file properties → Web console → static assets |
-| `tools\verify\verify-publish.ps1` | Checks that the single-file host skips extraction, verifies native library hashes and tests the folder ZIP and portable data preservation |
-| `tools\verify\verify-token.ps1` | Checks that the session token is enforced for real LAN HTTP requests |
-| `tools\verify\verify-extra.ps1` | Additional scenario verification |
-| `tools\docs\verify-docs.ps1` | Verifies the README, website and community files stay on the shared template |
-| `tools\screenshots\capture-screenshots.ps1` | Launches the real app and refreshes README / website screenshots at a fixed size |
-
-## 📥 Download
-
-Use the installer for the original WPF app, built by `tools\publish\build-installer.ps1` above. Historical single-file packages in [Releases](https://github.com/lingyingaojue/NetSpeedTest/releases) can fail before any window appears in restricted environments because temporary extraction fails, so they are no longer the recommended delivery. For a no-install copy, use the complete folder produced by `tools\publish\publish-folder.ps1`.
-
-Website and live tour: <https://lingyingaojue.github.io/NetSpeedTest/>
+</details>
 
 ## 📝 Changelog
 
-**v1.4.7** fixes single-file startup, history and exports. See the [changelog](CHANGELOG.md).
+**v1.4.7** updates the test screen and charts and fixes single-file startup, multi-adapter history and exports. [Bilingual changelog](CHANGELOG.md) · [All releases](https://github.com/lingyingaojue/NetSpeedTest/releases)
 
 ## ❓ FAQ
 
-### Why does latency or packet loss show -- even when the speed test works?
+<details>
+<summary>Why does latency or packet loss show -- even when the speed test works?</summary>
 
 Speed tests and probes may use different targets and protocols. Each adapter uses its own source IPv4 address and gateway. Without an IPv4 gateway, that adapter shows `--` for LAN latency. A valid reply updates live latency immediately. Final results use valid samples after warm-up if available, or valid samples from the whole test otherwise. Across adapters, LAN and Internet latency are each averaged equally over adapters with data. Overall jitter is the highest per-adapter value.
 
@@ -327,25 +352,42 @@ Only a probe method that has received a reply counts toward packet loss. `Recv 4
 
 If neither ICMP nor UDP ever gets a reply, loss shows `--`. Try another packet loss target in Settings. The target may rate-limit or filter probes, so the result describes probes to that target, not packet loss across the entire link.
 
-### Why do the results differ from browser speed tests?
+</details>
 
-Browser tests usually sample for a short time over one or a few connections, while NetSpeedTest runs 128 concurrent threads by default and excludes the ramp-up phase from the average, which tracks real link bandwidth more closely. If the gap is large, make sure the network is idle, switch nodes and retest after 30 seconds.
+<details>
+<summary>Why do the results differ from browser speed tests?</summary>
 
-### Why does the app ask for UAC every time?
+Results can vary with the server, concurrency, test length and background traffic. Run another test on an idle connection with the same server and settings.
 
-The application manifest requests administrator rights so inbound firewall rules can be created and cleaned up automatically. A standard account that declines elevation cannot start the app; allow elevation for this program in system policy if needed.
+</details>
 
-### Why can't my phone reach the web console?
+<details>
+<summary>Why does the app ask for UAC every time?</summary>
 
-Check that you are opening the local LAN IP and the port shown in the UI (8080 by default, automatically advanced when taken); the ACL only serves same-subnet devices, so cross-subnet and anonymous sources receive 403.
+The app requests administrator rights for the web server’s network configuration. The binary is unsigned. Check the download source and checksum first. If the window does not appear, check the license dialog, system tray and startup log.
 
-### Where is the measurement history stored, and how do I back it up?
+</details>
 
-History and configuration normally live under `%LOCALAPPDATA%\NetSpeedTest\`, where `NetSpeedTest.db` is the SQLite database; copy the whole folder to back it up, or export CSV from the history page. If startup reports that the default directory is unavailable and activates the adjacent `data\` copy, back up that `data\` folder instead (for the installer: `%ProgramFiles%\NetSpeedTest\data\`). Fully exit the app from the tray before backing up.
+<details>
+<summary>Why can't my phone reach the web console?</summary>
 
-### Which Windows versions are supported, and is .NET required?
+Check the subnet, LAN setting and displayed port. Use the computer’s LAN address. On a phone, `127.0.0.1` refers to the phone itself.
 
-Windows 10 / 11 x64. Both the installer and the folder build are self-contained .NET 8 releases, so the target machine needs no .NET runtime; building from source requires the .NET 8 SDK.
+</details>
+
+<details>
+<summary>Where is the measurement history stored, and how do I back it up?</summary>
+
+Exit from the tray and back up `%LOCALAPPDATA%\NetSpeedTest\`. In portable mode, back up `data\` and `.portable-data` beside the app.
+
+</details>
+
+<details>
+<summary>Which Windows versions are supported, and is .NET required?</summary>
+
+The release targets Windows 10 / 11 x64 and bundles .NET 8. Only source builds require the SDK.
+
+</details>
 
 ## 🤝 Contributing
 
@@ -366,8 +408,6 @@ The palette, section templates and copy rules live in [docs/design/DESIGN.md](do
 | Design & development | 凌影傲爵 |
 | AI collaboration | DeepSeek |
 
-> This credit matches the in-app "About → AI Collaboration" card and the [website](https://lingyingaojue.github.io/NetSpeedTest/) pages.
-
 ## 💬 Feedback & Contact
 
 | Channel | Address |
@@ -377,14 +417,6 @@ The palette, section templates and copy rules live in [docs/design/DESIGN.md](do
 | 💬 WeChat / QQ | Smailboy2010 |
 | 👥 QQ group | See the QR code under ["Feedback & Contact"](https://lingyingaojue.github.io/NetSpeedTest/#contact) on the website |
 
-> Contact details on the in-app "About" page can be copied to the clipboard in one click.
-
 ## 📄 License
 
 [MIT License](LICENSE) · © 2026 lingyingaojue
-
-<div align="center">
-
-**NetSpeedTest** · © 2026 凌影傲爵 · Built with DeepSeek AI collaboration
-
-</div>

@@ -400,18 +400,26 @@ public class SiteTemplateTests
         }
     }
 
-    // ========== 7. 六张特性卡 ==========
+    // ========== 7. 功能介绍 ==========
 
-    /// <summary>
-    /// 六张特性卡的标题在 README 中文版、README 英文版与官网 i18n 字典三处必须同名：
-    /// 中文标题出现在 README.md 与官网卡片 H3，英文标题出现在 README.en.md 与
-    /// <c>feature.*.title</c> 字典键。
-    /// </summary>
     [Fact]
-    public void Both_readmes_and_site_share_the_six_feature_titles()
+    public void Readmes_pair_six_product_questions_in_the_same_order()
     {
-        var chineseReadme = ReadmeAssertions.Readme();
-        var englishReadme = ReadmeAssertions.ReadSourceFile("README.en.md");
+        static string[] Questions(string file)
+        {
+            var section = ReadmeAssertions.ReadSourceFile(file).Split("## ✨ ")[1].Split("<details>")[0];
+            return Regex.Matches(section, @"(?m)^\| \*\*(.+?)\*\* \| [^|\n]+ \|$")
+                .Select(m => m.Groups[1].Value).ToArray();
+        }
+        Assert.Equal(new[] { "哪张网卡更快", "何时出现波动", "网络是否稳定", "本次和上次相差多少", "问题出在哪里", "如何在另一台设备查看" },
+            Questions("README.md"));
+        Assert.Equal(new[] { "Which adapter is faster?", "When did the rate change?", "Is the connection stable?",
+            "What changed since last time?", "Where is the problem?", "Can I use a second device?" }, Questions("README.en.md"));
+    }
+
+    [Fact]
+    public void Site_has_six_localized_features()
+    {
         var landing = LandingPage();
         var english = ParseEnglishDictionary(
             Regex.Match(landing, @"(?s)<script type=""application/json"" id=""i18n-data"">(.*?)</script>").Groups[1].Value);
@@ -422,11 +430,9 @@ public class SiteTemplateTests
 
         foreach (var (key, chinese, englishTitle) in FeatureCards)
         {
-            Assert.Contains(chinese, chineseReadme, StringComparison.Ordinal);
             Assert.True(cardTitles.TryGetValue(key, out var htmlTitle), $"官网缺少 feature.{key}.title 特性卡");
             Assert.Equal(chinese, htmlTitle);
 
-            Assert.Contains(englishTitle, englishReadme, StringComparison.Ordinal);
             Assert.True(english.TryGetValue($"feature.{key}.title", out var dictTitle),
                 $"英文字典缺少 feature.{key}.title");
             Assert.Equal(englishTitle, dictTitle);
