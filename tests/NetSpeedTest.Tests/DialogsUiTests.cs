@@ -160,17 +160,25 @@ public partial class ThemeIntegrationTests
     }
 
     [Theory]
-    [InlineData("zh-CN", ThemeMode.Dark, "此版本未提供更新说明。", "自包含")]
-    [InlineData("en-US", ThemeMode.Light, "No release notes are available for this version.", "self-contained")]
+    [InlineData("zh-CN", ThemeMode.Dark, "此版本未提供更新说明。")]
+    [InlineData("en-US", ThemeMode.Light, "No release notes are available for this version.")]
     public void About_and_update_text_resolves_in_the_active_language_with_and_without_notes(
-        string language, ThemeMode theme, string fallback, string releaseText)
+        string language, ThemeMode theme, string fallback)
     {
+        // 直接读取指定语言的源资源，不借用被测的运行时语言回退，也不绑定上个版本的措辞。
+        var resources = XDocument.Load(ReadmeAssertions.SourceFile($"Languages/Dialogs/{language}.xaml"));
+        XName key = "{http://schemas.microsoft.com/winfx/2006/xaml}Key";
+        var expected = resources.Root!.Elements()
+            .Where(e => ((string?)e.Attribute(key))?.StartsWith("Dlg_Release", StringComparison.Ordinal) == true)
+            .Select(e => e.Value).Order(StringComparer.Ordinal).ToArray();
+        Assert.NotEmpty(expected);
+
         WithDialogResources(theme, language, () =>
         {
             var about = new AboutPage();
             var latest = Assert.Single(about.Changelog);
             Assert.Equal("V" + about.VersionBadge, latest.Version);
-            Assert.Contains(latest.Details, entry => entry.Contains(releaseText));
+            Assert.Equal(expected, latest.Details.Order(StringComparer.Ordinal));
             Assert.DoesNotContain(latest.Details, entry => entry.StartsWith("Dlg_"));
             foreach (var body in new[] { "  ", "News\nDetails" })
             {
