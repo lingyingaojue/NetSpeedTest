@@ -5,6 +5,13 @@ namespace NetSpeedTest.Models;
 /// </summary>
 public class UrlTestDetail
 {
+    internal UrlTestDetail Snapshot()
+    {
+        var copy = (UrlTestDetail)MemberwiseClone();
+        copy.RateHistory = RateHistory.Select(point => point.Snapshot()).ToList();
+        return copy;
+    }
+
     /// <summary>
     /// 测速 URL
     /// </summary>

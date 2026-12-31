@@ -4,6 +4,7 @@ using Microsoft.Win32;
 using NetSpeedTest.Models;
 using NetSpeedTest.Helpers;
 using NetSpeedTest.Services;
+using NetSpeedTest.Storage;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
@@ -278,14 +279,9 @@ public partial class HistoryViewModel : ObservableObject
 
     internal static int WriteCsv(DataService data, string filePath)
     {
-        // 在目标目录写完再替换，避免读取或写入失败时破坏原文件。
-        var destination = Path.GetFullPath(filePath);
-        var tempPath = Path.Combine(Path.GetDirectoryName(destination)!, Path.GetRandomFileName());
-        var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write);
-        try
+        int totalExported = 0;
+        ReportFile.Write(filePath, stream =>
         {
-            int totalExported = 0;
-            using (stream)
             using (var writer = new StreamWriter(stream, System.Text.Encoding.UTF8))
             {
                 writer.WriteLine("Time,Type,Profile,Threads,DownloadAvg(Mbps),UploadAvg(Mbps),LANLatency(ms),WANLatency(ms),PacketLoss(%),TotalAvg(Mbps),TotalBytes,Duration(s),Adapter,BatchId");
@@ -295,15 +291,8 @@ public partial class HistoryViewModel : ObservableObject
                     totalExported++;
                 }
             }
-            File.Move(tempPath, destination, overwrite: true);
-            return totalExported;
-        }
-        catch
-        {
-            try { File.Delete(tempPath); }
-            catch (Exception ex) { Logger.Log($"CSV cleanup failed: {ex.Message}"); }
-            throw;
-        }
+        });
+        return totalExported;
     }
 
     internal static string FormatCsvRow(SpeedTestResult r) => string.Create(CultureInfo.InvariantCulture,

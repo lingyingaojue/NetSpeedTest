@@ -5,6 +5,8 @@ namespace NetSpeedTest.Models;
 /// </summary>
 public class RateDataPoint
 {
+    internal RateDataPoint Snapshot() => (RateDataPoint)MemberwiseClone();
+
     /// <summary>
     /// 相对时间（秒）
     /// </summary>

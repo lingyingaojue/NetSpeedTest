@@ -15,7 +15,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.IO;
+using NetSpeedTest.Storage;
 using System.Text.Json;
 using System.Threading;
 using System.Windows;
@@ -88,8 +88,9 @@ public partial class MainViewModel : ObservableObject, IAppHost
     private DispatcherTimer? _elapsedTimer;
     private EventHandler? _elapsedTickHandler;
     private volatile Stopwatch? _stopwatch;
-    private SpeedTestResult? _lastResult;
-    private List<SpeedTestResult>? _lastMultiNicResults;
+    private sealed record Report(SpeedTestResult Result, List<SpeedTestResult>? Adapters);
+    private Report? _lastReport;
+    private SpeedTestResult? LastResult => _lastReport?.Result;
     private TestMode? _currentTestMode;
     private int _startUrlCount;
     public event Action<string, string>? TestCompletedNotify;
@@ -247,13 +248,13 @@ public partial class MainViewModel : ObservableObject, IAppHost
     /// <summary>
     /// 是否存在最近一次测速结果
     /// </summary>
-    public bool HasRecentResult => _lastResult != null;
+    public bool HasRecentResult => LastResult != null;
 
-    public double? RecentDownloadMbps => _lastResult?.DownloadMbps;
+    public double? RecentDownloadMbps => LastResult?.DownloadMbps;
 
-    public double? RecentUploadMbps => _lastResult?.UploadMbps;
+    public double? RecentUploadMbps => LastResult?.UploadMbps;
 
-    public double? RecentLatencyMs => _lastResult?.LatencyMs;
+    public double? RecentLatencyMs => LastResult?.LatencyMs;
 
     /// <summary>
     /// 实时丢包率（百分比）
@@ -282,7 +283,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
 
     public long PacketLossReceived => _packetLoss.Snapshot.Received;
 
-    public string RecentPacketLossDisplay => FormatHelper.FormatPacketLoss(_lastResult?.PacketLoss);
+    public string RecentPacketLossDisplay => FormatHelper.FormatPacketLoss(LastResult?.PacketLoss);
 
     /// <summary>
     /// 总流量（字节）
@@ -1163,15 +1164,15 @@ public partial class MainViewModel : ObservableObject, IAppHost
     /// </summary>
     internal Task<bool> PersistResultAndUpdateRecentAsync(SpeedTestResult result, List<SpeedTestResult>? adapters = null)
     {
-        _lastMultiNicResults = adapters?.ToList();
-        _lastResult = result;
+        var rows = adapters is { Count: > 0 } ? adapters.ToList() : null;
+        _lastReport = new Report(result, rows);
         OnPropertyChanged(nameof(HasRecentResult));
         OnPropertyChanged(nameof(RecentDownloadMbps));
         OnPropertyChanged(nameof(RecentUploadMbps));
         OnPropertyChanged(nameof(RecentLatencyMs));
         OnPropertyChanged(nameof(RecentPacketLossDisplay));
 
-        var rows = _lastMultiNicResults ?? [result];
+        rows ??= [result];
         foreach (var row in rows) RecentRecords.Insert(0, row);
         while (RecentRecords.Count > 20) RecentRecords.RemoveAt(RecentRecords.Count - 1);
 
@@ -1561,7 +1562,7 @@ public partial class MainViewModel : ObservableObject, IAppHost
     [RelayCommand]
     private void ExportResult()
     {
-        if (_lastResult == null)
+        if (LastResult == null)
         {
             SetStatus("Launch_NothingToExport");
             return;
@@ -1573,33 +1574,30 @@ public partial class MainViewModel : ObservableObject, IAppHost
             Title = "导出测速报告",
             FileName = $"speedtest_{DateTime.Now:yyyyMMdd_HHmmss}.json"
         };
-        if (dlg.ShowDialog() == true)
+        try
         {
-            try
-            {
-                object payload;
-                if (_lastMultiNicResults != null && _lastMultiNicResults.Count > 0)
-                {
-                    payload = new
-                    {
-                        Aggregate = _lastResult,
-                        BatchId = _lastResult?.BatchId,
-                        NicResults = _lastMultiNicResults
-                    };
-                }
-                else
-                {
-                    payload = _lastResult!;
-                }
-                var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(dlg.FileName, json);
-                SetStatus("Launch_Exported", dlg.FileName);
-            }
-            catch (Exception ex)
-            {
-                SetStatus("Launch_ExportFailed", ex.Message);
-            }
+            if (ExportReport(() => dlg.ShowDialog() == true ? dlg.FileName : null) is string file)
+                SetStatus("Launch_Exported", file);
         }
+        catch (Exception ex)
+        {
+            SetStatus("Launch_ExportFailed", ex.Message);
+        }
+    }
+
+    internal string? ExportReport(Func<string?> selectPath)
+    {
+        // 模态对话框仍会调度 Web 测速完成事件。先固定同一轮的汇总、分卡和曲线。
+        if (_lastReport is not { } report) return null;
+        var result = report.Result.Snapshot();
+        object payload = report.Adapters is { } adapters
+            ? new { Aggregate = result, result.BatchId, NicResults = adapters.Select(row => row.Snapshot()).ToArray() }
+            : result;
+        var file = selectPath();
+        if (file == null) return null;
+        ReportFile.Write(file, stream =>
+            JsonSerializer.Serialize(stream, payload, new JsonSerializerOptions { WriteIndented = true }));
+        return file;
     }
 
     [RelayCommand]

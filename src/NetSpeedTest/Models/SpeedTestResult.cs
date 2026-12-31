@@ -5,6 +5,14 @@ namespace NetSpeedTest.Models;
 /// </summary>
 public class SpeedTestResult
 {
+    internal SpeedTestResult Snapshot()
+    {
+        var copy = (SpeedTestResult)MemberwiseClone();
+        copy.DownloadRateHistory = DownloadRateHistory.Select(point => point.Snapshot()).ToList();
+        copy.UrlDetails = UrlDetails.Select(detail => detail.Snapshot()).ToList();
+        return copy;
+    }
+
     /// <summary>
     /// 自增主键
     /// </summary>

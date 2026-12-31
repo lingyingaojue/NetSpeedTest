@@ -1,6 +1,8 @@
 using System;
 using System.Collections.ObjectModel;
 using System.Reflection;
+using System.IO;
+using System.Text.Json;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using NetSpeedTest.Models;
@@ -123,5 +125,102 @@ public class ApiInitiatedPersistenceTests
         Assert.True(await saving.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Equal(rows, persisted);
         Assert.DoesNotContain(aggregate, persisted);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Export_keeps_the_selected_test_when_a_web_test_finishes_in_the_save_dialog(bool multiple)
+    {
+        using var ctx = new WebApiTestContext();
+        var vm = NewBareViewModel();
+        vm.PersistHook = ctx.Data.SaveResult;
+        var first = SampleResult();
+        first.NodeName = "原配置";
+        first.NetworkAdapterName = "A";
+        first.LatencyMs = 0.125;
+        first.TotalBytes = 500;
+        first.UrlDetails = [new() { Host = "example.org", BytesDownloaded = 420 }];
+        var rows = new List<SpeedTestResult> { first, new() { NetworkAdapterName = "B", ErrorMessage = "offline" } };
+        var result = multiple ? MeasurementSummary.CreateBatch(rows, TestMode.Download) : first;
+        Assert.True(await vm.PersistResultAndUpdateRecentAsync(result, multiple ? rows : null));
+        var path = Path.Combine(ctx.Temp.Path, "测速报告.json");
+        Task<bool>? nextSave = null;
+        Assert.Equal(path, vm.ExportReport(() =>
+        {
+            first.UrlDetails[0].BytesDownloaded = 0;
+            rows[1].ErrorMessage = "changed";
+            nextSave = vm.PersistResultAndUpdateRecentAsync(new() { NodeName = "other", UploadMbps = 10 });
+            return path;
+        }));
+        Assert.True(await nextSave!);
+        using var report = JsonDocument.Parse(File.ReadAllBytes(path));
+        var root = report.RootElement;
+        Assert.Equal(multiple, root.TryGetProperty("Aggregate", out var aggregate));
+        var captured = multiple ? aggregate : root;
+        Assert.Equal(first.NodeName, captured.GetProperty("NodeName").GetString());
+        Assert.Equal(500L, captured.GetProperty("TotalBytes").GetInt64());
+        Assert.Equal(420L, captured.GetProperty("UrlDetails")[0].GetProperty("BytesDownloaded").GetInt64());
+        Assert.Equal(10d, vm.RecentUploadMbps);
+        var csv = Path.Combine(ctx.Temp.Path, "history.csv");
+        var savedRows = ctx.Data.GetRecords();
+        Assert.Equal(multiple ? 3 : 2, HistoryViewModel.WriteCsv(ctx.Data, csv));
+        var lines = File.ReadAllLines(csv).Skip(1).ToArray();
+        Assert.Equal(savedRows.Select(HistoryViewModel.FormatCsvRow), lines);
+        var savedFirst = Assert.Single(savedRows, r => r.NetworkAdapterName == "A");
+        var jsonFirst = multiple ? root.GetProperty("NicResults")[0] : root;
+        Assert.Equal(savedFirst.DownloadMbps, jsonFirst.GetProperty("DownloadMbps").GetDouble());
+        Assert.Equal(savedFirst.LatencyMs, jsonFirst.GetProperty("LatencyMs").GetDouble());
+        Assert.Equal(savedFirst.TotalBytes, jsonFirst.GetProperty("TotalBytes").GetInt64());
+        Assert.Contains(lines, line => line.Contains(",0.125,") && line.EndsWith($",\"A\",\"{result.BatchId}\""));
+        if (!multiple) return;
+        Assert.Equal(result.BatchId, root.GetProperty("BatchId").GetString());
+        var nicResults = root.GetProperty("NicResults");
+        Assert.Equal(2, nicResults.GetArrayLength());
+        Assert.Equal("offline", nicResults[1].GetProperty("ErrorMessage").GetString());
+        Assert.Equal(JsonValueKind.Null, nicResults[1].GetProperty("DownloadMbps").ValueKind);
+        var saved = ctx.Data.GetRecords().Where(r => r.BatchId == result.BatchId).ToList();
+        Assert.Equal(nicResults.GetArrayLength(), saved.Count);
+        Assert.Equal(captured.GetProperty("TotalBytes").GetInt64(), saved.Sum(r => r.TotalBytes));
+        Assert.Equal("offline", Assert.Single(saved, r => r.NetworkAdapterName == "B").ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Locked_report_keeps_original_and_leaves_no_temporary_file()
+    {
+        using var ctx = new WebApiTestContext();
+        var vm = NewBareViewModel();
+        vm.PersistHook = _ => { };
+        Assert.True(await vm.PersistResultAndUpdateRecentAsync(SampleResult()));
+        var folder = Directory.CreateDirectory(Path.Combine(ctx.Temp.Path, "out")).FullName;
+        var file = Path.Combine(folder, "existing.json");
+        File.WriteAllText(file, "{}");
+        using (File.OpenRead(file))
+        {
+            var error = Record.Exception(() => vm.ExportReport(() => file));
+            Assert.True(error is IOException or UnauthorizedAccessException, error?.ToString());
+        }
+        Assert.Equal("{}", File.ReadAllText(file));
+        Assert.Equal(file, Assert.Single(Directory.EnumerateFiles(folder)));
+        Assert.Equal(file, vm.ExportReport(() => file));
+        using var report = JsonDocument.Parse(File.ReadAllBytes(file));
+        Assert.Equal(123.45, report.RootElement.GetProperty("DownloadMbps").GetDouble());
+    }
+
+    [Fact]
+    public async Task Empty_or_cancelled_export_does_not_create_a_file_and_serialization_error_keeps_prior_report()
+    {
+        using var ctx = new WebApiTestContext();
+        var vm = NewBareViewModel();
+        Assert.Null(vm.ExportReport(() => throw new InvalidOperationException("no result")));
+        vm.PersistHook = _ => { };
+        Assert.True(await vm.PersistResultAndUpdateRecentAsync(new() { DownloadMbps = double.NaN }));
+        Assert.Null(vm.ExportReport(() => null));
+        var folder = Directory.CreateDirectory(Path.Combine(ctx.Temp.Path, "out")).FullName;
+        var file = Path.Combine(folder, "existing.json");
+        File.WriteAllText(file, "{}");
+        Assert.Throws<ArgumentException>(() => vm.ExportReport(() => file));
+        Assert.Equal("{}", File.ReadAllText(file));
+        Assert.Equal(file, Assert.Single(Directory.EnumerateFiles(folder)));
     }
 }
